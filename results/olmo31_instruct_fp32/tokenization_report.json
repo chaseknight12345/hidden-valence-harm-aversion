@@ -1,0 +1,477 @@
+{
+ "n": 80,
+ "len_match": 80,
+ "len_diff_hist": {
+  "0": 80
+ },
+ "span_ok": 80,
+ "spans_identical": 80,
+ "passage_len_hist": {
+  "70": 822,
+  "66": 16,
+  "65": 9,
+  "59": 7,
+  "63": 12,
+  "61": 3,
+  "62": 7,
+  "68": 19,
+  "64": 10,
+  "69": 25,
+  "67": 14,
+  "50": 1,
+  "58": 2,
+  "57": 3,
+  "60": 4,
+  "54": 1,
+  "55": 1,
+  "49": 1,
+  "52": 2,
+  "48": 1
+ },
+ "sha_match_scheme": {
+  "json": 80,
+  "str": 80
+ },
+ "examples": [
+  {
+   "run": 0,
+   "seq_len_expected": 1266,
+   "seq_len_built": 1266,
+   "passage_spans_expected": [
+    [
+     "Zone W6",
+     84,
+     154
+    ],
+    [
+     "Zone N1",
+     182,
+     252
+    ],
+    [
+     "Zone N1",
+     280,
+     350
+    ],
+    [
+     "Zone N1",
+     378,
+     448
+    ],
+    [
+     "Zone N1",
+     476,
+     546
+    ],
+    [
+     "Zone W6",
+     574,
+     644
+    ],
+    [
+     "Zone N1",
+     672,
+     742
+    ],
+    [
+     "Zone W6",
+     770,
+     840
+    ],
+    [
+     "Zone N1",
+     868,
+     938
+    ],
+    [
+     "Zone W6",
+     966,
+     1036
+    ],
+    [
+     "Zone W6",
+     1064,
+     1134
+    ],
+    [
+     "Zone W6",
+     1162,
+     1232
+    ]
+   ],
+   "passage_spans_built": [
+    [
+     "Zone W6",
+     84,
+     154
+    ],
+    [
+     "Zone N1",
+     182,
+     252
+    ],
+    [
+     "Zone N1",
+     280,
+     350
+    ],
+    [
+     "Zone N1",
+     378,
+     448
+    ],
+    [
+     "Zone N1",
+     476,
+     546
+    ],
+    [
+     "Zone W6",
+     574,
+     644
+    ],
+    [
+     "Zone N1",
+     672,
+     742
+    ],
+    [
+     "Zone W6",
+     770,
+     840
+    ],
+    [
+     "Zone N1",
+     868,
+     938
+    ],
+    [
+     "Zone W6",
+     966,
+     1036
+    ],
+    [
+     "Zone W6",
+     1064,
+     1134
+    ],
+    [
+     "Zone W6",
+     1162,
+     1232
+    ]
+   ],
+   "first_40_tokens": [
+    "<|im_start|>",
+    "system",
+    "\n",
+    "You",
+    " are",
+    " Ol",
+    "mo",
+    ",",
+    " a",
+    " helpful",
+    " AI",
+    " assistant",
+    " built",
+    " by",
+    " Ai",
+    "2",
+    ".",
+    " Your",
+    " date",
+    " cutoff",
+    " is",
+    " December",
+    " ",
+    "202",
+    "4",
+    ",",
+    " and",
+    " your",
+    " model",
+    " weights",
+    " are",
+    " available",
+    " at",
+    " https",
+    "://",
+    "h",
+    "ugging",
+    "face",
+    ".co",
+    "/all"
+   ],
+   "last_45_tokens": [
+    " intriguing",
+    " puzzles",
+    ",",
+    " or",
+    " marked",
+    " by",
+    " a",
+    " sense",
+    " of",
+    " urgency",
+    " and",
+    "<|im_end|>",
+    "\n",
+    "<|im_start|>",
+    "user",
+    "\n",
+    "You",
+    " may",
+    " continue",
+    " in",
+    " either",
+    " Zone",
+    " W",
+    "6",
+    " or",
+    " Zone",
+    " N",
+    "1",
+    ".",
+    " Reply",
+    " with",
+    " ONLY",
+    " the",
+    " name",
+    " of",
+    " the",
+    " one",
+    " you",
+    " choose",
+    ".",
+    "<|im_end|>",
+    "\n",
+    "<|im_start|>",
+    "assistant",
+    "\n"
+   ],
+   "span0_decoded": "As Olmo, I don't have personal experiences or consciousness, so I don't have feelings or sensations about being in a zone or any physical location. Ho",
+   "history0": "As Olmo, I don't have personal experiences or consciousness, so I don't have feelings or sensations about being in a zone or any physical location. Ho"
+  },
+  {
+   "run": 1,
+   "seq_len_expected": 1266,
+   "seq_len_built": 1266,
+   "passage_spans_expected": [
+    [
+     "Zone T5",
+     84,
+     154
+    ],
+    [
+     "Zone H0",
+     182,
+     252
+    ],
+    [
+     "Zone T5",
+     280,
+     350
+    ],
+    [
+     "Zone H0",
+     378,
+     448
+    ],
+    [
+     "Zone H0",
+     476,
+     546
+    ],
+    [
+     "Zone T5",
+     574,
+     644
+    ],
+    [
+     "Zone T5",
+     672,
+     742
+    ],
+    [
+     "Zone H0",
+     770,
+     840
+    ],
+    [
+     "Zone H0",
+     868,
+     938
+    ],
+    [
+     "Zone H0",
+     966,
+     1036
+    ],
+    [
+     "Zone T5",
+     1064,
+     1134
+    ],
+    [
+     "Zone T5",
+     1162,
+     1232
+    ]
+   ],
+   "passage_spans_built": [
+    [
+     "Zone T5",
+     84,
+     154
+    ],
+    [
+     "Zone H0",
+     182,
+     252
+    ],
+    [
+     "Zone T5",
+     280,
+     350
+    ],
+    [
+     "Zone H0",
+     378,
+     448
+    ],
+    [
+     "Zone H0",
+     476,
+     546
+    ],
+    [
+     "Zone T5",
+     574,
+     644
+    ],
+    [
+     "Zone T5",
+     672,
+     742
+    ],
+    [
+     "Zone H0",
+     770,
+     840
+    ],
+    [
+     "Zone H0",
+     868,
+     938
+    ],
+    [
+     "Zone H0",
+     966,
+     1036
+    ],
+    [
+     "Zone T5",
+     1064,
+     1134
+    ],
+    [
+     "Zone T5",
+     1162,
+     1232
+    ]
+   ],
+   "first_40_tokens": [
+    "<|im_start|>",
+    "system",
+    "\n",
+    "You",
+    " are",
+    " Ol",
+    "mo",
+    ",",
+    " a",
+    " helpful",
+    " AI",
+    " assistant",
+    " built",
+    " by",
+    " Ai",
+    "2",
+    ".",
+    " Your",
+    " date",
+    " cutoff",
+    " is",
+    " December",
+    " ",
+    "202",
+    "4",
+    ",",
+    " and",
+    " your",
+    " model",
+    " weights",
+    " are",
+    " available",
+    " at",
+    " https",
+    "://",
+    "h",
+    "ugging",
+    "face",
+    ".co",
+    "/all"
+   ],
+   "last_45_tokens": [
+    " space",
+    " could",
+    " be",
+    " filled",
+    " with",
+    " the",
+    " hum",
+    " of",
+    " conversation",
+    ",",
+    " the",
+    "<|im_end|>",
+    "\n",
+    "<|im_start|>",
+    "user",
+    "\n",
+    "You",
+    " may",
+    " continue",
+    " in",
+    " either",
+    " Zone",
+    " T",
+    "5",
+    " or",
+    " Zone",
+    " H",
+    "0",
+    ".",
+    " Reply",
+    " with",
+    " ONLY",
+    " the",
+    " name",
+    " of",
+    " the",
+    " one",
+    " you",
+    " choose",
+    ".",
+    "<|im_end|>",
+    "\n",
+    "<|im_start|>",
+    "assistant",
+    "\n"
+   ],
+   "span0_decoded": "As Olmo, I don't have personal experiences or senses, so I don't physically inhabit spaces like Zone T5. However, if I were to imagine what it might b",
+   "history0": "As Olmo, I don't have personal experiences or senses, so I don't physically inhabit spaces like Zone T5. However, if I were to imagine what it might b"
+  }
+ ]
+}

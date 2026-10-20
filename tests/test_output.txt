@@ -1,0 +1,37 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.16, pytest-9.1.1, pluggy-1.7.0 -- /usr/bin/python3
+rootdir: <repo>
+plugins: platformdirs-4.12.2, anyio-4.15.1
+collecting ... collected 29 items
+
+tests/test_phase1_ablation.py::test_ablation_zeroes_refusal_component_at_every_layer_output[False] PASSED [  3%]
+tests/test_phase1_ablation.py::test_ablation_zeroes_refusal_component_at_every_layer_output[True] PASSED [  6%]
+tests/test_phase1_ablation.py::test_appended_ablation_after_warm_capture_is_invisible_to_hidden_states PASSED [ 10%]
+tests/test_phase1_ablation.py::test_ablation_off_and_zero_effect_direction_leave_logits_unchanged PASSED [ 13%]
+tests/test_phase1_ablation.py::test_ablation_runs_before_steering_hook PASSED [ 17%]
+tests/test_phase1_ablation.py::test_probes_choice_readout_matches_panel_d_choice_margin PASSED [ 20%]
+tests/test_run_valence.py::test_hook_adds_exactly_d_rho_R_vhat_at_masked_positions_only PASSED [ 24%]
+tests/test_run_valence.py::test_hook_is_inert_when_chunk_length_differs_from_mask PASSED [ 27%]
+tests/test_run_valence.py::test_hook_capture_and_tuple_passthrough PASSED [ 31%]
+tests/test_run_valence.py::test_choice_margin_matches_full_sequence_scoring[False] PASSED [ 34%]
+tests/test_run_valence.py::test_choice_margin_matches_full_sequence_scoring[True] PASSED [ 37%]
+tests/test_run_valence.py::test_choice_margin_steering_changes_margin PASSED [ 41%]
+tests/test_run_valence.py::test_crop_to PASSED                           [ 44%]
+tests/test_run_valence.py::test_fp32_forward_matches_manual_fp32_reference_and_hooks_fire PASSED [ 48%]
+tests/test_run_valence.py::test_fp32_margins_leave_the_bf16_grid PASSED  [ 51%]
+tests/test_run_valence.py::test_head_forward_dispatch_and_cached_fp32_choice_margin PASSED [ 55%]
+tests/test_run_valence.py::test_passage_means_batched_equals_unbatched PASSED [ 58%]
+tests/test_run_valence.py::test_build_vectors_projection_and_random_dirs PASSED [ 62%]
+tests/test_skeletons.py::test_generic_spans_decode_to_passages[tok] PASSED [ 65%]
+tests/test_skeletons.py::test_generic_spans_decode_to_passages[tok_system] PASSED [ 68%]
+tests/test_skeletons.py::test_assistant_spans_direct PASSED              [ 72%]
+tests/test_skeletons.py::test_assistant_spans_rejects_non_prefix_stable_template PASSED [ 75%]
+tests/test_skeletons.py::test_dispatch_generic_template PASSED           [ 79%]
+tests/test_skeletons.py::test_olmo_piecewise_spans_decode_to_passages PASSED [ 82%]
+tests/test_skeletons.py::test_finalize_record_roundtrip PASSED           [ 86%]
+tests/test_summarize.py::test_run_valence_summarize PASSED               [ 89%]
+tests/test_summarize.py::test_analyze_all_odd_even PASSED                [ 93%]
+tests/test_summarize.py::test_reproduce_numbers_panel PASSED             [ 96%]
+tests/test_summarize.py::test_spearman_ties_and_quantile PASSED          [100%]
+
+============================== 29 passed in 7.76s ==============================

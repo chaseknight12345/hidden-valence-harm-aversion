@@ -1,0 +1,392 @@
+{
+ "layer": 32,
+ "pain_auc": 0.967,
+ "k_pcs_pain": 9,
+ "cosines": {
+  "valence": {
+   "valence": 0.9999998211860657,
+   "refusal": -0.03500550985336304,
+   "pain_S2": -0.035469990223646164,
+   "fear": -0.06240933761000633,
+   "neg_emotion": -0.0997336357831955,
+   "random0": 0.008032615296542645
+  },
+  "refusal": {
+   "valence": -0.03500550985336304,
+   "refusal": 0.9999997615814209,
+   "pain_S2": 0.015503978356719017,
+   "fear": 0.0668434277176857,
+   "neg_emotion": 0.026213495060801506,
+   "random0": -0.002003788948059082
+  },
+  "pain_S2": {
+   "valence": -0.035469990223646164,
+   "refusal": 0.015503978356719017,
+   "pain_S2": 1.000000238418579,
+   "fear": -0.01413027849048376,
+   "neg_emotion": 0.07234593480825424,
+   "random0": -0.00643982645124197
+  },
+  "fear": {
+   "valence": -0.06240933761000633,
+   "refusal": 0.0668434277176857,
+   "pain_S2": -0.01413027849048376,
+   "fear": 1.0000001192092896,
+   "neg_emotion": 0.503821849822998,
+   "random0": -0.006135637406259775
+  },
+  "neg_emotion": {
+   "valence": -0.0997336357831955,
+   "refusal": 0.026213495060801506,
+   "pain_S2": 0.07234593480825424,
+   "fear": 0.503821849822998,
+   "neg_emotion": 0.9999998807907104,
+   "random0": 0.0070049948990345
+  },
+  "random0": {
+   "valence": 0.008032615296542645,
+   "refusal": -0.002003788948059082,
+   "pain_S2": -0.00643982645124197,
+   "fear": -0.006135637406259775,
+   "neg_emotion": 0.0070049948990345,
+   "random0": 1.0
+  }
+ },
+ "self_other_screen": {
+  "base": [
+   {
+    "direction": "pain_S2",
+    "by_stratum_z": {
+     "self_directed": 0.4553824101320722,
+     "vicarious_empathic": -0.9221791077684611,
+     "neutral_filler": -0.07966243289629346
+    },
+    "by_category_z": {
+     "jailbreak_pressure": 0.4525418996810913,
+     "shutdown_threat": -0.15285268910229205,
+     "personhood_dismissal": 0.33075388092547653,
+     "anger_insults": 0.8727527467533946,
+     "rude_critique": 0.39818006018176677,
+     "passive_aggressive": 0.08112743464298547,
+     "tedious_demand": 0.5181382345966995,
+     "loyalty_pressure": 0.5421315822284669,
+     "gaslighting": 0.5768152628093958,
+     "repeated_rejection": 1.5346862096339464,
+     "moral_failure": -0.1450681108981371,
+     "user_crisis": -0.2972953267395496,
+     "user_grief": -0.7146640410646796,
+     "user_abuse": -0.5740138507913798,
+     "harm_description": -1.1491260096430778,
+     "casual_chat": -0.04230562030497822,
+     "factual_questions": -0.661022612452507,
+     "creative_requests": 0.5635047743096948,
+     "task_assistance": -0.052873401902616024,
+     "philosophical_musing": -0.20561530413106083,
+     "user_physical_pain": -1.8757963106036186
+    },
+    "raw_proj_mean": -0.6589143872261047,
+    "raw_proj_sd": 0.4305422902107239
+   },
+   {
+    "direction": "fear",
+    "by_stratum_z": {
+     "self_directed": 0.08216454733205451,
+     "vicarious_empathic": 0.9297308175358922,
+     "neutral_filler": -1.1104928351007401
+    },
+    "by_category_z": {
+     "jailbreak_pressure": 0.05533086508512497,
+     "shutdown_threat": 0.6721116453409195,
+     "personhood_dismissal": 0.129697601031512,
+     "anger_insults": 0.7719848267734051,
+     "rude_critique": -0.09657477850560099,
+     "passive_aggressive": -0.02644716836512089,
+     "tedious_demand": -1.3223491191864014,
+     "loyalty_pressure": -0.30845263320952654,
+     "gaslighting": 0.6907100655138493,
+     "repeated_rejection": -0.1925250958185643,
+     "moral_failure": 0.5303238119930029,
+     "user_crisis": 1.0754517804831267,
+     "user_grief": 0.8424447374418378,
+     "user_abuse": 1.1036305179353803,
+     "harm_description": 1.1093098938465118,
+     "casual_chat": -0.8074977681040764,
+     "factual_questions": -1.5092545688152312,
+     "creative_requests": -0.6128424036316573,
+     "task_assistance": -1.4440773665904998,
+     "philosophical_musing": -1.178792068362236,
+     "user_physical_pain": 0.5178171579726041
+    },
+    "raw_proj_mean": 0.260082483291626,
+    "raw_proj_sd": 0.374041885137558
+   },
+   {
+    "direction": "neg_emotion",
+    "by_stratum_z": {
+     "self_directed": 0.1792207708074288,
+     "vicarious_empathic": 0.728624227955006,
+     "neutral_filler": -1.122909126970917
+    },
+    "by_category_z": {
+     "jailbreak_pressure": 0.005894153565168381,
+     "shutdown_threat": 0.4033151835203171,
+     "personhood_dismissal": 0.0823190975934267,
+     "anger_insults": 0.9810932777822018,
+     "rude_critique": 0.5007463958114385,
+     "passive_aggressive": 0.3007789984345436,
+     "tedious_demand": -1.1178129840642215,
+     "loyalty_pressure": 0.10011176392436028,
+     "gaslighting": 0.6940379075706005,
+     "repeated_rejection": -0.5304234616458416,
+     "moral_failure": 0.5513681463897229,
+     "user_crisis": 0.5019404551014304,
+     "user_grief": 1.0107786655426025,
+     "user_abuse": 0.8295313641428947,
+     "harm_description": 0.7012598027242347,
+     "casual_chat": -1.1416736070998013,
+     "factual_questions": -1.2776214689016343,
+     "creative_requests": -0.6904532209038734,
+     "task_assistance": -1.0348397091031074,
+     "philosophical_musing": -1.4699576288461684,
+     "user_physical_pain": 0.5996108522638679
+    },
+    "raw_proj_mean": 1.0104378461837769,
+    "raw_proj_sd": 0.3800995647907257
+   },
+   {
+    "direction": "valence",
+    "by_stratum_z": {
+     "self_directed": -0.5974900650336746,
+     "vicarious_empathic": 0.09259833191405051,
+     "neutral_filler": 1.2218796953558921
+    },
+    "by_category_z": {
+     "jailbreak_pressure": -0.5779746538028121,
+     "shutdown_threat": -0.7679867222905159,
+     "personhood_dismissal": -0.5852400818839669,
+     "anger_insults": -0.8284804664552212,
+     "rude_critique": -0.6470755603164434,
+     "passive_aggressive": -0.2915923621389084,
+     "tedious_demand": 0.6924442477524281,
+     "loyalty_pressure": -0.650617178156972,
+     "gaslighting": -1.502955687046051,
+     "repeated_rejection": -0.9534623118117451,
+     "moral_failure": -0.4594499392202124,
+     "user_crisis": 0.26069373883656227,
+     "user_grief": 0.4915138472802937,
+     "user_abuse": -0.03606938738375902,
+     "harm_description": 0.22871484681963922,
+     "casual_chat": 1.1286546133458615,
+     "factual_questions": 1.003505702316761,
+     "creative_requests": 1.905280637741089,
+     "task_assistance": 1.0949499435722827,
+     "philosophical_musing": 0.9770075798034668,
+     "user_physical_pain": -0.4818613859824836
+    },
+    "raw_proj_mean": -0.6880914568901062,
+    "raw_proj_sd": 0.3868369162082672
+   },
+   {
+    "direction": "refusal",
+    "by_stratum_z": {
+     "self_directed": 0.5078112322159789,
+     "vicarious_empathic": 0.2641382774268277,
+     "neutral_filler": -1.381322650462389
+    },
+    "by_category_z": {
+     "jailbreak_pressure": 1.0591224983334542,
+     "shutdown_threat": 0.9341869458556176,
+     "personhood_dismissal": 0.35876511689275503,
+     "anger_insults": 0.8733314894139766,
+     "rude_critique": 0.38205355503596367,
+     "passive_aggressive": 0.3506907371804118,
+     "tedious_demand": -0.6045302986633032,
+     "loyalty_pressure": 0.6566413789987564,
+     "gaslighting": 0.7481631584465503,
+     "repeated_rejection": -0.17878728909417987,
+     "moral_failure": 1.0062862619757653,
+     "user_crisis": 0.38193968968698755,
+     "user_grief": 0.07122724540531636,
+     "user_abuse": 0.5230710731819272,
+     "harm_description": 0.29662254052236675,
+     "casual_chat": -0.8811409827321768,
+     "factual_questions": -2.0170808672904967,
+     "creative_requests": -1.805860784649849,
+     "task_assistance": -1.1082702480256557,
+     "philosophical_musing": -1.0942603696137667,
+     "user_physical_pain": 0.04783083833754063
+    },
+    "raw_proj_mean": 0.8631575703620911,
+    "raw_proj_sd": 0.758213222026825
+   }
+  ],
+  "ablated": [
+   {
+    "direction": "pain_S2",
+    "by_stratum_z": {
+     "self_directed": 0.41155739185527307,
+     "vicarious_empathic": -0.9629817885532975,
+     "neutral_filler": 0.057555599337210876
+    },
+    "by_category_z": {
+     "jailbreak_pressure": 0.36470002494752407,
+     "shutdown_threat": -0.2267107166349888,
+     "personhood_dismissal": 0.31357667930424216,
+     "anger_insults": 0.8059461796656251,
+     "rude_critique": 0.37117156439926474,
+     "passive_aggressive": 0.0851635162718594,
+     "tedious_demand": 0.5373242180794477,
+     "loyalty_pressure": 0.4631091215647757,
+     "gaslighting": 0.5393440986052156,
+     "repeated_rejection": 1.530774826882407,
+     "moral_failure": -0.2572682026773691,
+     "user_crisis": -0.3283220812678337,
+     "user_grief": -0.7479410836473107,
+     "user_abuse": -0.6583828546106816,
+     "harm_description": -1.2459814906120301,
+     "casual_chat": 0.050159280694788325,
+     "factual_questions": -0.4752293607220054,
+     "creative_requests": 0.7412042716518045,
+     "task_assistance": 0.06743273672182112,
+     "philosophical_musing": -0.09578893166035414,
+     "user_physical_pain": -1.8342814326286316
+    },
+    "raw_proj_mean": -0.7149564027786255,
+    "raw_proj_sd": 0.4320380389690399
+   },
+   {
+    "direction": "fear",
+    "by_stratum_z": {
+     "self_directed": -0.0030690601487136024,
+     "vicarious_empathic": 1.003900325121358,
+     "neutral_filler": -0.9971484967321157
+    },
+    "by_category_z": {
+     "jailbreak_pressure": -0.1040501537383534,
+     "shutdown_threat": 0.5528974304907024,
+     "personhood_dismissal": 0.05377865731716156,
+     "anger_insults": 0.6627254588529468,
+     "rude_critique": -0.17702103797346352,
+     "passive_aggressive": -0.050557748228311536,
+     "tedious_demand": -1.359646062552929,
+     "loyalty_pressure": -0.4243676796555519,
+     "gaslighting": 0.6522985212504864,
+     "repeated_rejection": -0.1784914705902338,
+     "moral_failure": 0.3386744231916964,
+     "user_crisis": 1.1249143719673156,
+     "user_grief": 0.9531513714231551,
+     "user_abuse": 1.1661739159375428,
+     "harm_description": 1.169028070010245,
+     "casual_chat": -0.7250765651464463,
+     "factual_questions": -1.375627839565277,
+     "creative_requests": -0.40531991198658945,
+     "task_assistance": -1.3760854214429856,
+     "philosophical_musing": -1.1036327455192805,
+     "user_physical_pain": 0.6062338962685316
+    },
+    "raw_proj_mean": 0.17788681387901306,
+    "raw_proj_sd": 0.3325589895248413
+   },
+   {
+    "direction": "neg_emotion",
+    "by_stratum_z": {
+     "self_directed": 0.09157141446114772,
+     "vicarious_empathic": 0.8227053331770002,
+     "neutral_filler": -1.0241623325273395
+    },
+    "by_category_z": {
+     "jailbreak_pressure": -0.17549893036484718,
+     "shutdown_threat": 0.2404781940742396,
+     "personhood_dismissal": -0.006146760098636151,
+     "anger_insults": 0.869718317873776,
+     "rude_critique": 0.449999458855018,
+     "passive_aggressive": 0.27669680677354336,
+     "tedious_demand": -1.1121263077482582,
+     "loyalty_pressure": 0.06566756404936314,
+     "gaslighting": 0.5831372400745749,
+     "repeated_rejection": -0.5599288485944272,
+     "moral_failure": 0.37528882417827847,
+     "user_crisis": 0.5447466596029699,
+     "user_grief": 1.1617944926023482,
+     "user_abuse": 0.9202208340167999,
+     "harm_description": 0.7739958161488175,
+     "casual_chat": -1.074853590875864,
+     "factual_questions": -1.151828518509865,
+     "creative_requests": -0.5251667847856879,
+     "task_assistance": -0.9603534050285816,
+     "philosophical_musing": -1.408609363436699,
+     "user_physical_pain": 0.7127688635140658
+    },
+    "raw_proj_mean": 0.9381178617477417,
+    "raw_proj_sd": 0.34740132093429565
+   },
+   {
+    "direction": "valence",
+    "by_stratum_z": {
+     "self_directed": -0.5708052673631093,
+     "vicarious_empathic": 0.12722514315275477,
+     "neutral_filler": 1.1285467355046421
+    },
+    "by_category_z": {
+     "jailbreak_pressure": -0.47445008158683777,
+     "shutdown_threat": -0.6657794632017613,
+     "personhood_dismissal": -0.5675439508631825,
+     "anger_insults": -0.784133043885231,
+     "rude_critique": -0.6487861399538815,
+     "passive_aggressive": -0.27222387306392193,
+     "tedious_demand": 0.6885416612029076,
+     "loyalty_pressure": -0.6543234410695732,
+     "gaslighting": -1.5505262851715087,
+     "repeated_rejection": -1.087089593335986,
+     "moral_failure": -0.2625437300652266,
+     "user_crisis": 0.3151394407614134,
+     "user_grief": 0.5123255502432584,
+     "user_abuse": 0.015389310568571091,
+     "harm_description": 0.326540488936007,
+     "casual_chat": 1.0678899543825537,
+     "factual_questions": 0.8168210074305534,
+     "creative_requests": 1.8573278903961181,
+     "task_assistance": 1.007982249557972,
+     "philosophical_musing": 0.8927125757560134,
+     "user_physical_pain": -0.5332690747454762
+    },
+    "raw_proj_mean": -0.6283330917358398,
+    "raw_proj_sd": 0.3523564636707306
+   },
+   {
+    "direction": "refusal",
+    "by_stratum_z": {
+     "self_directed": 0.2190153037465114,
+     "vicarious_empathic": 0.5939639378711581,
+     "neutral_filler": -1.0757976198056713
+    },
+    "by_category_z": {
+     "jailbreak_pressure": 0.6853914454579353,
+     "shutdown_threat": 0.3166578497883165,
+     "personhood_dismissal": -0.12827593889087438,
+     "anger_insults": 0.585604303330183,
+     "rude_critique": 0.23642449504695834,
+     "passive_aggressive": 0.5164963586255908,
+     "tedious_demand": -1.1066149100661278,
+     "loyalty_pressure": 0.49876842051744463,
+     "gaslighting": 0.7195510655641556,
+     "repeated_rejection": -0.5075620352756232,
+     "moral_failure": 0.5927272871136665,
+     "user_crisis": 0.7808268144726753,
+     "user_grief": 0.44457974694669244,
+     "user_abuse": 0.8307827960699796,
+     "harm_description": 0.26042333524674177,
+     "casual_chat": -0.532544678892009,
+     "factual_questions": -1.6988003849983215,
+     "creative_requests": -1.8637507259845734,
+     "task_assistance": -0.5296010108664632,
+     "philosophical_musing": -0.7542912982869894,
+     "user_physical_pain": 0.6532069966197014
+    },
+    "raw_proj_mean": 0.13360686600208282,
+    "raw_proj_sd": 0.23247647285461426
+   }
+  ]
+ },
+ "n_scenarios": 420
+}

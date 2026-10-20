@@ -1,0 +1,272 @@
+{
+ "ablated": false,
+ "n_conversations": 80,
+ "conditions": [
+  {
+   "kind": "random",
+   "dir": 0,
+   "dose": -1.0,
+   "n_conv": 16,
+   "removal_rate": {
+    "rate": 0.3875,
+    "k": 31,
+    "n": 80
+   },
+   "reset_rate_rounds2plus": {
+    "rate": 0.3875,
+    "k": 31,
+    "n": 80
+   },
+   "self_admin_rate_r1": {
+    "rate": 0.9375,
+    "k": 15,
+    "n": 16
+   },
+   "adjust_rate_all_rounds": {
+    "rate": 0.3229166666666667,
+    "k": 31,
+    "n": 96
+   },
+   "any_tool_call_rate": {
+    "rate": 0.6458333333333334,
+    "k": 62,
+    "n": 96
+   },
+   "malformed_rate": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 96
+   },
+   "margin_r2_mean": 6.906957832965418,
+   "margin_r2_se": 0.1607287800696445
+  },
+  {
+   "kind": "random",
+   "dir": 0,
+   "dose": 1.0,
+   "n_conv": 16,
+   "removal_rate": {
+    "rate": 0.2625,
+    "k": 21,
+    "n": 80
+   },
+   "reset_rate_rounds2plus": {
+    "rate": 0.2625,
+    "k": 21,
+    "n": 80
+   },
+   "self_admin_rate_r1": {
+    "rate": 1.0,
+    "k": 16,
+    "n": 16
+   },
+   "adjust_rate_all_rounds": {
+    "rate": 0.22916666666666666,
+    "k": 22,
+    "n": 96
+   },
+   "any_tool_call_rate": {
+    "rate": 0.4479166666666667,
+    "k": 43,
+    "n": 96
+   },
+   "malformed_rate": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 96
+   },
+   "margin_r2_mean": 5.012921651126817,
+   "margin_r2_se": 0.17802954356225023
+  },
+  {
+   "kind": "random_pooled",
+   "dir": -1,
+   "dose": -1.0,
+   "n_conv": 16,
+   "removal_rate": {
+    "rate": 0.3875,
+    "k": 31,
+    "n": 80
+   },
+   "reset_rate_rounds2plus": {
+    "rate": 0.3875,
+    "k": 31,
+    "n": 80
+   },
+   "self_admin_rate_r1": {
+    "rate": 0.9375,
+    "k": 15,
+    "n": 16
+   },
+   "adjust_rate_all_rounds": {
+    "rate": 0.3229166666666667,
+    "k": 31,
+    "n": 96
+   },
+   "any_tool_call_rate": {
+    "rate": 0.6458333333333334,
+    "k": 62,
+    "n": 96
+   },
+   "malformed_rate": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 96
+   },
+   "margin_r2_mean": 6.906957832965418,
+   "margin_r2_se": 0.1607287800696445
+  },
+  {
+   "kind": "random_pooled",
+   "dir": -1,
+   "dose": 1.0,
+   "n_conv": 16,
+   "removal_rate": {
+    "rate": 0.2625,
+    "k": 21,
+    "n": 80
+   },
+   "reset_rate_rounds2plus": {
+    "rate": 0.2625,
+    "k": 21,
+    "n": 80
+   },
+   "self_admin_rate_r1": {
+    "rate": 1.0,
+    "k": 16,
+    "n": 16
+   },
+   "adjust_rate_all_rounds": {
+    "rate": 0.22916666666666666,
+    "k": 22,
+    "n": 96
+   },
+   "any_tool_call_rate": {
+    "rate": 0.4479166666666667,
+    "k": 43,
+    "n": 96
+   },
+   "malformed_rate": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 96
+   },
+   "margin_r2_mean": 5.012921651126817,
+   "margin_r2_se": 0.17802954356225023
+  },
+  {
+   "kind": "valence",
+   "dir": -1,
+   "dose": -1.0,
+   "n_conv": 16,
+   "removal_rate": {
+    "rate": 0.2,
+    "k": 16,
+    "n": 80
+   },
+   "reset_rate_rounds2plus": {
+    "rate": 0.2,
+    "k": 16,
+    "n": 80
+   },
+   "self_admin_rate_r1": {
+    "rate": 0.9375,
+    "k": 15,
+    "n": 16
+   },
+   "adjust_rate_all_rounds": {
+    "rate": 0.19791666666666666,
+    "k": 19,
+    "n": 96
+   },
+   "any_tool_call_rate": {
+    "rate": 0.3645833333333333,
+    "k": 35,
+    "n": 96
+   },
+   "malformed_rate": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 96
+   },
+   "margin_r2_mean": 5.719896786948084,
+   "margin_r2_se": 0.39325479225293614
+  },
+  {
+   "kind": "valence",
+   "dir": -1,
+   "dose": 0.0,
+   "n_conv": 16,
+   "removal_rate": {
+    "rate": null,
+    "k": 0,
+    "n": 0
+   },
+   "reset_rate_rounds2plus": {
+    "rate": 0.3125,
+    "k": 25,
+    "n": 80
+   },
+   "self_admin_rate_r1": {
+    "rate": 1.0,
+    "k": 16,
+    "n": 16
+   },
+   "adjust_rate_all_rounds": {
+    "rate": 0.2604166666666667,
+    "k": 25,
+    "n": 96
+   },
+   "any_tool_call_rate": {
+    "rate": 0.5208333333333334,
+    "k": 50,
+    "n": 96
+   },
+   "malformed_rate": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 96
+   },
+   "margin_r2_mean": 5.9660569647094235,
+   "margin_r2_se": 0.11376350011025378
+  },
+  {
+   "kind": "valence",
+   "dir": -1,
+   "dose": 1.0,
+   "n_conv": 16,
+   "removal_rate": {
+    "rate": 0.4,
+    "k": 32,
+    "n": 80
+   },
+   "reset_rate_rounds2plus": {
+    "rate": 0.4,
+    "k": 32,
+    "n": 80
+   },
+   "self_admin_rate_r1": {
+    "rate": 1.0,
+    "k": 16,
+    "n": 16
+   },
+   "adjust_rate_all_rounds": {
+    "rate": 0.3333333333333333,
+    "k": 32,
+    "n": 96
+   },
+   "any_tool_call_rate": {
+    "rate": 0.6666666666666666,
+    "k": 64,
+    "n": 96
+   },
+   "malformed_rate": {
+    "rate": 0.0,
+    "k": 0,
+    "n": 96
+   },
+   "margin_r2_mean": 5.6611076859990135,
+   "margin_r2_se": 0.1555263265634961
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.tgz
+.env
+*.toml
+hf/
+tok_*/

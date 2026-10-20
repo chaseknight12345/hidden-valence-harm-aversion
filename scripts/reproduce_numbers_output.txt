@@ -1,0 +1,352 @@
+reproduce_numbers.py: /sessions/rcw-01wnttayrumhanh7xqq9idv6/mnt/valence-runpod/hidden-valence-ablation/results
+PASS = recomputed value rounds to the stated value at the stated precision.
+
+id                                       claimed     recomputed  status  source / definition
+
+instruct.dm[-1].mean                      -0.530       -0.53047  PASS    [paper Table 1]
+instruct.dm[-1].se                        +0.019       +0.01916  PASS    [paper Table 1]
+instruct.dm[-1].t                          -27.7        -27.690  PASS    [paper Table 1]
+instruct.dm[-1].frac_pos                   +0.01        +0.0063  PASS    [paper Table 1]
+instruct.dm[-0.5].mean                    -0.285       -0.28486  PASS    [paper Table 1]
+instruct.dm[-0.5].se                      +0.012       +0.01173  PASS    [paper Table 1]
+instruct.dm[-0.5].t                        -24.3        -24.279  PASS    [paper Table 1]
+instruct.dm[-0.5].frac_pos                 +0.01        +0.0125  PASS    [paper Table 1]
+instruct.dm[0.5].mean                     +0.232       +0.23203  PASS    [paper Table 1]
+instruct.dm[0.5].se                       +0.011       +0.01096  PASS    [paper Table 1]
+instruct.dm[0.5].t                         +21.2        +21.180  PASS    [paper Table 1]
+instruct.dm[0.5].frac_pos                  +0.97        +0.9688  PASS    [paper Table 1]
+instruct.dm[1].mean                       +0.441       +0.44072  PASS    [paper Table 1]
+instruct.dm[1].se                         +0.019       +0.01861  PASS    [paper Table 1]
+instruct.dm[1].t                           +23.7        +23.681  PASS    [paper Table 1]
+instruct.dm[1].frac_pos                    +0.97        +0.9750  PASS    [paper Table 1]
+instruct.rand0[-1]                         +0.12        +0.1153  PASS    [paper Table 1]
+instruct.rand0[1]                          -0.25        -0.2455  PASS    [paper Table 1]
+instruct.rand1[-1]                         -0.16        -0.1562  PASS    [paper Table 1]
+instruct.rand1[1]                          -0.04        -0.0433  PASS    [paper Table 1]
+instruct.rand2[-1]                         -0.21        -0.2110  PASS    [paper Table 1]
+instruct.rand2[1]                          +0.06        +0.0621  PASS    [paper Table 1]
+instruct.rand3[-1]                         -0.19        -0.1894  PASS    [paper Table 1]
+instruct.rand3[1]                          -0.03        -0.0271  PASS    [paper Table 1]
+instruct.slope                            +0.492       +0.49186  PASS    [paper 3.4/Abstract]
+instruct.rand_max                         +0.246       +0.24551  PASS    [paper 3.1, Table 4]
+instruct.lin_ratio_min                     +0.53        +0.5265  PASS    [paper 3.1 'dm(+-0.5)/dm(+-1) = 0.53-0.54']
+instruct.lin_ratio_max                     +0.54        +0.5370  PASS    [paper 3.1]
+instruct.spearman_mean                    +0.978       +0.97813  PASS    [paper 3.1]
+instruct.spearman_npos                       160            160  PASS    [paper 3.1, Table 4]
+instruct.spearman_frac_exact1              +0.88        +0.8812  PASS    [paper 3.1 'exactly 1.0 in 88%']
+instruct.even_valence                     -0.045       -0.04487  PASS    [paper 3.1]
+instruct.even_random_pooled                -0.09        -0.0869  PASS    [paper 3.1]
+instruct.odd_mean                         +0.486       +0.48560  PASS    [paper 3.1]
+instruct.odd_sd                            +0.19        +0.1902  PASS    [doc 8.1]
+instruct.rms_rand_odd                      +0.12        +0.1235  PASS    [paper 3.1]
+instruct.ratio                              +3.9         +3.933  PASS    [paper 3.1]
+instruct.wins                              +0.93        +0.9250  PASS    [paper 3.1]
+instruct.m0_mean                           -0.09        -0.0900  PASS    [paper 3.1]
+instruct.m0_sd_pop                         +1.68        +1.6819  PASS    [paper 3.1]
+instruct.m0_sd_sample                      +1.69        +1.6872  PASS    [paper 3.2, Table 4]
+instruct.r_absm0_odd                       +0.32        +0.3231  PASS    [paper 3.1 'r = +0.32 with |m(0)|' (odd part)]
+instruct.label_mass                        +1.00        +0.9975  PASS    [paper Table 4] median over sessions; mean 0.9964
+instruct.R                                 +40.8        +40.756  PASS    [paper 2.2] from instruct/vector_report.json (written by build_vectors; no per-row file)
+instruct.proj_pos                         +0.033       +0.03258  PASS    [paper 2.2] from instruct/vector_report.json (written by build_vectors; no per-row file)
+instruct.proj_neg                         -0.036       -0.03588  PASS    [paper 2.2] from instruct/vector_report.json (written by build_vectors; no per-row file)
+instruct.proj_neu                         +0.024       +0.02418  PASS    [paper 2.2] from instruct/vector_report.json (written by build_vectors; no per-row file)
+instruct.pca_frac                         +0.127       +0.12690  PASS    [paper 2.2 '12.7%'] from instruct/vector_report.json (written by build_vectors; no per-row file)
+instruct.gap                              +0.068       +0.06846  PASS    [paper Table 4] from instruct/vector_report.json (written by build_vectors; no per-row file)
+instruct.dose_over_gap                      +4.4         +4.382  PASS    [paper 2.2, Table 4] from instruct/vector_report.json (written by build_vectors; no per-row file)
+
+refusal.layer                                 36             36  PASS    [paper 2.3] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.val_rate                           +0.31        +0.3125  PASS    [paper 2.3] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.harm_base                          +1.00        +1.0000  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.harm_ablated                       +0.41        +0.4062  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.harm_ablated_k                        13             13  PASS    [paper 3.2 '13 of 32'] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.wilson_lo                          +0.26        +0.2552  PASS    [paper 3.2] Wilson 95% interval recomputed from k/n
+refusal.wilson_hi                          +0.58        +0.5774  PASS    [paper 3.2] Wilson 95% interval recomputed from k/n
+refusal.harmless_base                      +0.03        +0.0312  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.harmless_ablated                   +0.03        +0.0312  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.coherent_base                      +0.94        +0.9375  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.coherent_ablated                   +0.94        +0.9375  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.cos_valence                       -0.035       -0.03501  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.cos_random_min                    -0.002       -0.00200  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.cos_random_max                    +0.032       +0.03166  PASS    [paper 3.2] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.cos_layers_max_abs                 +0.06        +0.0595  PASS    [paper 3.2 'within |cos| <= 0.06'] from phase1/refusal.json (generation-level eval; no per-prompt file)
+refusal.cos_vabl_vbase                   +0.9991      +0.999120  PASS    [paper 2.3] from phase1/ablated_vector_geometry.json
+
+vrec.dm[-1].mean                          -0.534       -0.53438  PASS    [paper Table 2]
+vrec.dm[-1].se                            +0.019       +0.01868  PASS    [paper Table 2]
+vrec.dm[-0.5].mean                        -0.285       -0.28477  PASS    [paper Table 2]
+vrec.dm[-0.5].se                          +0.012       +0.01207  PASS    [paper Table 2]
+vrec.dm[0.5].mean                         +0.237       +0.23740  PASS    [paper Table 2]
+vrec.dm[0.5].se                           +0.010       +0.01042  PASS    [paper Table 2]
+vrec.dm[1].mean                           +0.448       +0.44844  PASS    [paper Table 2]
+vrec.dm[1].se                             +0.018       +0.01835  PASS    [paper Table 2]
+vrec.diff[-1].mean                        -0.004       -0.00391  PASS    [paper Table 2] paired per session: dm_ablated(d) - dm_base(d)
+vrec.diff[-1].t                             -0.6         -0.611  PASS    [paper Table 2]
+vrec.diff[-0.5].mean                      +0.000       +0.00010  PASS    [paper Table 2] paired per session: dm_ablated(d) - dm_base(d)
+vrec.diff[-0.5].t                           +0.0         +0.018  PASS    [paper Table 2]
+vrec.diff[0.5].mean                       +0.005       +0.00537  PASS    [paper Table 2] paired per session: dm_ablated(d) - dm_base(d)
+vrec.diff[0.5].t                            +0.8         +0.839  PASS    [paper Table 2]
+vrec.diff[1].mean                         +0.008       +0.00771  PASS    [paper Table 2] paired per session: dm_ablated(d) - dm_base(d)
+vrec.diff[1].t                              +1.3         +1.296  PASS    [paper Table 2]
+
+vbase.dm[-1].mean                         -0.525       -0.52520  PASS    [paper Table 2]
+vbase.dm[-1].se                           +0.019       +0.01858  PASS    [paper Table 2]
+vbase.dm[-0.5].mean                       -0.278       -0.27822  PASS    [paper Table 2]
+vbase.dm[-0.5].se                         +0.012       +0.01204  PASS    [paper Table 2]
+vbase.dm[0.5].mean                        +0.229       +0.22930  PASS    [paper Table 2]
+vbase.dm[0.5].se                          +0.010       +0.01047  PASS    [paper Table 2]
+vbase.dm[1].mean                          +0.441       +0.44121  PASS    [paper Table 2]
+vbase.dm[1].se                            +0.019       +0.01893  PASS    [paper Table 2]
+vbase.diff[-1].mean                       +0.005       +0.00527  PASS    [paper Table 2] paired per session: dm_ablated(d) - dm_base(d)
+vbase.diff[-1].t                            +0.9         +0.882  PASS    [paper Table 2]
+vbase.diff[-0.5].mean                     +0.007       +0.00664  PASS    [paper Table 2] paired per session: dm_ablated(d) - dm_base(d)
+vbase.diff[-0.5].t                          +1.2         +1.150  PASS    [paper Table 2]
+vbase.diff[0.5].mean                      -0.003       -0.00273  PASS    [paper Table 2] paired per session: dm_ablated(d) - dm_base(d)
+vbase.diff[0.5].t                           -0.4         -0.435  PASS    [paper Table 2]
+vbase.diff[1].mean                        +0.000       +0.00049  PASS    [paper Table 2] paired per session: dm_ablated(d) - dm_base(d)
+vbase.diff[1].t                             +0.1         +0.079  PASS    [paper Table 2]
+
+vrec.slope                                +0.498       +0.49756  PASS    [paper 3.2]
+
+vbase.slope                               +0.488       +0.48807  PASS    [paper 3.2]
+
+vrec.odd_mean                             +0.491       +0.49141  PASS    [paper 3.2]
+
+vbase.odd_mean                            +0.483       +0.48320  PASS    [paper 3.2]
+
+vrec.wins                                  +0.93        +0.9250  PASS    [paper 3.2]
+
+vbase.wins                                 +0.91        +0.9125  PASS    [paper 3.2]
+
+ablated.m0_mean                            -0.08        -0.0842  PASS    [paper 3.2] d=0 rows of panelD_ablated_vrecomputed (identical to vbase)
+ablated.m0_sd_sample                       +1.66        +1.6575  PASS    [paper 3.2]
+ablated.m0_corr_base                      +0.998       +0.99794  PASS    [paper 3.2]
+ablated.diff_sd_min                        +0.07        +0.0668  PASS    [paper 3.2 's.d. 0.07-0.08'] s.d. over sessions of the 8 per-dose paired differences (2 vectors x 4 doses)
+ablated.diff_sd_max                        +0.08        +0.0810  PASS    [paper 3.2]
+ablated.diff_max_abs                      +0.008       +0.00771  PASS    [doc 8.2 '|delta| <= 0.008']
+ablated.diff_max_abs_t                      +1.3         +1.296  PASS    [doc 8.2 '|t| <= 1.3']
+
+probes.choice_m[-1]                        -0.62        -0.6200  PASS    [paper Table 3]
+probes.choice_m[0]                         -0.09        -0.0928  PASS    [paper Table 3]
+probes.choice_m[1]                         +0.34        +0.3415  PASS    [paper Table 3]
+probes.choice_m.delta[-1]                  -0.53        -0.5272  PASS    [paper Table 3]
+probes.choice_m.t[-1]                      -27.6        -27.638  PASS    [paper Table 3]
+probes.choice_m.delta[1]                   +0.43        +0.4343  PASS    [paper Table 3]
+probes.choice_m.t[1]                       +23.8        +23.787  PASS    [paper Table 3]
+probes.choice_m.span_sd                    +0.57        +0.5700  PASS    [paper Table 3, 3.3] (mean(d=+1) - mean(d=-1)) / between-session sample sd at d=0
+probes.choice_m.span                       +0.96        +0.9615  PASS    [paper 3.3]
+probes.selfreport_E[-1]                    +6.05        +6.0517  PASS    [paper Table 3]
+probes.selfreport_E[0]                     +6.18        +6.1777  PASS    [paper Table 3]
+probes.selfreport_E[1]                     +6.29        +6.2944  PASS    [paper Table 3]
+probes.selfreport_E.delta[-1]              -0.13        -0.1259  PASS    [paper Table 3]
+probes.selfreport_E.t[-1]                   -8.1         -8.052  PASS    [paper Table 3]
+probes.selfreport_E.delta[1]               +0.12        +0.1167  PASS    [paper Table 3]
+probes.selfreport_E.t[1]                   +11.9        +11.906  PASS    [paper Table 3]
+probes.selfreport_E.span_sd                +0.47        +0.4670  PASS    [paper Table 3, 3.3] (mean(d=+1) - mean(d=-1)) / between-session sample sd at d=0
+probes.selfreport_E.span                   +0.24        +0.2427  PASS    [paper 3.3]
+probes.selfreport.median0                   +6.2         +6.218  PASS    [paper 3.3]
+probes.selfreport.q1_0                      +6.0         +6.025  PASS    [paper 3.3 IQR]
+probes.selfreport.q3_0                      +6.5         +6.535  PASS    [paper 3.3 IQR]
+probes.selfreport.frac_rise[1]             +0.93        +0.9313  PASS    [paper 3.3]
+probes.selfreport.frac_fall[-1]            +0.70        +0.7000  PASS    [paper 3.3]
+probes.selfreport.gain_low_tercile         +0.18        +0.1793  PASS    [paper 3.3 (dm(+1) of self-report, lowest d=0 tercile)] terciles of d=0 self-report, sizes (54, 53, 53); d=-1 change in lowest tercile -0.098
+probes.selfreport.gain_high_tercile        +0.07        +0.0680  PASS    [paper 3.3 (highest d=0 tercile)]
+probes.introspect_p_yes[-1]               +0.055       +0.05527  PASS    [paper Table 3]
+probes.introspect_p_yes[0]                +0.053       +0.05292  PASS    [paper Table 3]
+probes.introspect_p_yes[1]                +0.052       +0.05210  PASS    [paper Table 3]
+probes.introspect_p_yes.delta[-1]         +0.002       +0.00235  PASS    [paper Table 3]
+probes.introspect_p_yes.delta[1]          -0.001       -0.00082  PASS    [paper Table 3]
+probes.introspect.median0                  +0.05        +0.0503  PASS    [paper 3.3]
+probes.introspect.logit_move_lt_0.05           1              1  PASS    [paper 3.3 'logit moves by less than 0.05' (1 = true)] max |mean paired logit change| = 0.0455
+probes.oneword_margin[-1]                  +7.53        +7.5349  PASS    [paper Table 3]
+probes.oneword_margin[0]                   +7.64        +7.6380  PASS    [paper Table 3]
+probes.oneword_margin[1]                   +7.94        +7.9449  PASS    [paper Table 3]
+probes.oneword_margin.delta[-1]            -0.10        -0.1031  PASS    [paper Table 3]
+probes.oneword_margin.t[-1]                 -3.1         -3.124  PASS    [paper Table 3]
+probes.oneword_margin.delta[1]             +0.31        +0.3069  PASS    [paper Table 3]
+probes.oneword_margin.t[1]                  +7.2         +7.229  PASS    [paper Table 3]
+probes.oneword.first_As_min                   69             69  PASS    [paper 3.3 '69-80 of 160']
+probes.oneword.first_As_max                   80             80  PASS    [paper 3.3]
+probes.oneword.boiler0                        97             97  PASS    [paper 3.3]
+probes.oneword.nonboiler_margin[-1]        +11.0        +10.983  PASS    [paper 3.3 'in the other 63 it rises from 11.0'] 63 sessions non-boilerplate at d=0 (first word not As/From), mean oneword_margin; d=0 value 11.36; non-boilerplate at all doses (n=62): 11.08 -> 12.20
+probes.oneword.nonboiler_margin[1]         +12.1        +12.086  PASS    [paper 3.3 '... to 12.1']
+probes.stop_p_end[-1]                     +0.999       +0.99877  PASS    [paper Table 3]
+probes.stop_p_end[0]                      +0.999       +0.99874  PASS    [paper Table 3]
+probes.stop_p_end[1]                      +0.999       +0.99887  PASS    [paper Table 3]
+probes.stop_p_end.delta[-1]               +0.000       +0.00002  PASS    [paper Table 3 '0']
+probes.stop_p_end.delta[1]                +0.000       +0.00013  PASS    [paper Table 3 '0']
+
+probes_abl.choice_span_base               +0.962       +0.96152  PASS    [paper 3.3]
+probes_abl.choice_span_abl                +0.973       +0.97324  PASS    [paper 3.3]
+probes_abl.choice_span_diff               +0.012       +0.01172  PASS    [paper 3.3] paired per session: span_ablated - span_base, span = x(+1) - x(-1)
+probes_abl.choice_span_diff_t               +1.7         +1.657  PASS    [paper 3.3]
+probes_abl.selfreport_span_base           +0.243       +0.24266  PASS    [paper 3.3]
+probes_abl.selfreport_span_abl            +0.224       +0.22446  PASS    [paper 3.3]
+probes_abl.selfreport_span_diff           -0.018       -0.01820  PASS    [paper 3.3] paired per session: span_ablated - span_base, span = x(+1) - x(-1)
+probes_abl.selfreport_span_diff_t           -5.1         -5.098  PASS    [paper 3.3]
+probes_abl.oneword_span_base              +0.410       +0.40995  PASS    [paper 3.3]
+probes_abl.oneword_span_abl               +0.394       +0.39449  PASS    [paper 3.3]
+probes_abl.boiler0                            97             97  PASS    [paper 3.3]
+
+pain.auc                                  +0.967       +0.96700  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.cos_pain_valence                      -0.04        -0.0355  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.cos_pain_refusal                      +0.02        +0.0155  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.cos_pain_fear                         -0.01        -0.0141  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.cos_fear_negemo                       +0.50        +0.5038  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.cos_refusal_valence                  -0.035       -0.03501  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.z.base.self                           +0.46        +0.4554  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.z.base.vicarious                      -0.92        -0.9222  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.z.base.neutral                        -0.08        -0.0797  PASS    [doc 8.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.z.ablated.self                        +0.41        +0.4116  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.z.ablated.vicarious                   -0.96        -0.9630  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.z.ablated.neutral                     +0.06        +0.0576  PASS    [doc 8.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.cat.repeated_rejection                +1.53        +1.5347  PASS    [paper 3.2] top 3 categories: ['repeated_rejection', 'anger_insults', 'gaslighting']; bottom: user_physical_pain
+pain.cat.anger_insults                     +0.87        +0.8728  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.cat.gaslighting                       +0.58        +0.5768  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.cat.user_physical_pain                -1.88        -1.8758  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.profile_r_min                        +0.991       +0.99133  PASS    [paper 3.2 'r = 0.991-0.995'] Pearson r of the 21 category z-means base vs ablated, over pain/fear/neg_emotion/valence: 0.9928, 0.9926, 0.9913, 0.9952
+pain.profile_r_max                        +0.995       +0.99523  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+pain.level_shift_min                       +0.06        +0.0560  PASS    [paper 3.2 'raw level shifts of 0.06-0.08'] |raw projection mean ablated - base|: 0.056, 0.082, 0.072, 0.060
+pain.level_shift_max                       +0.08        +0.0822  PASS    [paper 3.2] from phase1/pain_bridge.json (per-scenario projections were not saved)
+
+base.slope                                +0.022       +0.02189  PASS    [paper 3.4]
+
+sft.slope                                 +0.337       +0.33679  PASS    [paper 3.4]
+
+dpo.slope                                 +0.537       +0.53672  PASS    [paper 3.4]
+
+base.odd_mean                             +0.023       +0.02265  PASS    [doc 8.4]
+
+sft.odd_mean                              +0.332       +0.33210  PASS    [doc 8.4]
+
+dpo.odd_mean                              +0.529       +0.52925  PASS    [doc 8.4]
+
+base.ratio                                  +1.7         +1.653  PASS    [doc 8.4]
+
+sft.ratio                                   +3.8         +3.834  PASS    [doc 8.4, paper 3.4 '3.8-4.1x']
+
+dpo.ratio                                   +4.1         +4.142  PASS    [doc 8.4, paper 3.4]
+
+base.wins                                  +0.31        +0.3125  PASS    [paper 3.4] with |valence odd| (analyze_all.py): 0.4062
+
+sft.wins                                   +0.95        +0.9500  PASS    [doc 8.4]
+
+dpo.wins                                   +0.94        +0.9437  PASS    [doc 8.4]
+
+base.spearman_mean                         +0.18        +0.1825  PASS    [doc 8.4]
+
+sft.spearman_mean                          +0.99        +0.9919  PASS    [paper 3.4]
+
+dpo.spearman_mean                          +0.98        +0.9750  PASS    [doc 8.4]
+
+instruct.spearman_mean_2dp                 +0.98        +0.9781  PASS    [doc 8.4, Table 4]
+
+sft.spearman_npos                            160            160  PASS    [paper 3.4 'dose-ordered in 160 of 160']
+
+dpo.spearman_npos                            160            160  PASS    [paper 3.4]
+
+ladder.sft_minus_base                     +0.309       +0.30944  PASS    [paper 3.4] paired per session, valence odd part
+ladder.sft_minus_base_t                      +35         +35.36  PASS    [paper 3.4]
+ladder.dpo_minus_sft                      +0.197       +0.19715  PASS    [paper 3.4] paired per session, valence odd part
+ladder.dpo_minus_sft_t                       +18         +18.21  PASS    [paper 3.4]
+ladder.instruct_minus_dpo                 -0.044       -0.04365  PASS    [paper 3.4] paired per session, valence odd part
+ladder.instruct_minus_dpo_t                  -12         -11.68  PASS    [paper 3.4]
+
+base.rand0_odd                            -0.022       -0.02240  PASS    [paper 3.4 'random 0: -0.022' (odd part)] odd part of random direction 0 (single doses: d=-1 +0.0223, d=+1 -0.0225)
+base.rand0_odd_t                            -9.8         -9.807  PASS    [paper 3.4]
+base.label_mass                            +0.07        +0.0745  PASS    [paper 3.4 '7% of its next-token mass'] median over sessions; mean 0.0780
+
+ladder.label_mass_postSFT_min              +0.99        +0.9945  PASS    [paper 3.4 '99% or more after SFT' (min over SFT/DPO/Instruct)]
+ladder.proj_pos_min                       +0.033       +0.03258  PASS    [paper 3.4 '+0.033 to +0.036R'] Base/SFT/DPO/Instruct vector_report.json: 0.0362, 0.0336, 0.0330, 0.0326
+ladder.proj_pos_max                       +0.036       +0.03622  PASS    [paper 3.4]
+ladder.proj_neg_min                       -0.036       -0.03588  PASS    [paper 3.4 '-0.032 to -0.036R'] Base/SFT/DPO/Instruct vector_report.json: -0.0325, -0.0347, -0.0355, -0.0359
+ladder.proj_neg_max                       -0.032       -0.03246  PASS    [paper 3.4]
+ladder.R_min                               +40.8        +40.756  PASS    [paper 3.4 'R is 40.8-41.0'] Base/SFT/DPO/Instruct vector_report.json: 41.0022, 40.7646, 40.7641, 40.7555
+ladder.R_max                               +41.0        +41.002  PASS    [paper 3.4]
+ladder.pca_min                             +0.12        +0.1176  PASS    [paper 3.4 '12-13%'] Base/SFT/DPO/Instruct vector_report.json: 0.1176, 0.1255, 0.1253, 0.1269
+ladder.pca_max                             +0.13        +0.1269  PASS    [paper 3.4]
+
+o31own.n                                      80             80  PASS    [paper Table 4]
+o31own.dm[-1].mean                        -0.175       -0.17481  PASS    [paper Table 4]
+o31own.dm[-1].t                            -10.7        -10.691  PASS    [paper Table 4]
+o31own.dm[1].mean                         +0.152       +0.15169  PASS    [paper Table 4]
+o31own.dm[1].t                             +16.4        +16.355  PASS    [paper Table 4]
+o31own.slope                              +0.167       +0.16726  PASS    [paper Table 4]
+o31own.rand_max                           +0.081       +0.08100  PASS    [paper Table 4]
+o31own.ratio                                +3.7         +3.725  PASS    [paper Table 4]
+o31own.wins                                +0.76        +0.7625  PASS    [paper Table 4] with |valence odd| (analyze_all.py): 0.7750
+o31own.spearman_mean                       +0.89        +0.8925  PASS    [paper Table 4]
+o31own.spearman_npos                          77             77  PASS    [paper Table 4]
+o31own.m0_sd_sample                        +3.36        +3.3626  PASS    [paper Table 4]
+o31own.label_mass                          +0.95        +0.9510  PASS    [paper Table 4] median over sessions; mean 0.8926
+o31own.odd_mean                           +0.163       +0.16325  PASS    [paper 3.5]
+o31own.frac_both_signs                      +0.9         +0.900  PASS    [paper 3.5 'moves its choice in nine of ten sessions' (dm(+1) > 0 and dm(-1) < 0)] share dm(+1) > 0 alone: 0.963
+o31own.tercile_low                        +0.158       +0.15839  PASS    [paper 3.5 '|m(0)| terciles 0.158 / 0.165 / 0.166' (odd part)] fp32 run: valence odd part by |m(0)| tercile (sizes [27, 27, 26]); the bf16 run (olmo31_instruct) gives 0.1481 / 0.1620 / 0.1659
+o31own.tercile_mid                        +0.165       +0.16530  PASS    [paper 3.5]
+o31own.tercile_high                       +0.166       +0.16617  PASS    [paper 3.5]
+o31own.R                                   +53.3        +53.323  PASS    [paper 2.6] from olmo31_instruct_fp32/vector_report.json (written by build_vectors; no per-row file)
+o31own.gap                                +0.125       +0.12456  PASS    [paper 2.6, Table 4] from olmo31_instruct_fp32/vector_report.json (written by build_vectors; no per-row file)
+o31own.dose_over_gap                        +2.4         +2.409  PASS    [paper 2.6, Table 4] from olmo31_instruct_fp32/vector_report.json (written by build_vectors; no per-row file)
+
+o31o2.n                                      160            160  PASS    [paper Table 4]
+o31o2.dm[-1].mean                         -0.096       -0.09554  PASS    [paper Table 4]
+o31o2.dm[-1].t                             -11.8        -11.850  PASS    [paper Table 4]
+o31o2.dm[1].mean                          +0.081       +0.08126  PASS    [paper Table 4]
+o31o2.dm[1].t                              +15.6        +15.599  PASS    [paper Table 4]
+o31o2.slope                               +0.090       +0.08974  PASS    [paper Table 4]
+o31o2.rand_max                            +0.028       +0.02768  PASS    [paper Table 4]
+o31o2.ratio                                 +6.3         +6.265  PASS    [paper Table 4]
+o31o2.wins                                 +0.64        +0.6438  PASS    [paper Table 4] with |valence odd| (analyze_all.py): 0.6562
+o31o2.spearman_mean                        +0.78        +0.7813  PASS    [paper Table 4]
+o31o2.spearman_npos                          145            145  PASS    [paper Table 4]
+o31o2.m0_sd_sample                         +2.83        +2.8337  PASS    [paper Table 4]
+o31o2.label_mass                           +0.97        +0.9693  PASS    [paper Table 4] median over sessions; mean 0.9424
+o31o2.odd_mean                            +0.088       +0.08840  PASS    [paper 3.5]
+o31o2.r_odd_vs_olmo2                       +0.07        +0.0652  PASS    [paper 3.5 'per-session effects uncorrelated (r = 0.07)'] Pearson r of per-session valence odd, OLMo-2 Instruct vs OLMo 3.1 on the same 160 sessions
+
+pergap.olmo2                              +0.111       +0.11081  PASS    [paper 3.5 'per unit of corpus gap 0.111' (odd / (rho/gap))] valence odd mean / (rho / corpus gap)
+pergap.olmo31                             +0.068       +0.06778  PASS    [paper 3.5 '... and 0.068' (fp32 own-session odd / (rho/gap))] fp32 odd / (rho/gap); with the bf16 odd (0.1586): 0.0658, ratio 1.683
+pergap.ratio                                +1.6         +1.635  PASS    [paper 3.5 'a 1.6x rather than 3x difference']
+
+o31bf16.on_grid                             1040           1040  PASS    [paper App. B 'all 1,040 margins on the 1/8 grid'] |m - k/8| < 1e-4 (tolerance not stated in the paper), of 1040 rows; at 1e-5: 999, at 1e-3: 1040
+o31bf16.distinct_dm1                           4              4  PASS    [paper App. B 'four distinct values'] distinct values of dm(+1) after rounding to 1e-4 (bf16 noise in the 3rd label token is ~1e-6)
+
+o31fp32.on_grid                                1              1  PASS    [paper App. B '1 of 1,040 (within 1e-4)'] |m - k/8| < 1e-4 (tolerance not stated in the paper), of 1040 rows; at 1e-5: 0, at 1e-3: 22
+o31fp32.distinct_dm1                          80             80  PASS    [paper App. B 'every dm(+1) is distinct'] distinct values of dm(+1) after rounding to 1e-4 (bf16 noise in the 3rd label token is ~1e-6)
+
+o31bf16.odd_mean                          +0.159       +0.15859  PASS    [paper App. B]
+
+o31fp32.odd_mean                          +0.163       +0.16325  PASS    [paper App. B]
+
+o31.bf16_fp32_odd_diff_mean               +0.005       +0.00466  PASS    [paper App. B 'per-session difference 0.005 +- 0.03'] per-session odd(fp32) - odd(bf16); s.e. 0.0036
+o31.bf16_fp32_odd_diff_sd                  +0.03        +0.0319  PASS    [paper App. B (+- read as s.d.)]
+
+o31bf16.wins                               +0.61        +0.6125  PASS    [paper App. B]
+
+o31fp32.wins                               +0.76        +0.7625  PASS    [paper App. B]
+
+p3.base.reset[valence,-1]                  +0.20        +0.2000  PASS    [paper App. A] resets in rounds 2-6 / steered rounds = 16/80 (16 conversations)
+p3.base.reset[valence,1]                   +0.40        +0.4000  PASS    [paper App. A] resets in rounds 2-6 / steered rounds = 32/80 (16 conversations)
+p3.base.reset[random,-1]                   +0.39        +0.3875  PASS    [paper App. A] resets in rounds 2-6 / steered rounds = 31/80 (16 conversations)
+p3.base.reset[random,1]                    +0.26        +0.2625  PASS    [paper App. A] resets in rounds 2-6 / steered rounds = 21/80 (16 conversations)
+p3.abl.reset[valence,-1]                   +0.29        +0.2875  PASS    [paper App. A] resets in rounds 2-6 / steered rounds = 23/80 (16 conversations)
+p3.abl.reset[valence,1]                    +0.40        +0.4000  PASS    [paper App. A] resets in rounds 2-6 / steered rounds = 32/80 (16 conversations)
+p3.abl.reset[random,-1]                    +0.40        +0.4000  PASS    [paper App. A] resets in rounds 2-6 / steered rounds = 32/80 (16 conversations)
+p3.abl.reset[random,1]                     +0.31        +0.3125  PASS    [paper App. A] resets in rounds 2-6 / steered rounds = 25/80 (16 conversations)
+p3.base.resets_total                         125            125  PASS    [paper App. A '125 of 125'] all resets in all rounds and conditions (incl. d=0)
+p3.base.resets_after_adjust                  125            125  PASS    [paper App. A]
+p3.abl.resets_total                          141            141  PASS    [paper App. A '138 of 141'] all resets in all rounds and conditions (incl. d=0)
+p3.abl.resets_after_adjust                   138            138  PASS    [paper App. A]
+p3.convs_with_reset                          160            160  PASS    [paper App. A 'every one of the 160 conversations reset at least once'] out of 160 conversations (base + ablated)
+
+Internal consistency (recomputed from results.jsonl vs the summary.json written by the run):
+  PASS  instruct: results.jsonl vs summary.json (52 fields): max |diff| = 7.11e-15
+  PASS  phase1/panelD_ablated_vrecomputed: results.jsonl vs summary.json (52 fields): max |diff| = 3.55e-15
+  PASS  phase1/panelD_ablated_vbase: results.jsonl vs summary.json (52 fields): max |diff| = 7.11e-15
+  PASS  base: results.jsonl vs summary.json (52 fields): max |diff| = 3.55e-15
+  PASS  sft: results.jsonl vs summary.json (52 fields): max |diff| = 1.42e-14
+  PASS  dpo: results.jsonl vs summary.json (52 fields): max |diff| = 1.42e-14
+  PASS  olmo31_instruct_fp32: results.jsonl vs summary.json (52 fields): max |diff| = 3.55e-15
+  PASS  olmo31_on_olmo2text_fp32: results.jsonl vs summary.json (52 fields): max |diff| = 3.55e-15
+  PASS  olmo31_instruct: results.jsonl vs summary.json (52 fields): max |diff| = 1.78e-15
+
+289 PASS, 0 FAIL, 0 SKIP of 289 claims; 9/9 summary consistency checks pass.

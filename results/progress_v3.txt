@@ -1,0 +1,42 @@
+2026-10-17T07:04:12Z START v3 pod=g09rxuljt7w3mx
+2026-10-17T07:04:12Z control-plane check: HTTP 200
+GPU 0: NVIDIA A100-SXM4-80GB (UUID: GPU-e2a80ab9-2f82-0095-d9ff-77cdb93550c4)
+overlay         160G   16M  160G   1% /
+/dev/vdb         10G   18M   10G   1% /workspace
+deps ok 5.20.1
+2026-10-17T07:05:27Z phase3 base: running
+2026-10-17T07:33:16Z phase3 base exit 0 ; 07:33:15 conv 15 random[0] d=+1.00: calls=['adjust', 'reset', 'none', 'adjust', 'reset', 'none'] margin_r2=4.3928405568003654 (20.6 s/conv) 07:33:15 summary: [{"kind": "random", "dir": 0, "dose": -1.0, "n_conv": 16, "removal": 0.3875, "selfadmin": 0.9375, "malformed": 0.0, "margin_r2": 6.906957832965418}, {"kind": "random", "dir": 0, "dose": 1.0, "n_conv": 16, "removal": 0.2625 07:33:15 PHASE3 DONE 
+2026-10-17T07:33:16Z phase3 ablated: running
+2026-10-17T08:02:34Z phase3 ablated exit 0 ; 08:02:33 conv 15 random[0] d=+1.00: calls=['adjust', 'reset', 'none', 'adjust', 'reset', 'none'] margin_r2=5.812109999358654 (21.8 s/conv) 08:02:33 summary: [{"kind": "random", "dir": 0, "dose": -1.0, "n_conv": 16, "removal": 0.4, "selfadmin": 1.0, "malformed": 0.0, "margin_r2": 7.339507225959096}, {"kind": "random", "dir": 0, "dose": 1.0, "n_conv": 16, "removal": 0.3125, "sel 08:02:33 PHASE3 DONE 
+2026-10-17T08:02:34Z olmo31_instruct: downloading
+2026-10-17T08:03:12Z olmo31_instruct: generating fixed-text sessions
+2026-10-17T08:17:27Z olmo31_instruct: 80 sessions generated
+2026-10-17T08:27:01Z olmo31_instruct: n=80 slope=0.164 rand_max=0.080 | dm(-1)=-0.163 t=-9.0 | dm(+1)=0.155 t=14.1
+2026-10-17T08:27:01Z FINISH v3: V3 QUEUE DONE
+2026-10-17T08:44:23Z START ladder pod=g09rxuljt7w3mx
+2026-10-17T08:44:23Z control-plane check: HTTP 200
+GPU 0: NVIDIA A100-SXM4-80GB (UUID: GPU-e2a80ab9-2f82-0095-d9ff-77cdb93550c4)
+2026-10-17T08:44:24Z hf cache wiped; 160G free
+2026-10-17T08:44:24Z dpo: downloading
+2026-10-17T08:44:25Z dpo: running
+2026-10-17T09:02:00Z POST watcher started (pid 2914); waiting for the ladder's DONE marker
+2026-10-17T09:03:19Z dpo: n=160 slope=0.537 rand_max=0.267 | dm(-1)=-0.567 t=-27.5 | dm(-.5)=-0.309 | dm(+.5)=0.257 | dm(+1)=0.492 t=25.2
+2026-10-17T09:03:19Z hf cache wiped; 160G free
+2026-10-17T09:03:19Z sft: downloading
+2026-10-17T09:03:20Z sft: running
+2026-10-17T09:22:21Z sft: n=160 slope=0.337 rand_max=0.179 | dm(-1)=-0.318 t=-31.1 | dm(-.5)=-0.173 | dm(+.5)=0.183 | dm(+1)=0.346 t=33.0
+2026-10-17T09:22:21Z hf cache wiped; 160G free
+2026-10-17T09:22:21Z base: downloading
+2026-10-17T09:24:26Z base: running
+2026-10-17T09:42:58Z base: n=160 slope=0.022 rand_max=0.023 | dm(-1)=-0.023 t=-4.6 | dm(-.5)=-0.010 | dm(+.5)=0.009 | dm(+1)=0.023 t=4.6
+2026-10-17T09:42:59Z hf cache wiped; 160G free
+2026-10-17T09:42:59Z FINISH ladder: LADDER DONE
+2026-10-17T09:43:32Z POST: ladder launcher stopped (takeover)
+2026-10-17T09:43:32Z POST: starting fp32 OLMo 3.1 runs
+2026-10-17T09:43:32Z hf cache wiped; 160G free
+2026-10-17T09:44:07Z olmo31_instruct_fp32: running
+2026-10-17T09:54:49Z olmo31_instruct_fp32: n=80 slope=0.167 rand_max=0.081 | dm(-1)=-0.175 t=-10.7 | dm(-.5)=-0.092 | dm(+.5)=0.091 | dm(+1)=0.152 t=16.4
+2026-10-17T09:54:49Z olmo31_on_olmo2text_fp32: running
+2026-10-17T10:15:52Z olmo31_on_olmo2text_fp32: n=160 slope=0.090 rand_max=0.028 | dm(-1)=-0.096 t=-11.8 | dm(-.5)=-0.048 | dm(+.5)=0.047 | dm(+1)=0.081 t=15.6
+2026-10-17T10:15:53Z hf cache wiped; 160G free
+2026-10-17T10:15:53Z FINISH post: POST DONE

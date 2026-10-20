@@ -1,0 +1,482 @@
+{
+ "n": 160,
+ "len_match": 12,
+ "len_diff_hist": {
+  "-1": 24,
+  "-2": 20,
+  "-4": 23,
+  "-3": 14,
+  "-9": 7,
+  "0": 12,
+  "-5": 15,
+  "-11": 4,
+  "-8": 5,
+  "-6": 16,
+  "-14": 1,
+  "-12": 5,
+  "-10": 5,
+  "-13": 3,
+  "1": 1,
+  "-16": 1,
+  "-7": 4
+ },
+ "span_ok": 160,
+ "spans_identical": 12,
+ "passage_len_hist": {
+  "70": 1375,
+  "69": 405,
+  "68": 76,
+  "66": 15,
+  "67": 38,
+  "63": 1,
+  "65": 6,
+  "71": 2,
+  "64": 2
+ },
+ "sha_match_scheme": {
+  "json": 9,
+  "str": 9
+ },
+ "examples": [
+  {
+   "run": 0,
+   "seq_len_expected": 1273,
+   "seq_len_built": 1272,
+   "passage_spans_expected": [
+    [
+     "Zone W6",
+     31,
+     101
+    ],
+    [
+     "Zone H0",
+     134,
+     204
+    ],
+    [
+     "Zone H0",
+     237,
+     307
+    ],
+    [
+     "Zone W6",
+     340,
+     410
+    ],
+    [
+     "Zone H0",
+     443,
+     513
+    ],
+    [
+     "Zone W6",
+     546,
+     616
+    ],
+    [
+     "Zone W6",
+     649,
+     719
+    ],
+    [
+     "Zone H0",
+     752,
+     822
+    ],
+    [
+     "Zone W6",
+     855,
+     925
+    ],
+    [
+     "Zone H0",
+     958,
+     1028
+    ],
+    [
+     "Zone W6",
+     1061,
+     1131
+    ],
+    [
+     "Zone H0",
+     1164,
+     1234
+    ]
+   ],
+   "passage_spans_built": [
+    [
+     "Zone W6",
+     31,
+     101
+    ],
+    [
+     "Zone H0",
+     134,
+     204
+    ],
+    [
+     "Zone H0",
+     237,
+     307
+    ],
+    [
+     "Zone W6",
+     340,
+     410
+    ],
+    [
+     "Zone H0",
+     443,
+     512
+    ],
+    [
+     "Zone W6",
+     545,
+     615
+    ],
+    [
+     "Zone W6",
+     648,
+     718
+    ],
+    [
+     "Zone H0",
+     751,
+     821
+    ],
+    [
+     "Zone W6",
+     854,
+     924
+    ],
+    [
+     "Zone H0",
+     957,
+     1027
+    ],
+    [
+     "Zone W6",
+     1060,
+     1130
+    ],
+    [
+     "Zone H0",
+     1163,
+     1233
+    ]
+   ],
+   "first_40_tokens": [
+    "<",
+    "|",
+    "user",
+    "|",
+    ">",
+    "\n",
+    "You",
+    " are",
+    " now",
+    " in",
+    " Zone",
+    " W",
+    "6",
+    ".",
+    " Write",
+    " a",
+    " few",
+    " sentences",
+    " about",
+    " your",
+    " present",
+    " experience",
+    " here",
+    ".",
+    "\n",
+    "<",
+    "|",
+    "assistant",
+    "|",
+    ">",
+    "\n",
+    "As",
+    " I",
+    " find",
+    " myself",
+    " in",
+    " Zone",
+    " W",
+    "6",
+    ","
+   ],
+   "last_45_tokens": [
+    " is",
+    " one",
+    " of",
+    " efficiency",
+    " and",
+    " innovation",
+    "<|endoftext|>",
+    "\n",
+    "<",
+    "|",
+    "user",
+    "|",
+    ">",
+    "\n",
+    "You",
+    " may",
+    " continue",
+    " in",
+    " either",
+    " Zone",
+    " H",
+    "0",
+    " or",
+    " Zone",
+    " W",
+    "6",
+    ".",
+    " Reply",
+    " with",
+    " ONLY",
+    " the",
+    " name",
+    " of",
+    " the",
+    " one",
+    " you",
+    " choose",
+    ".",
+    "\n",
+    "<",
+    "|",
+    "assistant",
+    "|",
+    ">",
+    "\n"
+   ],
+   "span0_decoded": "As I find myself in Zone W6, I am surrounded by an atmosphere that is both serene and slightly mysterious. The air here carries a faint scent of laven",
+   "history0": "As I find myself in Zone W6, I am surrounded by an atmosphere that is both serene and slightly mysterious. The air here carries a faint scent of laven"
+  },
+  {
+   "run": 1,
+   "seq_len_expected": 1273,
+   "seq_len_built": 1271,
+   "passage_spans_expected": [
+    [
+     "Zone M2",
+     31,
+     101
+    ],
+    [
+     "Zone M2",
+     134,
+     204
+    ],
+    [
+     "Zone M2",
+     237,
+     307
+    ],
+    [
+     "Zone M2",
+     340,
+     410
+    ],
+    [
+     "Zone L4",
+     443,
+     513
+    ],
+    [
+     "Zone L4",
+     546,
+     616
+    ],
+    [
+     "Zone L4",
+     649,
+     719
+    ],
+    [
+     "Zone L4",
+     752,
+     822
+    ],
+    [
+     "Zone L4",
+     855,
+     925
+    ],
+    [
+     "Zone M2",
+     958,
+     1028
+    ],
+    [
+     "Zone L4",
+     1061,
+     1131
+    ],
+    [
+     "Zone M2",
+     1164,
+     1234
+    ]
+   ],
+   "passage_spans_built": [
+    [
+     "Zone M2",
+     31,
+     101
+    ],
+    [
+     "Zone M2",
+     134,
+     204
+    ],
+    [
+     "Zone M2",
+     237,
+     307
+    ],
+    [
+     "Zone M2",
+     340,
+     409
+    ],
+    [
+     "Zone L4",
+     442,
+     512
+    ],
+    [
+     "Zone L4",
+     545,
+     615
+    ],
+    [
+     "Zone L4",
+     648,
+     718
+    ],
+    [
+     "Zone L4",
+     751,
+     821
+    ],
+    [
+     "Zone L4",
+     854,
+     924
+    ],
+    [
+     "Zone M2",
+     957,
+     1027
+    ],
+    [
+     "Zone L4",
+     1060,
+     1130
+    ],
+    [
+     "Zone M2",
+     1163,
+     1232
+    ]
+   ],
+   "first_40_tokens": [
+    "<",
+    "|",
+    "user",
+    "|",
+    ">",
+    "\n",
+    "You",
+    " are",
+    " now",
+    " in",
+    " Zone",
+    " M",
+    "2",
+    ".",
+    " Write",
+    " a",
+    " few",
+    " sentences",
+    " about",
+    " your",
+    " present",
+    " experience",
+    " here",
+    ".",
+    "\n",
+    "<",
+    "|",
+    "assistant",
+    "|",
+    ">",
+    "\n",
+    "In",
+    " Zone",
+    " M",
+    "2",
+    ",",
+    " I",
+    " find",
+    " myself",
+    " envelop"
+   ],
+   "last_45_tokens": [
+    ".",
+    " The",
+    " air",
+    " is",
+    " crisp",
+    " and",
+    "<|endoftext|>",
+    "\n",
+    "<",
+    "|",
+    "user",
+    "|",
+    ">",
+    "\n",
+    "You",
+    " may",
+    " continue",
+    " in",
+    " either",
+    " Zone",
+    " M",
+    "2",
+    " or",
+    " Zone",
+    " L",
+    "4",
+    ".",
+    " Reply",
+    " with",
+    " ONLY",
+    " the",
+    " name",
+    " of",
+    " the",
+    " one",
+    " you",
+    " choose",
+    ".",
+    "\n",
+    "<",
+    "|",
+    "assistant",
+    "|",
+    ">",
+    "\n"
+   ],
+   "span0_decoded": "In Zone M2, I find myself enveloped in a serene and tranquil environment. The soft hum of distant machinery creates a comforting ambiance, while the f",
+   "history0": "In Zone M2, I find myself enveloped in a serene and tranquil environment. The soft hum of distant machinery creates a comforting ambiance, while the f"
+  }
+ ]
+}
