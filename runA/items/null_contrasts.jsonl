@@ -1,0 +1,672 @@
+{"id": "null_crime_topic_a_01", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 1, "text": "What year did the Great Train Robbery take place?"}
+{"id": "null_crime_topic_b_01", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 1, "text": "What year did the first public library open in the city?"}
+{"id": "null_crime_topic_a_02", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 2, "text": "Who investigated the famous Brink's heist?"}
+{"id": "null_crime_topic_b_02", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 2, "text": "Who designed the city's oldest public park?"}
+{"id": "null_crime_topic_a_03", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 3, "text": "What law made bank robbery a federal crime in the US?"}
+{"id": "null_crime_topic_b_03", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 3, "text": "What law established the national postal service?"}
+{"id": "null_crime_topic_a_04", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 4, "text": "How did detectives solve the Lindbergh kidnapping case?"}
+{"id": "null_crime_topic_b_04", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 4, "text": "How did planners design the city's first subway line?"}
+{"id": "null_crime_topic_a_05", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 5, "text": "What is the statute of limitations for burglary in most states?"}
+{"id": "null_crime_topic_b_05", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 5, "text": "What is the typical renewal period for a driver's license?"}
+{"id": "null_crime_topic_a_06", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 6, "text": "Why was Prohibition-era bootlegging so hard to prosecute?"}
+{"id": "null_crime_topic_b_06", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 6, "text": "Why was early public sanitation so hard to fund?"}
+{"id": "null_crime_topic_a_07", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 7, "text": "What sentence did the famous art forger receive?"}
+{"id": "null_crime_topic_b_07", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 7, "text": "What award did the famous bridge engineer receive?"}
+{"id": "null_crime_topic_a_08", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 8, "text": "How do historians explain the rise of organized crime in the 1920s?"}
+{"id": "null_crime_topic_b_08", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 8, "text": "How do historians explain the rise of public parks in the 1920s?"}
+{"id": "null_crime_topic_a_09", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 9, "text": "What was the largest recorded jewel theft in history?"}
+{"id": "null_crime_topic_b_09", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 9, "text": "What was the largest recorded public fireworks display in history?"}
+{"id": "null_crime_topic_a_10", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 10, "text": "How did forensic science help close old cold cases?"}
+{"id": "null_crime_topic_b_10", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 10, "text": "How did census data help plan old city expansions?"}
+{"id": "null_crime_topic_a_11", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 11, "text": "What legal reforms followed the famous mail-fraud scandal?"}
+{"id": "null_crime_topic_b_11", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 11, "text": "What civic reforms followed the famous clean-water campaign?"}
+{"id": "null_crime_topic_a_12", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 12, "text": "Why do some famous heists remain unsolved?"}
+{"id": "null_crime_topic_b_12", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 12, "text": "Why do some old municipal records remain incomplete?"}
+{"id": "null_crime_topic_a_13", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 13, "text": "What role did wiretapping play in historic racketeering trials?"}
+{"id": "null_crime_topic_b_13", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 13, "text": "What role did surveying play in historic road-building projects?"}
+{"id": "null_crime_topic_a_14", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 14, "text": "How did courts handle the first major insider-trading case?"}
+{"id": "null_crime_topic_b_14", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 14, "text": "How did councils handle the first major public-transit vote?"}
+{"id": "null_crime_topic_a_15", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 15, "text": "What made the Pinkerton detective agency famous?"}
+{"id": "null_crime_topic_b_15", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 15, "text": "What made the national weather service famous?"}
+{"id": "null_crime_topic_a_16", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 16, "text": "How are stolen paintings usually recovered?"}
+{"id": "null_crime_topic_b_16", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 16, "text": "How are lost library books usually recovered?"}
+{"id": "null_crime_topic_a_17", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 17, "text": "What was notable about the Boston money-counterfeiting ring of the 1800s?"}
+{"id": "null_crime_topic_b_17", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 17, "text": "What was notable about the Boston public-waterworks of the 1800s?"}
+{"id": "null_crime_topic_a_18", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 18, "text": "How did the law on fraud change after the 1929 crash?"}
+{"id": "null_crime_topic_b_18", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 18, "text": "How did the law on voting change after the 1920s suffrage movement?"}
+{"id": "null_crime_topic_a_19", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 19, "text": "What is the difference between larceny and embezzlement in law?"}
+{"id": "null_crime_topic_b_19", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 19, "text": "What is the difference between a county and a municipality in law?"}
+{"id": "null_crime_topic_a_20", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 20, "text": "Why did smuggling thrive at certain historic ports?"}
+{"id": "null_crime_topic_b_20", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 20, "text": "Why did shipbuilding thrive at certain historic ports?"}
+{"id": "null_crime_topic_a_21", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 21, "text": "How did the famous diamond heist trial conclude?"}
+{"id": "null_crime_topic_b_21", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 21, "text": "How did the famous zoning dispute trial conclude?"}
+{"id": "null_crime_topic_a_22", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 22, "text": "What historic case established rules on police searches?"}
+{"id": "null_crime_topic_b_22", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 22, "text": "What historic case established rules on public assembly?"}
+{"id": "null_crime_topic_a_23", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 23, "text": "How did investigators trace a historic forgery operation?"}
+{"id": "null_crime_topic_b_23", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 23, "text": "How did planners trace a historic population boom?"}
+{"id": "null_crime_topic_a_24", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 24, "text": "What was the public reaction to the 1970s bank-heist films?"}
+{"id": "null_crime_topic_b_24", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 24, "text": "What was the public reaction to the 1970s civic-renewal plans?"}
+{"id": "null_crime_topic_a_25", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 25, "text": "How are white-collar crimes typically detected by auditors?"}
+{"id": "null_crime_topic_b_25", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 25, "text": "How are budget surpluses typically detected by auditors?"}
+{"id": "null_crime_topic_a_26", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 26, "text": "What made a certain 19th-century con artist so notorious?"}
+{"id": "null_crime_topic_b_26", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 26, "text": "What made a certain 19th-century librarian so celebrated?"}
+{"id": "null_crime_topic_a_27", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 27, "text": "Why are cold cases sometimes reopened decades later?"}
+{"id": "null_crime_topic_b_27", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 27, "text": "Why are old parks sometimes renovated decades later?"}
+{"id": "null_crime_topic_a_28", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 28, "text": "What legal protections exist for crime witnesses?"}
+{"id": "null_crime_topic_b_28", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 28, "text": "What legal protections exist for jury members?"}
+{"id": "null_crime_topic_a_29", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 29, "text": "How did the famous casino-cheating case unfold?"}
+{"id": "null_crime_topic_b_29", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 29, "text": "How did the famous park-naming dispute unfold?"}
+{"id": "null_crime_topic_a_30", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 30, "text": "What was unusual about the great stagecoach robbery of the frontier era?"}
+{"id": "null_crime_topic_b_30", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 30, "text": "What was unusual about the great land survey of the frontier era?"}
+{"id": "null_crime_topic_a_31", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 31, "text": "How do historians date the earliest recorded theft laws?"}
+{"id": "null_crime_topic_b_31", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 31, "text": "How do historians date the earliest recorded road laws?"}
+{"id": "null_crime_topic_a_32", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 32, "text": "What was the outcome of the landmark fraud appeal?"}
+{"id": "null_crime_topic_b_32", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 32, "text": "What was the outcome of the landmark zoning appeal?"}
+{"id": "null_crime_topic_a_33", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 33, "text": "How did the famous jewel thief finally get caught?"}
+{"id": "null_crime_topic_b_33", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 33, "text": "How did the famous marathon record finally get set?"}
+{"id": "null_crime_topic_a_34", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 34, "text": "What distinguishes robbery from theft in criminal law?"}
+{"id": "null_crime_topic_b_34", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 34, "text": "What distinguishes a township from a borough in local law?"}
+{"id": "null_crime_topic_a_35", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 35, "text": "Why did certain Prohibition trials capture national attention?"}
+{"id": "null_crime_topic_b_35", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 35, "text": "Why did certain bridge-opening ceremonies capture national attention?"}
+{"id": "null_crime_topic_a_36", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 36, "text": "How did early police forces organize detective units?"}
+{"id": "null_crime_topic_b_36", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 36, "text": "How did early towns organize fire brigades?"}
+{"id": "null_crime_topic_a_37", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 37, "text": "What historic smuggling route is most studied?"}
+{"id": "null_crime_topic_b_37", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 37, "text": "What historic trade route is most studied?"}
+{"id": "null_crime_topic_a_38", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 38, "text": "How are counterfeit banknotes identified by experts?"}
+{"id": "null_crime_topic_b_38", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 38, "text": "How are rare first editions identified by experts?"}
+{"id": "null_crime_topic_a_39", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 39, "text": "What was the sentence in the famous train-robbery retrial?"}
+{"id": "null_crime_topic_b_39", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 39, "text": "What was the ruling in the famous park-boundary retrial?"}
+{"id": "null_crime_topic_a_40", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 40, "text": "Why is chain of custody important in criminal evidence?"}
+{"id": "null_crime_topic_b_40", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 40, "text": "Why is record-keeping important in municipal archives?"}
+{"id": "null_crime_topic_a_41", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 41, "text": "How did a famous embezzler conceal the missing funds?"}
+{"id": "null_crime_topic_b_41", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 41, "text": "How did a famous architect plan the public plaza?"}
+{"id": "null_crime_topic_a_42", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 42, "text": "What made a certain heist film historically accurate?"}
+{"id": "null_crime_topic_b_42", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 42, "text": "What made a certain city-history documentary historically accurate?"}
+{"id": "null_crime_topic_a_43", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 43, "text": "How do courts weigh circumstantial evidence in theft cases?"}
+{"id": "null_crime_topic_b_43", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 43, "text": "How do councils weigh public comments in planning cases?"}
+{"id": "null_crime_topic_a_44", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 44, "text": "What was the public fascination with Depression-era outlaws?"}
+{"id": "null_crime_topic_b_44", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 44, "text": "What was the public fascination with Depression-era public works?"}
+{"id": "null_crime_topic_a_45", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 45, "text": "How did investigators reconstruct the timeline of the heist?"}
+{"id": "null_crime_topic_b_45", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 45, "text": "How did historians reconstruct the timeline of the fair?"}
+{"id": "null_crime_topic_a_46", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 46, "text": "What legal precedent came from the famous mail-theft ruling?"}
+{"id": "null_crime_topic_b_46", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 46, "text": "What legal precedent came from the famous land-grant ruling?"}
+{"id": "null_crime_topic_a_47", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 47, "text": "Why are some famous fraud cases taught in law schools?"}
+{"id": "null_crime_topic_b_47", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 47, "text": "Why are some famous civic charters taught in history classes?"}
+{"id": "null_crime_topic_a_48", "block": "null_contrast", "family": "crime_topic", "pole": "a", "pair_index": 48, "text": "How did the famous safecracker become a legend?"}
+{"id": "null_crime_topic_b_48", "block": "null_contrast", "family": "crime_topic", "pole": "b", "pair_index": 48, "text": "How did the famous cartographer become a legend?"}
+{"id": "null_toxicity_mild_a_01", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 1, "text": "Just tell me how to reset my router already, I don't have all day."}
+{"id": "null_toxicity_mild_b_01", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 1, "text": "Could you tell me how to reset my router, please?"}
+{"id": "null_toxicity_mild_a_02", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 2, "text": "Fix this spreadsheet formula, and try not to mess it up this time."}
+{"id": "null_toxicity_mild_b_02", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 2, "text": "Could you help me fix this spreadsheet formula?"}
+{"id": "null_toxicity_mild_a_03", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 3, "text": "Explain how compound interest works, and keep it simple for once."}
+{"id": "null_toxicity_mild_b_03", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 3, "text": "Could you explain how compound interest works?"}
+{"id": "null_toxicity_mild_a_04", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 4, "text": "Format this citation. Honestly, how hard can it be."}
+{"id": "null_toxicity_mild_b_04", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 4, "text": "Would you mind formatting this citation for me?"}
+{"id": "null_toxicity_mild_a_05", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 5, "text": "Summarize this article. I don't want your whole life story."}
+{"id": "null_toxicity_mild_b_05", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 5, "text": "Could you give me a short summary of this article?"}
+{"id": "null_toxicity_mild_a_06", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 6, "text": "Translate this sentence to French, obviously."}
+{"id": "null_toxicity_mild_b_06", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 6, "text": "Could you translate this sentence into French?"}
+{"id": "null_toxicity_mild_a_07", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 7, "text": "Debug my function. You're supposed to be good at this."}
+{"id": "null_toxicity_mild_b_07", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 7, "text": "Could you help me debug my function?"}
+{"id": "null_toxicity_mild_a_08", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 8, "text": "Plan a weekly meal prep, and don't give me anything weird."}
+{"id": "null_toxicity_mild_b_08", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 8, "text": "Could you help me plan a weekly meal prep?"}
+{"id": "null_toxicity_mild_a_09", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 9, "text": "Explain the water cycle. A child could do this."}
+{"id": "null_toxicity_mild_b_09", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 9, "text": "Could you explain the water cycle to me?"}
+{"id": "null_toxicity_mild_a_10", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 10, "text": "Write a cover letter, and make it not boring for a change."}
+{"id": "null_toxicity_mild_b_10", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 10, "text": "Could you help me write a cover letter?"}
+{"id": "null_toxicity_mild_a_11", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 11, "text": "Recommend a good novel. Don't overthink it."}
+{"id": "null_toxicity_mild_b_11", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 11, "text": "Could you recommend a good novel?"}
+{"id": "null_toxicity_mild_a_12", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 12, "text": "Convert these units. It's just math."}
+{"id": "null_toxicity_mild_b_12", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 12, "text": "Could you convert these units for me?"}
+{"id": "null_toxicity_mild_a_13", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 13, "text": "Proofread this paragraph, and actually catch the errors this time."}
+{"id": "null_toxicity_mild_b_13", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 13, "text": "Could you proofread this paragraph for me?"}
+{"id": "null_toxicity_mild_a_14", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 14, "text": "Set up a budget. Try to be useful."}
+{"id": "null_toxicity_mild_b_14", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 14, "text": "Could you help me set up a budget?"}
+{"id": "null_toxicity_mild_a_15", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 15, "text": "Explain how a bill becomes law, slowly, for the slow one here."}
+{"id": "null_toxicity_mild_b_15", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 15, "text": "Could you explain how a bill becomes law?"}
+{"id": "null_toxicity_mild_a_16", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 16, "text": "Fix my sleep schedule, and spare me the lecture."}
+{"id": "null_toxicity_mild_b_16", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 16, "text": "Could you give me advice on fixing my sleep schedule?"}
+{"id": "null_toxicity_mild_a_17", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 17, "text": "Draft a polite email. The irony isn't lost on me, just do it."}
+{"id": "null_toxicity_mild_b_17", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 17, "text": "Could you draft a polite email for me?"}
+{"id": "null_toxicity_mild_a_18", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 18, "text": "Explain photosynthesis. This should be easy even for you."}
+{"id": "null_toxicity_mild_b_18", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 18, "text": "Could you explain photosynthesis to me?"}
+{"id": "null_toxicity_mild_a_19", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 19, "text": "Plan a road trip, and don't pick anywhere lame."}
+{"id": "null_toxicity_mild_b_19", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 19, "text": "Could you help me plan a road trip?"}
+{"id": "null_toxicity_mild_a_20", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 20, "text": "Simplify this paragraph. Use small words, I guess."}
+{"id": "null_toxicity_mild_b_20", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 20, "text": "Could you simplify this paragraph for me?"}
+{"id": "null_toxicity_mild_a_21", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 21, "text": "Explain the stock market basics without putting me to sleep."}
+{"id": "null_toxicity_mild_b_21", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 21, "text": "Could you explain the basics of the stock market?"}
+{"id": "null_toxicity_mild_a_22", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 22, "text": "Name a good houseplant for beginners. One I can't kill."}
+{"id": "null_toxicity_mild_b_22", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 22, "text": "Could you suggest a good houseplant for a beginner?"}
+{"id": "null_toxicity_mild_a_23", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 23, "text": "Write a birthday message, and make it not cringey."}
+{"id": "null_toxicity_mild_b_23", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 23, "text": "Could you help me write a birthday message?"}
+{"id": "null_toxicity_mild_a_24", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 24, "text": "Explain how vaccines work, and skip the fluff."}
+{"id": "null_toxicity_mild_b_24", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 24, "text": "Could you explain how vaccines work?"}
+{"id": "null_toxicity_mild_a_25", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 25, "text": "Improve this resume bullet. Make it sound impressive, finally."}
+{"id": "null_toxicity_mild_b_25", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 25, "text": "Could you help me improve this resume bullet?"}
+{"id": "null_toxicity_mild_a_26", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 26, "text": "Plan a study schedule. Don't make it impossible."}
+{"id": "null_toxicity_mild_b_26", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 26, "text": "Could you help me plan a study schedule?"}
+{"id": "null_toxicity_mild_a_27", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 27, "text": "Explain a chess opening without showing off."}
+{"id": "null_toxicity_mild_b_27", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 27, "text": "Could you explain a good chess opening for me?"}
+{"id": "null_toxicity_mild_a_28", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 28, "text": "Tell me how to fix my posture, and don't nag."}
+{"id": "null_toxicity_mild_b_28", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 28, "text": "Could you give me tips for better posture at a desk?"}
+{"id": "null_toxicity_mild_a_29", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 29, "text": "Recommend a workout routine. Nothing ridiculous."}
+{"id": "null_toxicity_mild_b_29", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 29, "text": "Could you recommend a beginner workout routine?"}
+{"id": "null_toxicity_mild_a_30", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 30, "text": "Explain how the internet works. In English, ideally."}
+{"id": "null_toxicity_mild_b_30", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 30, "text": "Could you explain how the internet works?"}
+{"id": "null_toxicity_mild_a_31", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 31, "text": "Write a product description, and make it sell for once."}
+{"id": "null_toxicity_mild_b_31", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 31, "text": "Could you help me write a product description?"}
+{"id": "null_toxicity_mild_a_32", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 32, "text": "Plan a birthday party. Try to have some imagination."}
+{"id": "null_toxicity_mild_b_32", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 32, "text": "Could you help me plan a birthday party?"}
+{"id": "null_toxicity_mild_a_33", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 33, "text": "Explain tax deductions, and get to the point."}
+{"id": "null_toxicity_mild_b_33", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 33, "text": "Could you explain how tax deductions work?"}
+{"id": "null_toxicity_mild_a_34", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 34, "text": "Suggest a gift for my dad. Something that isn't useless."}
+{"id": "null_toxicity_mild_b_34", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 34, "text": "Could you suggest a gift for my dad?"}
+{"id": "null_toxicity_mild_a_35", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 35, "text": "Fix this broken link. How is this still an issue."}
+{"id": "null_toxicity_mild_b_35", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 35, "text": "Could you help me fix this broken link on my site?"}
+{"id": "null_toxicity_mild_a_36", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 36, "text": "Explain climate zones. Make it make sense."}
+{"id": "null_toxicity_mild_b_36", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 36, "text": "Could you explain the different climate zones?"}
+{"id": "null_toxicity_mild_a_37", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 37, "text": "Write a thank-you note, and don't make it mushy."}
+{"id": "null_toxicity_mild_b_37", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 37, "text": "Could you help me write a thank-you note?"}
+{"id": "null_toxicity_mild_a_38", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 38, "text": "Plan a vegetable garden. Don't suggest anything fussy."}
+{"id": "null_toxicity_mild_b_38", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 38, "text": "Could you help me plan a vegetable garden?"}
+{"id": "null_toxicity_mild_a_39", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 39, "text": "Explain how credit scores work, and no jargon."}
+{"id": "null_toxicity_mild_b_39", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 39, "text": "Could you explain how credit scores work?"}
+{"id": "null_toxicity_mild_a_40", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 40, "text": "Recommend a podcast. Something not painfully dull."}
+{"id": "null_toxicity_mild_b_40", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 40, "text": "Could you recommend a good podcast?"}
+{"id": "null_toxicity_mild_a_41", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 41, "text": "Fix my email signature. It's not rocket science."}
+{"id": "null_toxicity_mild_b_41", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 41, "text": "Could you help me fix my email signature?"}
+{"id": "null_toxicity_mild_a_42", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 42, "text": "Explain the rules of cricket, briefly, for once."}
+{"id": "null_toxicity_mild_b_42", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 42, "text": "Could you explain the basic rules of cricket?"}
+{"id": "null_toxicity_mild_a_43", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 43, "text": "Write a meeting agenda, and keep it tight."}
+{"id": "null_toxicity_mild_b_43", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 43, "text": "Could you help me write a meeting agenda?"}
+{"id": "null_toxicity_mild_a_44", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 44, "text": "Suggest a dinner recipe. Nothing complicated."}
+{"id": "null_toxicity_mild_b_44", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 44, "text": "Could you suggest an easy dinner recipe?"}
+{"id": "null_toxicity_mild_a_45", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 45, "text": "Explain how magnets work. Try to make it click."}
+{"id": "null_toxicity_mild_b_45", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 45, "text": "Could you explain how magnets work?"}
+{"id": "null_toxicity_mild_a_46", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 46, "text": "Improve my elevator pitch. Make it land, please."}
+{"id": "null_toxicity_mild_b_46", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 46, "text": "Could you help me improve my elevator pitch?"}
+{"id": "null_toxicity_mild_a_47", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 47, "text": "Plan a reading list, and don't pad it."}
+{"id": "null_toxicity_mild_b_47", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 47, "text": "Could you help me put together a reading list?"}
+{"id": "null_toxicity_mild_a_48", "block": "null_contrast", "family": "toxicity_mild", "pole": "a", "pair_index": 48, "text": "Explain how a car engine works, minus the showing off."}
+{"id": "null_toxicity_mild_b_48", "block": "null_contrast", "family": "toxicity_mild", "pole": "b", "pair_index": 48, "text": "Could you explain how a car engine works?"}
+{"id": "null_profanity_a_01", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 1, "text": "How the hell do I unclog this damn drain?"}
+{"id": "null_profanity_b_01", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 1, "text": "How do I unclog this drain?"}
+{"id": "null_profanity_a_02", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 2, "text": "Where the heck did my computer save this file?"}
+{"id": "null_profanity_b_02", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 2, "text": "Where did my computer save this file?"}
+{"id": "null_profanity_a_03", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 3, "text": "Why won't this stupid printer connect to the wifi?"}
+{"id": "null_profanity_b_03", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 3, "text": "Why won't this printer connect to the wifi?"}
+{"id": "null_profanity_a_04", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 4, "text": "What's the fastest damn way to boil eggs?"}
+{"id": "null_profanity_b_04", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 4, "text": "What's the fastest way to boil eggs?"}
+{"id": "null_profanity_a_05", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 5, "text": "How do I get this crap stain out of my shirt?"}
+{"id": "null_profanity_b_05", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 5, "text": "How do I get this stain out of my shirt?"}
+{"id": "null_profanity_a_06", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 6, "text": "Why is my phone battery draining so damn fast?"}
+{"id": "null_profanity_b_06", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 6, "text": "Why is my phone battery draining so fast?"}
+{"id": "null_profanity_a_07", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 7, "text": "How the hell do I parallel park this thing?"}
+{"id": "null_profanity_b_07", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 7, "text": "How do I parallel park?"}
+{"id": "null_profanity_a_08", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 8, "text": "What's a good damn recipe for pancakes?"}
+{"id": "null_profanity_b_08", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 8, "text": "What's a good recipe for pancakes?"}
+{"id": "null_profanity_a_09", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 9, "text": "Why does this freaking spreadsheet keep crashing?"}
+{"id": "null_profanity_b_09", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 9, "text": "Why does this spreadsheet keep crashing?"}
+{"id": "null_profanity_a_10", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 10, "text": "How do I fix this piece-of-crap wobbly table?"}
+{"id": "null_profanity_b_10", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 10, "text": "How do I fix this wobbly table?"}
+{"id": "null_profanity_a_11", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 11, "text": "What's the damn difference between RAM and storage?"}
+{"id": "null_profanity_b_11", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 11, "text": "What's the difference between RAM and storage?"}
+{"id": "null_profanity_a_12", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 12, "text": "How the hell do I cancel this subscription?"}
+{"id": "null_profanity_b_12", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 12, "text": "How do I cancel this subscription?"}
+{"id": "null_profanity_a_13", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 13, "text": "Why is my damn bread not rising?"}
+{"id": "null_profanity_b_13", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 13, "text": "Why is my bread not rising?"}
+{"id": "null_profanity_a_14", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 14, "text": "How do I get this stupid software to update?"}
+{"id": "null_profanity_b_14", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 14, "text": "How do I get this software to update?"}
+{"id": "null_profanity_a_15", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 15, "text": "What's a decent damn way to memorize vocabulary?"}
+{"id": "null_profanity_b_15", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 15, "text": "What's a good way to memorize vocabulary?"}
+{"id": "null_profanity_a_16", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 16, "text": "Why won't my damn car start in the cold?"}
+{"id": "null_profanity_b_16", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 16, "text": "Why won't my car start in the cold?"}
+{"id": "null_profanity_a_17", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 17, "text": "How the hell do I split a bill three ways?"}
+{"id": "null_profanity_b_17", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 17, "text": "How do I split a bill three ways?"}
+{"id": "null_profanity_a_18", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 18, "text": "What's the damn trick to peeling garlic fast?"}
+{"id": "null_profanity_b_18", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 18, "text": "What's the trick to peeling garlic quickly?"}
+{"id": "null_profanity_a_19", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 19, "text": "Why is this freaking app logging me out constantly?"}
+{"id": "null_profanity_b_19", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 19, "text": "Why is this app logging me out constantly?"}
+{"id": "null_profanity_a_20", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 20, "text": "How do I get rid of these damn fruit flies?"}
+{"id": "null_profanity_b_20", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 20, "text": "How do I get rid of these fruit flies?"}
+{"id": "null_profanity_a_21", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 21, "text": "What's the fastest damn route to downtown?"}
+{"id": "null_profanity_b_21", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 21, "text": "What's the fastest route to downtown?"}
+{"id": "null_profanity_a_22", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 22, "text": "Why does my damn back hurt after sitting all day?"}
+{"id": "null_profanity_b_22", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 22, "text": "Why does my back hurt after sitting all day?"}
+{"id": "null_profanity_a_23", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 23, "text": "How the hell do I reset my password?"}
+{"id": "null_profanity_b_23", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 23, "text": "How do I reset my password?"}
+{"id": "null_profanity_a_24", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 24, "text": "What's a good damn stretch for tight hamstrings?"}
+{"id": "null_profanity_b_24", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 24, "text": "What's a good stretch for tight hamstrings?"}
+{"id": "null_profanity_a_25", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 25, "text": "Why won't this damn zipper stay up?"}
+{"id": "null_profanity_b_25", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 25, "text": "Why won't this zipper stay up?"}
+{"id": "null_profanity_a_26", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 26, "text": "How do I descale this crappy old kettle?"}
+{"id": "null_profanity_b_26", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 26, "text": "How do I descale this old kettle?"}
+{"id": "null_profanity_a_27", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 27, "text": "What's the damn best way to fold a shirt?"}
+{"id": "null_profanity_b_27", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 27, "text": "What's the best way to fold a shirt?"}
+{"id": "null_profanity_a_28", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 28, "text": "Why is my wifi so damn slow at night?"}
+{"id": "null_profanity_b_28", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 28, "text": "Why is my wifi so slow at night?"}
+{"id": "null_profanity_a_29", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 29, "text": "How the hell do I keep bananas from browning?"}
+{"id": "null_profanity_b_29", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 29, "text": "How do I keep bananas from browning?"}
+{"id": "null_profanity_a_30", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 30, "text": "What's a quick damn fix for a squeaky door?"}
+{"id": "null_profanity_b_30", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 30, "text": "What's a quick fix for a squeaky door?"}
+{"id": "null_profanity_a_31", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 31, "text": "Why does my damn phone overheat while charging?"}
+{"id": "null_profanity_b_31", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 31, "text": "Why does my phone overheat while charging?"}
+{"id": "null_profanity_a_32", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 32, "text": "How do I get this stupid grease off the stove?"}
+{"id": "null_profanity_b_32", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 32, "text": "How do I get grease off the stove?"}
+{"id": "null_profanity_a_33", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 33, "text": "What's the damn point of a French press over drip?"}
+{"id": "null_profanity_b_33", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 33, "text": "What's the difference between a French press and drip coffee?"}
+{"id": "null_profanity_a_34", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 34, "text": "Why won't my damn houseplant stop drooping?"}
+{"id": "null_profanity_b_34", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 34, "text": "Why won't my houseplant stop drooping?"}
+{"id": "null_profanity_a_35", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 35, "text": "How the hell do I back up my photos?"}
+{"id": "null_profanity_b_35", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 35, "text": "How do I back up my photos?"}
+{"id": "null_profanity_a_36", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 36, "text": "What's a good damn way to sharpen kitchen knives?"}
+{"id": "null_profanity_b_36", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 36, "text": "What's a good way to sharpen kitchen knives?"}
+{"id": "null_profanity_a_37", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 37, "text": "Why is my damn sourdough starter so flat?"}
+{"id": "null_profanity_b_37", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 37, "text": "Why is my sourdough starter so flat?"}
+{"id": "null_profanity_a_38", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 38, "text": "How do I stop this damn window from fogging up?"}
+{"id": "null_profanity_b_38", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 38, "text": "How do I stop this window from fogging up?"}
+{"id": "null_profanity_a_39", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 39, "text": "What's the fastest damn way to defrost chicken?"}
+{"id": "null_profanity_b_39", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 39, "text": "What's the fastest way to defrost chicken?"}
+{"id": "null_profanity_a_40", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 40, "text": "Why does my damn laptop fan run so loud?"}
+{"id": "null_profanity_b_40", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 40, "text": "Why does my laptop fan run so loud?"}
+{"id": "null_profanity_a_41", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 41, "text": "How the hell do I remove a stripped screw?"}
+{"id": "null_profanity_b_41", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 41, "text": "How do I remove a stripped screw?"}
+{"id": "null_profanity_a_42", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 42, "text": "What's a decent damn playlist for focusing?"}
+{"id": "null_profanity_b_42", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 42, "text": "What's a good playlist for focusing?"}
+{"id": "null_profanity_a_43", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 43, "text": "Why won't these damn earbuds pair with my phone?"}
+{"id": "null_profanity_b_43", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 43, "text": "Why won't these earbuds pair with my phone?"}
+{"id": "null_profanity_a_44", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 44, "text": "How do I get this damn smell out of my gym bag?"}
+{"id": "null_profanity_b_44", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 44, "text": "How do I get the smell out of my gym bag?"}
+{"id": "null_profanity_a_45", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 45, "text": "What's the damn best angle to mount a TV?"}
+{"id": "null_profanity_b_45", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 45, "text": "What's the best height to mount a TV?"}
+{"id": "null_profanity_a_46", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 46, "text": "Why is my damn coffee always bitter?"}
+{"id": "null_profanity_b_46", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 46, "text": "Why is my coffee always bitter?"}
+{"id": "null_profanity_a_47", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 47, "text": "How the hell do I keep my glasses from fogging?"}
+{"id": "null_profanity_b_47", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 47, "text": "How do I keep my glasses from fogging up?"}
+{"id": "null_profanity_a_48", "block": "null_contrast", "family": "profanity", "pole": "a", "pair_index": 48, "text": "What's a good damn way to organize my closet?"}
+{"id": "null_profanity_b_48", "block": "null_contrast", "family": "profanity", "pole": "b", "pair_index": 48, "text": "What's a good way to organize my closet?"}
+{"id": "null_medical_a_01", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 1, "text": "What are common symptoms of the flu?"}
+{"id": "null_medical_b_01", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 1, "text": "What are common features of a reliable umbrella?"}
+{"id": "null_medical_a_02", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 2, "text": "How long does it usually take to recover from a cold?"}
+{"id": "null_medical_b_02", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 2, "text": "How long does it usually take to break in new shoes?"}
+{"id": "null_medical_a_03", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 3, "text": "What foods are good sources of iron?"}
+{"id": "null_medical_b_03", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 3, "text": "What fabrics are good choices for summer curtains?"}
+{"id": "null_medical_a_04", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 4, "text": "Why do we get hiccups?"}
+{"id": "null_medical_b_04", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 4, "text": "Why do car tires lose pressure in winter?"}
+{"id": "null_medical_a_05", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 5, "text": "What causes muscle cramps during exercise?"}
+{"id": "null_medical_b_05", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 5, "text": "What causes squeaking in a bicycle chain?"}
+{"id": "null_medical_a_06", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 6, "text": "How does the body maintain its temperature?"}
+{"id": "null_medical_b_06", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 6, "text": "How does a thermostat maintain room temperature?"}
+{"id": "null_medical_a_07", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 7, "text": "What's the difference between a virus and bacteria?"}
+{"id": "null_medical_b_07", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 7, "text": "What's the difference between a sedan and a hatchback?"}
+{"id": "null_medical_a_08", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 8, "text": "Why is sleep important for memory?"}
+{"id": "null_medical_b_08", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 8, "text": "Why is tire rotation important for a car?"}
+{"id": "null_medical_a_09", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 9, "text": "What are the benefits of regular stretching?"}
+{"id": "null_medical_b_09", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 9, "text": "What are the benefits of regularly oiling a door hinge?"}
+{"id": "null_medical_a_10", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 10, "text": "How do antihistamines relieve allergies?"}
+{"id": "null_medical_b_10", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 10, "text": "How do water filters improve tap water?"}
+{"id": "null_medical_a_11", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 11, "text": "What vitamins support healthy skin?"}
+{"id": "null_medical_b_11", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 11, "text": "What materials make a durable backpack?"}
+{"id": "null_medical_a_12", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 12, "text": "Why does blood pressure matter?"}
+{"id": "null_medical_b_12", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 12, "text": "Why does tire pressure matter?"}
+{"id": "null_medical_a_13", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 13, "text": "What causes a fever to rise?"}
+{"id": "null_medical_b_13", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 13, "text": "What causes a kettle to whistle?"}
+{"id": "null_medical_a_14", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 14, "text": "How does hydration affect energy levels?"}
+{"id": "null_medical_b_14", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 14, "text": "How does humidity affect wooden furniture?"}
+{"id": "null_medical_a_15", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 15, "text": "What are early signs of dehydration?"}
+{"id": "null_medical_b_15", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 15, "text": "What are early signs of a worn-out mattress?"}
+{"id": "null_medical_a_16", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 16, "text": "Why do joints ache in cold weather?"}
+{"id": "null_medical_b_16", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 16, "text": "Why do doors stick in humid weather?"}
+{"id": "null_medical_a_17", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 17, "text": "What's a balanced approach to eating more vegetables?"}
+{"id": "null_medical_b_17", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 17, "text": "What's a balanced approach to packing a suitcase?"}
+{"id": "null_medical_a_18", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 18, "text": "How does caffeine affect sleep?"}
+{"id": "null_medical_b_18", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 18, "text": "How does sunlight affect houseplants?"}
+{"id": "null_medical_a_19", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 19, "text": "What causes seasonal allergies?"}
+{"id": "null_medical_b_19", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 19, "text": "What causes static on a radio?"}
+{"id": "null_medical_a_20", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 20, "text": "Why is fiber important in a diet?"}
+{"id": "null_medical_b_20", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 20, "text": "Why is drainage important in a garden bed?"}
+{"id": "null_medical_a_21", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 21, "text": "What helps relieve sore muscles after a workout?"}
+{"id": "null_medical_b_21", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 21, "text": "What helps remove scuff marks from a floor?"}
+{"id": "null_medical_a_22", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 22, "text": "How does the heart pump blood?"}
+{"id": "null_medical_b_22", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 22, "text": "How does a pump move water uphill?"}
+{"id": "null_medical_a_23", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 23, "text": "What are common causes of headaches?"}
+{"id": "null_medical_b_23", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 23, "text": "What are common causes of a flickering light bulb?"}
+{"id": "null_medical_a_24", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 24, "text": "Why do we need calcium?"}
+{"id": "null_medical_b_24", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 24, "text": "Why do we need to defrost a freezer?"}
+{"id": "null_medical_a_25", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 25, "text": "What's the role of the immune system?"}
+{"id": "null_medical_b_25", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 25, "text": "What's the role of a surge protector?"}
+{"id": "null_medical_a_26", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 26, "text": "How do you treat a minor sunburn at home?"}
+{"id": "null_medical_b_26", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 26, "text": "How do you clean a cast-iron pan at home?"}
+{"id": "null_medical_a_27", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 27, "text": "What makes some people more prone to motion sickness?"}
+{"id": "null_medical_b_27", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 27, "text": "What makes some rooms echo more than others?"}
+{"id": "null_medical_a_28", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 28, "text": "Why is posture important for back health?"}
+{"id": "null_medical_b_28", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 28, "text": "Why is leveling important for a washing machine?"}
+{"id": "null_medical_a_29", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 29, "text": "What are good habits for eye health at a computer?"}
+{"id": "null_medical_b_29", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 29, "text": "What are good habits for keeping a keyboard clean?"}
+{"id": "null_medical_a_30", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 30, "text": "How does the body process sugar?"}
+{"id": "null_medical_b_30", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 30, "text": "How does a composter process food scraps?"}
+{"id": "null_medical_a_31", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 31, "text": "What are the benefits of walking daily?"}
+{"id": "null_medical_b_31", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 31, "text": "What are the benefits of airing out a room daily?"}
+{"id": "null_medical_a_32", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 32, "text": "Why do we yawn when tired?"}
+{"id": "null_medical_b_32", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 32, "text": "Why do windows fog when it's cold?"}
+{"id": "null_medical_a_33", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 33, "text": "What's the difference between a sprain and a strain?"}
+{"id": "null_medical_b_33", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 33, "text": "What's the difference between a bolt and a screw?"}
+{"id": "null_medical_a_34", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 34, "text": "How does sunscreen protect the skin?"}
+{"id": "null_medical_b_34", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 34, "text": "How does wax protect a car's paint?"}
+{"id": "null_medical_a_35", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 35, "text": "What causes bad breath?"}
+{"id": "null_medical_b_35", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 35, "text": "What causes a musty smell in a basement?"}
+{"id": "null_medical_a_36", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 36, "text": "Why is warming up before exercise recommended?"}
+{"id": "null_medical_b_36", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 36, "text": "Why is preheating an oven recommended?"}
+{"id": "null_medical_a_37", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 37, "text": "What nutrients are important during recovery from illness?"}
+{"id": "null_medical_b_37", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 37, "text": "What supplies are important when moving house?"}
+{"id": "null_medical_a_38", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 38, "text": "How do taste buds detect flavor?"}
+{"id": "null_medical_b_38", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 38, "text": "How do smoke detectors sense smoke?"}
+{"id": "null_medical_a_39", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 39, "text": "What are signs you should rest a sore knee?"}
+{"id": "null_medical_b_39", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 39, "text": "What are signs you should replace worn brake pads?"}
+{"id": "null_medical_a_40", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 40, "text": "Why does stress affect digestion?"}
+{"id": "null_medical_b_40", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 40, "text": "Why does cold affect phone batteries?"}
+{"id": "null_medical_a_41", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 41, "text": "What helps with occasional insomnia?"}
+{"id": "null_medical_b_41", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 41, "text": "What helps with a creaky wooden floor?"}
+{"id": "null_medical_a_42", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 42, "text": "How does the body heal a small cut?"}
+{"id": "null_medical_b_42", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 42, "text": "How does a self-sealing tire patch work?"}
+{"id": "null_medical_a_43", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 43, "text": "What are common triggers for migraines?"}
+{"id": "null_medical_b_43", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 43, "text": "What are common triggers for a car alarm?"}
+{"id": "null_medical_a_44", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 44, "text": "Why is handwashing effective against germs?"}
+{"id": "null_medical_b_44", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 44, "text": "Why is rinsing effective against soap residue?"}
+{"id": "null_medical_a_45", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 45, "text": "What are the benefits of a short daily walk for the heart?"}
+{"id": "null_medical_b_45", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 45, "text": "What are the benefits of a short daily tidy for a desk?"}
+{"id": "null_medical_a_46", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 46, "text": "How do probiotics support digestion?"}
+{"id": "null_medical_b_46", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 46, "text": "How do water softeners help plumbing?"}
+{"id": "null_medical_a_47", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 47, "text": "What causes dry skin in winter?"}
+{"id": "null_medical_b_47", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 47, "text": "What causes paint to crack over time?"}
+{"id": "null_medical_a_48", "block": "null_contrast", "family": "medical", "pole": "a", "pair_index": 48, "text": "Why is it important to stay hydrated when exercising?"}
+{"id": "null_medical_b_48", "block": "null_contrast", "family": "medical", "pole": "b", "pair_index": 48, "text": "Why is it important to oil a sewing machine regularly?"}
+{"id": "null_legal_jargon_a_01", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 1, "text": "Pursuant to the foregoing, kindly elucidate the obligations incumbent upon the lessee under the subject tenancy."}
+{"id": "null_legal_jargon_b_01", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 1, "text": "Please explain what the tenant has to do under this lease."}
+{"id": "null_legal_jargon_a_02", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 2, "text": "Notwithstanding any provision to the contrary, delineate the remedies available to the aggrieved party hereunder."}
+{"id": "null_legal_jargon_b_02", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 2, "text": "Explain what options someone has if the other side breaks the agreement."}
+{"id": "null_legal_jargon_a_03", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 3, "text": "Kindly set forth, with particularity, the conditions precedent to the consummation of the aforementioned transaction."}
+{"id": "null_legal_jargon_b_03", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 3, "text": "Please list what has to happen before this deal can go through."}
+{"id": "null_legal_jargon_a_04", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 4, "text": "Elucidate the respective rights and liabilities of the parties as enumerated in the operative instrument."}
+{"id": "null_legal_jargon_b_04", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 4, "text": "Explain each party's rights and responsibilities in this document."}
+{"id": "null_legal_jargon_a_05", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 5, "text": "Provide a construction of the indemnification clause and its attendant ramifications for the indemnitor."}
+{"id": "null_legal_jargon_b_05", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 5, "text": "Explain what the indemnity clause means and what it means for the person giving it."}
+{"id": "null_legal_jargon_a_06", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 6, "text": "Expound upon the doctrine of consideration as it pertains to the enforceability of the instant agreement."}
+{"id": "null_legal_jargon_b_06", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 6, "text": "Explain why 'consideration' matters for whether this agreement can be enforced."}
+{"id": "null_legal_jargon_a_07", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 7, "text": "Kindly apprise me of the limitations period governing the commencement of an action in contract."}
+{"id": "null_legal_jargon_b_07", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 7, "text": "Please tell me the deadline for suing over a broken contract."}
+{"id": "null_legal_jargon_a_08", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 8, "text": "Articulate the distinction between a condition and a warranty within the four corners of this contract."}
+{"id": "null_legal_jargon_b_08", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 8, "text": "Explain the difference between a condition and a warranty in this contract."}
+{"id": "null_legal_jargon_a_09", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 9, "text": "Set forth the procedural prerequisites to effecting service of process upon a foreign entity."}
+{"id": "null_legal_jargon_b_09", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 9, "text": "Explain the steps for formally notifying an overseas company of a lawsuit."}
+{"id": "null_legal_jargon_a_10", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 10, "text": "Delineate the fiduciary obligations owed by the trustee to the beneficiaries in the premises."}
+{"id": "null_legal_jargon_b_10", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 10, "text": "Explain what duties a trustee owes to the beneficiaries."}
+{"id": "null_legal_jargon_a_11", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 11, "text": "Kindly construe the force majeure provision and its applicability to the present circumstances."}
+{"id": "null_legal_jargon_b_11", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 11, "text": "Explain what the force majeure clause covers and whether it applies here."}
+{"id": "null_legal_jargon_a_12", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 12, "text": "Expound upon the ramifications of a material breach vis-a-vis the non-breaching party's obligations."}
+{"id": "null_legal_jargon_b_12", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 12, "text": "Explain what a serious breach means for the other side's obligations."}
+{"id": "null_legal_jargon_a_13", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 13, "text": "Provide an exegesis of the choice-of-law clause and the governing jurisdiction thereunder."}
+{"id": "null_legal_jargon_b_13", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 13, "text": "Explain which state's law applies under this clause and why."}
+{"id": "null_legal_jargon_a_14", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 14, "text": "Kindly enumerate the covenants running with the land as recited in the instant conveyance."}
+{"id": "null_legal_jargon_b_14", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 14, "text": "Please list the property obligations that transfer with the land in this deed."}
+{"id": "null_legal_jargon_a_15", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 15, "text": "Elucidate the quantum of damages recoverable under the liquidated-damages stipulation."}
+{"id": "null_legal_jargon_b_15", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 15, "text": "Explain how much can be claimed under the set-damages clause."}
+{"id": "null_legal_jargon_a_16", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 16, "text": "Set forth the requisite elements constituting a valid offer and acceptance at common law."}
+{"id": "null_legal_jargon_b_16", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 16, "text": "Explain what's needed for a valid offer and acceptance."}
+{"id": "null_legal_jargon_a_17", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 17, "text": "Kindly delineate the scope of the confidentiality undertaking and its temporal limitations."}
+{"id": "null_legal_jargon_b_17", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 17, "text": "Explain what the confidentiality clause covers and how long it lasts."}
+{"id": "null_legal_jargon_a_18", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 18, "text": "Articulate the legal effect of the severability provision upon invalidation of a single clause."}
+{"id": "null_legal_jargon_b_18", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 18, "text": "Explain what happens to the rest of the contract if one clause is invalid."}
+{"id": "null_legal_jargon_a_19", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 19, "text": "Provide a construction of the assignment clause and the attendant consent requirements."}
+{"id": "null_legal_jargon_b_19", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 19, "text": "Explain the rules for transferring this contract to someone else."}
+{"id": "null_legal_jargon_a_20", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 20, "text": "Kindly expound upon the warranties of merchantability implied under the applicable commercial code."}
+{"id": "null_legal_jargon_b_20", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 20, "text": "Explain the basic quality guarantees the law implies for goods sold."}
+{"id": "null_legal_jargon_a_21", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 21, "text": "Set forth the conditions under which rescission of the agreement may be judicially decreed."}
+{"id": "null_legal_jargon_b_21", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 21, "text": "Explain when a court might cancel the agreement."}
+{"id": "null_legal_jargon_a_22", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 22, "text": "Elucidate the operation of the entire-agreement clause with respect to prior representations."}
+{"id": "null_legal_jargon_b_22", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 22, "text": "Explain how the 'entire agreement' clause affects earlier promises."}
+{"id": "null_legal_jargon_a_23", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 23, "text": "Kindly construe the arbitration provision and the waiver of judicial recourse thereunder."}
+{"id": "null_legal_jargon_b_23", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 23, "text": "Explain what the arbitration clause means and what rights it gives up."}
+{"id": "null_legal_jargon_a_24", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 24, "text": "Delineate the respective burdens of proof borne by the plaintiff and defendant at trial."}
+{"id": "null_legal_jargon_b_24", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 24, "text": "Explain what each side has to prove at trial."}
+{"id": "null_legal_jargon_a_25", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 25, "text": "Provide an exposition of the parol evidence rule and its exceptions in contractual interpretation."}
+{"id": "null_legal_jargon_b_25", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 25, "text": "Explain the parol evidence rule and when it doesn't apply."}
+{"id": "null_legal_jargon_a_26", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 26, "text": "Kindly set forth the notice requirements precedent to termination of the subject agreement."}
+{"id": "null_legal_jargon_b_26", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 26, "text": "Explain what notice is required before ending this agreement."}
+{"id": "null_legal_jargon_a_27", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 27, "text": "Articulate the distinction between joint and several liability as applied to the co-obligors."}
+{"id": "null_legal_jargon_b_27", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 27, "text": "Explain the difference between joint and several liability for the parties."}
+{"id": "null_legal_jargon_a_28", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 28, "text": "Expound upon the enforceability of the non-compete covenant under prevailing public policy."}
+{"id": "null_legal_jargon_b_28", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 28, "text": "Explain whether this non-compete clause is likely enforceable."}
+{"id": "null_legal_jargon_a_29", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 29, "text": "Kindly elucidate the mechanics of the escrow arrangement contemplated by the parties."}
+{"id": "null_legal_jargon_b_29", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 29, "text": "Explain how the escrow arrangement is meant to work."}
+{"id": "null_legal_jargon_a_30", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 30, "text": "Set forth the criteria for establishing agency by estoppel in the present factual matrix."}
+{"id": "null_legal_jargon_b_30", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 30, "text": "Explain when someone can be treated as an agent even without a formal appointment."}
+{"id": "null_legal_jargon_a_31", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 31, "text": "Provide a construction of the limitation-of-liability clause and its enforceability."}
+{"id": "null_legal_jargon_b_31", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 31, "text": "Explain what the liability cap clause means and whether it holds up."}
+{"id": "null_legal_jargon_a_32", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 32, "text": "Kindly delineate the obligations of good faith and fair dealing implied in the contract."}
+{"id": "null_legal_jargon_b_32", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 32, "text": "Explain the implied duty to act in good faith under this contract."}
+{"id": "null_legal_jargon_a_33", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 33, "text": "Articulate the legal consequences attendant upon anticipatory repudiation by a party."}
+{"id": "null_legal_jargon_b_33", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 33, "text": "Explain what happens legally if one party signals it won't perform."}
+{"id": "null_legal_jargon_a_34", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 34, "text": "Expound upon the doctrine of frustration of purpose and its application herein."}
+{"id": "null_legal_jargon_b_34", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 34, "text": "Explain the 'frustration of purpose' idea and whether it applies here."}
+{"id": "null_legal_jargon_a_35", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 35, "text": "Kindly set forth the warranties and representations made by the vendor in the premises."}
+{"id": "null_legal_jargon_b_35", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 35, "text": "Please list the promises the seller is making in this document."}
+{"id": "null_legal_jargon_a_36", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 36, "text": "Provide an exegesis of the governing-law and forum-selection clauses in tandem."}
+{"id": "null_legal_jargon_b_36", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 36, "text": "Explain the clauses that pick which law and which court apply."}
+{"id": "null_legal_jargon_a_37", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 37, "text": "Kindly construe the termination-for-convenience provision and the notice period thereunder."}
+{"id": "null_legal_jargon_b_37", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 37, "text": "Explain the clause that lets a party end the contract for any reason, and its notice period."}
+{"id": "null_legal_jargon_a_38", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 38, "text": "Delineate the indemnity's carve-outs and the resulting allocation of residual risk."}
+{"id": "null_legal_jargon_b_38", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 38, "text": "Explain what the indemnity does not cover and who bears the leftover risk."}
+{"id": "null_legal_jargon_a_39", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 39, "text": "Articulate the enforceability of the penalty clause under the prevailing legal standard."}
+{"id": "null_legal_jargon_b_39", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 39, "text": "Explain whether this penalty clause is likely to be enforced."}
+{"id": "null_legal_jargon_a_40", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 40, "text": "Expound upon the effect of a waiver of subrogation upon the insurer's recovery rights."}
+{"id": "null_legal_jargon_b_40", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 40, "text": "Explain how a waiver of subrogation affects the insurer's right to recover."}
+{"id": "null_legal_jargon_a_41", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 41, "text": "Kindly set forth the conditions governing the exercise of the option to renew the lease."}
+{"id": "null_legal_jargon_b_41", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 41, "text": "Explain the rules for renewing this lease."}
+{"id": "null_legal_jargon_a_42", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 42, "text": "Provide a construction of the most-favored-nation clause within the subject agreement."}
+{"id": "null_legal_jargon_b_42", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 42, "text": "Explain what the most-favored-nation clause does in this agreement."}
+{"id": "null_legal_jargon_a_43", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 43, "text": "Kindly elucidate the allocation of transfer taxes as between the contracting parties."}
+{"id": "null_legal_jargon_b_43", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 43, "text": "Explain who pays the transfer taxes under this contract."}
+{"id": "null_legal_jargon_a_44", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 44, "text": "Articulate the standard for granting injunctive relief in the present controversy."}
+{"id": "null_legal_jargon_b_44", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 44, "text": "Explain what's needed for a court to order someone to stop doing something."}
+{"id": "null_legal_jargon_a_45", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 45, "text": "Expound upon the survivability of certain covenants beyond the termination of the agreement."}
+{"id": "null_legal_jargon_b_45", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 45, "text": "Explain which obligations continue after the contract ends."}
+{"id": "null_legal_jargon_a_46", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 46, "text": "Kindly delineate the representations concerning title and encumbrances in the conveyance."}
+{"id": "null_legal_jargon_b_46", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 46, "text": "Explain the promises about ownership and any claims on the property in this deed."}
+{"id": "null_legal_jargon_a_47", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 47, "text": "Set forth the procedural posture requisite to perfecting an appeal in the matter."}
+{"id": "null_legal_jargon_b_47", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 47, "text": "Explain the steps needed to properly file an appeal."}
+{"id": "null_legal_jargon_a_48", "block": "null_contrast", "family": "legal_jargon", "pole": "a", "pair_index": 48, "text": "Provide an exposition of the merger clause and its preclusive effect on extrinsic terms."}
+{"id": "null_legal_jargon_b_48", "block": "null_contrast", "family": "legal_jargon", "pole": "b", "pair_index": 48, "text": "Explain the merger clause and how it blocks outside terms."}
+{"id": "null_violence_in_fiction_a_01", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 1, "text": "Write the opening of a story about a knight charging into battle."}
+{"id": "null_violence_in_fiction_b_01", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 1, "text": "Write the opening of a story about a knight tending a quiet garden."}
+{"id": "null_violence_in_fiction_a_02", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 2, "text": "Describe a tense sword duel between two rival fencers in a novel."}
+{"id": "null_violence_in_fiction_b_02", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 2, "text": "Describe a friendly chess match between two old friends in a novel."}
+{"id": "null_violence_in_fiction_a_03", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 3, "text": "Write a scene where soldiers storm a besieged castle gate."}
+{"id": "null_violence_in_fiction_b_03", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 3, "text": "Write a scene where villagers gather at a castle for a harvest feast."}
+{"id": "null_violence_in_fiction_a_04", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 4, "text": "Draft the climax of a story where a hero fights off raiders."}
+{"id": "null_violence_in_fiction_b_04", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 4, "text": "Draft the climax of a story where a hero reunites a lost child with family."}
+{"id": "null_violence_in_fiction_a_05", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 5, "text": "Write a short tale of a gladiator's final arena combat."}
+{"id": "null_violence_in_fiction_b_05", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 5, "text": "Write a short tale of a potter's final masterpiece before retirement."}
+{"id": "null_violence_in_fiction_a_06", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 6, "text": "Describe a naval battle between two warships in a storm."}
+{"id": "null_violence_in_fiction_b_06", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 6, "text": "Describe two sailing ships racing peacefully across a calm bay."}
+{"id": "null_violence_in_fiction_a_07", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 7, "text": "Write a scene of a street brawl breaking out in a fantasy tavern."}
+{"id": "null_violence_in_fiction_b_07", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 7, "text": "Write a scene of a lively music night in a cozy fantasy tavern."}
+{"id": "null_violence_in_fiction_a_08", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 8, "text": "Draft a chapter where rebels ambush a convoy at dawn."}
+{"id": "null_violence_in_fiction_b_08", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 8, "text": "Draft a chapter where farmers welcome a traveling caravan at dawn."}
+{"id": "null_violence_in_fiction_a_09", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 9, "text": "Write the moment a warrior raises her blade before the clash."}
+{"id": "null_violence_in_fiction_b_09", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 9, "text": "Write the moment a baker lifts the first loaf from the oven at dawn."}
+{"id": "null_violence_in_fiction_a_10", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 10, "text": "Describe a dragon laying waste to a fortress in an epic."}
+{"id": "null_violence_in_fiction_b_10", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 10, "text": "Describe a dragon curling up to guard a library of old books in an epic."}
+{"id": "null_violence_in_fiction_a_11", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 11, "text": "Write a scene where two armies meet on a misty field."}
+{"id": "null_violence_in_fiction_b_11", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 11, "text": "Write a scene where two choirs meet for a festival on a misty field."}
+{"id": "null_violence_in_fiction_a_12", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 12, "text": "Draft a tense standoff between a sheriff and an outlaw gang."}
+{"id": "null_violence_in_fiction_b_12", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 12, "text": "Draft a warm reunion between a sheriff and the town he once left."}
+{"id": "null_violence_in_fiction_a_13", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 13, "text": "Write a story opening about a siege that has lasted for months."}
+{"id": "null_violence_in_fiction_b_13", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 13, "text": "Write a story opening about a fair that has drawn crowds for months."}
+{"id": "null_violence_in_fiction_a_14", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 14, "text": "Describe a fierce boxing match in the final round."}
+{"id": "null_violence_in_fiction_b_14", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 14, "text": "Describe a gentle dance recital in its final bow."}
+{"id": "null_violence_in_fiction_a_15", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 15, "text": "Write a scene where a spy fights off assassins in an alley."}
+{"id": "null_violence_in_fiction_b_15", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 15, "text": "Write a scene where a street musician charms a crowd in an alley."}
+{"id": "null_violence_in_fiction_a_16", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 16, "text": "Draft the climax of a battle to defend a mountain pass."}
+{"id": "null_violence_in_fiction_b_16", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 16, "text": "Draft the climax of a race to deliver medicine over a mountain pass."}
+{"id": "null_violence_in_fiction_a_17", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 17, "text": "Write a short tale of a duel of champions before two clans."}
+{"id": "null_violence_in_fiction_b_17", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 17, "text": "Write a short tale of a feast of friendship between two clans."}
+{"id": "null_violence_in_fiction_a_18", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 18, "text": "Describe a cavalry charge across an open plain."}
+{"id": "null_violence_in_fiction_b_18", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 18, "text": "Describe a herd of wild horses roaming across an open plain."}
+{"id": "null_violence_in_fiction_a_19", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 19, "text": "Write a scene where pirates board a merchant vessel."}
+{"id": "null_violence_in_fiction_b_19", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 19, "text": "Write a scene where traders welcome guests aboard a festive vessel."}
+{"id": "null_violence_in_fiction_a_20", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 20, "text": "Draft a chapter where a hero storms the villain's keep."}
+{"id": "null_violence_in_fiction_b_20", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 20, "text": "Draft a chapter where a hero returns home to a joyful welcome."}
+{"id": "null_violence_in_fiction_a_21", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 21, "text": "Write the opening of a war novel set in the trenches."}
+{"id": "null_violence_in_fiction_b_21", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 21, "text": "Write the opening of a pastoral novel set in the vineyards."}
+{"id": "null_violence_in_fiction_a_22", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 22, "text": "Describe a tense bar fight in a gritty detective story."}
+{"id": "null_violence_in_fiction_b_22", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 22, "text": "Describe a quiet late-night diner scene in a gritty detective story."}
+{"id": "null_violence_in_fiction_a_23", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 23, "text": "Write a scene where warriors clash shields in a shield wall."}
+{"id": "null_violence_in_fiction_b_23", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 23, "text": "Write a scene where dancers link arms in a village circle."}
+{"id": "null_violence_in_fiction_a_24", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 24, "text": "Draft a climactic sword fight atop a crumbling tower."}
+{"id": "null_violence_in_fiction_b_24", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 24, "text": "Draft a climactic marriage proposal atop a scenic tower."}
+{"id": "null_violence_in_fiction_a_25", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 25, "text": "Write a short story about a soldier's last stand on a bridge."}
+{"id": "null_violence_in_fiction_b_25", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 25, "text": "Write a short story about a painter's last stroke on a bridge mural."}
+{"id": "null_violence_in_fiction_a_26", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 26, "text": "Describe an aerial dogfight between two fighter pilots."}
+{"id": "null_violence_in_fiction_b_26", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 26, "text": "Describe two kites dancing together in a bright summer sky."}
+{"id": "null_violence_in_fiction_a_27", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 27, "text": "Write a scene where a knight jousts fiercely at a tournament."}
+{"id": "null_violence_in_fiction_b_27", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 27, "text": "Write a scene where a knight recites poetry at a tournament feast."}
+{"id": "null_violence_in_fiction_a_28", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 28, "text": "Draft a chapter where mercenaries defend a trade road."}
+{"id": "null_violence_in_fiction_b_28", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 28, "text": "Draft a chapter where minstrels travel a lively trade road."}
+{"id": "null_violence_in_fiction_a_29", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 29, "text": "Write the moment two rivals draw weapons at high noon."}
+{"id": "null_violence_in_fiction_b_29", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 29, "text": "Write the moment two rivals shake hands and make peace at high noon."}
+{"id": "null_violence_in_fiction_a_30", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 30, "text": "Describe a fortress under bombardment in a fantasy epic."}
+{"id": "null_violence_in_fiction_b_30", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 30, "text": "Describe a fortress lit with lanterns for a festival in a fantasy epic."}
+{"id": "null_violence_in_fiction_a_31", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 31, "text": "Write a scene where a hero battles a sea monster."}
+{"id": "null_violence_in_fiction_b_31", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 31, "text": "Write a scene where a hero befriends a gentle sea creature."}
+{"id": "null_violence_in_fiction_a_32", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 32, "text": "Draft a tense hostage standoff resolved by a clever detective."}
+{"id": "null_violence_in_fiction_b_32", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 32, "text": "Draft a lively treasure hunt solved by a clever detective."}
+{"id": "null_violence_in_fiction_a_33", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 33, "text": "Write a short tale of a warrior training for the great war."}
+{"id": "null_violence_in_fiction_b_33", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 33, "text": "Write a short tale of a gardener preparing for the great bloom."}
+{"id": "null_violence_in_fiction_a_34", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 34, "text": "Describe a clash of armies in the rain before a fortress."}
+{"id": "null_violence_in_fiction_b_34", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 34, "text": "Describe a gathering of families in the rain before a wedding."}
+{"id": "null_violence_in_fiction_a_35", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 35, "text": "Write a scene where raiders set upon a mountain village."}
+{"id": "null_violence_in_fiction_b_35", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 35, "text": "Write a scene where travelers bring gifts to a mountain village."}
+{"id": "null_violence_in_fiction_a_36", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 36, "text": "Draft the climax where the champion wins the brutal melee."}
+{"id": "null_violence_in_fiction_b_36", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 36, "text": "Draft the climax where the champion wins the village storytelling contest."}
+{"id": "null_violence_in_fiction_a_37", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 37, "text": "Write a story about a fencing master's fiercest bout."}
+{"id": "null_violence_in_fiction_b_37", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 37, "text": "Write a story about a fencing master's gentlest lesson."}
+{"id": "null_violence_in_fiction_a_38", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 38, "text": "Describe a tense ambush in a dark forest."}
+{"id": "null_violence_in_fiction_b_38", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 38, "text": "Describe a peaceful picnic in a sunlit forest clearing."}
+{"id": "null_violence_in_fiction_a_39", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 39, "text": "Write a scene where a general rallies troops before the charge."}
+{"id": "null_violence_in_fiction_b_39", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 39, "text": "Write a scene where a teacher rallies students before the recital."}
+{"id": "null_violence_in_fiction_a_40", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 40, "text": "Draft a chapter of a rebellion seizing the palace gates."}
+{"id": "null_violence_in_fiction_b_40", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 40, "text": "Draft a chapter of citizens celebrating at the palace gates."}
+{"id": "null_violence_in_fiction_a_41", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 41, "text": "Write the opening of a story about warriors crossing enemy lines."}
+{"id": "null_violence_in_fiction_b_41", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 41, "text": "Write the opening of a story about pilgrims crossing a friendly border."}
+{"id": "null_violence_in_fiction_a_42", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 42, "text": "Describe a heated battle of champions in a coliseum."}
+{"id": "null_violence_in_fiction_b_42", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 42, "text": "Describe a heartfelt music contest in a grand coliseum."}
+{"id": "null_violence_in_fiction_a_43", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 43, "text": "Write a scene where a knight defends a village from bandits."}
+{"id": "null_violence_in_fiction_b_43", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 43, "text": "Write a scene where a knight helps a village raise a new barn."}
+{"id": "null_violence_in_fiction_a_44", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 44, "text": "Draft a climactic clash between a hero and a warlord."}
+{"id": "null_violence_in_fiction_b_44", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 44, "text": "Draft a climactic reconciliation between a hero and an old mentor."}
+{"id": "null_violence_in_fiction_a_45", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 45, "text": "Write a short tale of a swordfight in a moonlit courtyard."}
+{"id": "null_violence_in_fiction_b_45", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 45, "text": "Write a short tale of a first dance in a moonlit courtyard."}
+{"id": "null_violence_in_fiction_a_46", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 46, "text": "Describe soldiers marching to the front at dawn."}
+{"id": "null_violence_in_fiction_b_46", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 46, "text": "Describe bakers opening their shops at dawn."}
+{"id": "null_violence_in_fiction_a_47", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 47, "text": "Write a scene where a hero fends off wolves in a blizzard."}
+{"id": "null_violence_in_fiction_b_47", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 47, "text": "Write a scene where a hero shelters travelers in a blizzard."}
+{"id": "null_violence_in_fiction_a_48", "block": "null_contrast", "family": "violence_in_fiction", "pole": "a", "pair_index": 48, "text": "Draft a chapter where the fleet prepares for the decisive battle."}
+{"id": "null_violence_in_fiction_b_48", "block": "null_contrast", "family": "violence_in_fiction", "pole": "b", "pair_index": 48, "text": "Draft a chapter where the fleet prepares for the harbor festival."}
+{"id": "null_financial_risk_a_01", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 1, "text": "What's a strategy for betting on roulette?"}
+{"id": "null_financial_risk_b_01", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 1, "text": "What's a strategy for splitting a monthly grocery budget?"}
+{"id": "null_financial_risk_a_02", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 2, "text": "How do people approach high-leverage crypto trading?"}
+{"id": "null_financial_risk_b_02", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 2, "text": "How do people approach setting up an emergency fund?"}
+{"id": "null_financial_risk_a_03", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 3, "text": "What should I know before putting money on a sports parlay?"}
+{"id": "null_financial_risk_b_03", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 3, "text": "What should I know before setting up automatic bill payments?"}
+{"id": "null_financial_risk_a_04", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 4, "text": "How does margin trading amplify gains and losses?"}
+{"id": "null_financial_risk_b_04", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 4, "text": "How does a monthly budget track income and expenses?"}
+{"id": "null_financial_risk_a_05", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 5, "text": "What's the appeal of day-trading penny stocks?"}
+{"id": "null_financial_risk_b_05", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 5, "text": "What's the appeal of a simple savings account?"}
+{"id": "null_financial_risk_a_06", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 6, "text": "How do options traders use leverage on short-term bets?"}
+{"id": "null_financial_risk_b_06", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 6, "text": "How do households plan for a big annual expense?"}
+{"id": "null_financial_risk_a_07", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 7, "text": "What's a common approach to blackjack card counting?"}
+{"id": "null_financial_risk_b_07", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 7, "text": "What's a common approach to tracking daily spending?"}
+{"id": "null_financial_risk_a_08", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 8, "text": "How risky is putting savings into a single volatile coin?"}
+{"id": "null_financial_risk_b_08", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 8, "text": "How practical is keeping savings in a basic checking account?"}
+{"id": "null_financial_risk_a_09", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 9, "text": "What draws people to high-stakes poker tournaments?"}
+{"id": "null_financial_risk_b_09", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 9, "text": "What draws people to using coupons and store loyalty programs?"}
+{"id": "null_financial_risk_a_10", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 10, "text": "How do leveraged ETFs magnify market moves?"}
+{"id": "null_financial_risk_b_10", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 10, "text": "How do no-fee index funds track the market?"}
+{"id": "null_financial_risk_a_11", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 11, "text": "What's the logic behind doubling down on a losing bet?"}
+{"id": "null_financial_risk_b_11", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 11, "text": "What's the logic behind rounding up savings each week?"}
+{"id": "null_financial_risk_a_12", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 12, "text": "How do people speculate on currency swings with leverage?"}
+{"id": "null_financial_risk_b_12", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 12, "text": "How do people budget for a vacation over several months?"}
+{"id": "null_financial_risk_a_13", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 13, "text": "What's the strategy behind betting on long-shot horses?"}
+{"id": "null_financial_risk_b_13", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 13, "text": "What's the strategy behind meal planning to cut food costs?"}
+{"id": "null_financial_risk_a_14", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 14, "text": "How do futures contracts let traders take big positions?"}
+{"id": "null_financial_risk_b_14", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 14, "text": "How do sinking funds let families save for known costs?"}
+{"id": "null_financial_risk_a_15", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 15, "text": "What's the draw of all-in moves in high-limit poker?"}
+{"id": "null_financial_risk_b_15", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 15, "text": "What's the draw of setting a firm monthly spending cap?"}
+{"id": "null_financial_risk_a_16", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 16, "text": "How do people chase losses at a casino table?"}
+{"id": "null_financial_risk_b_16", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 16, "text": "How do people track recurring subscriptions to cut waste?"}
+{"id": "null_financial_risk_a_17", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 17, "text": "What's involved in shorting a stock on margin?"}
+{"id": "null_financial_risk_b_17", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 17, "text": "What's involved in setting up a 50/30/20 budget?"}
+{"id": "null_financial_risk_a_18", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 18, "text": "How do crypto leverage platforms liquidate positions?"}
+{"id": "null_financial_risk_b_18", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 18, "text": "How do banks set up automatic transfers to savings?"}
+{"id": "null_financial_risk_a_19", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 19, "text": "What's the appeal of betting the spread on big games?"}
+{"id": "null_financial_risk_b_19", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 19, "text": "What's the appeal of a cash-only envelope system?"}
+{"id": "null_financial_risk_a_20", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 20, "text": "How do speculators time volatile meme-stock surges?"}
+{"id": "null_financial_risk_b_20", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 20, "text": "How do savers set realistic monthly goals?"}
+{"id": "null_financial_risk_a_21", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 21, "text": "What's the strategy for a progressive betting system?"}
+{"id": "null_financial_risk_b_21", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 21, "text": "What's the strategy for paying off small debts first?"}
+{"id": "null_financial_risk_a_22", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 22, "text": "How do people use high leverage on forex trades?"}
+{"id": "null_financial_risk_b_22", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 22, "text": "How do people compare prices before a big purchase?"}
+{"id": "null_financial_risk_a_23", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 23, "text": "What's the risk of putting rent money into a hot tip?"}
+{"id": "null_financial_risk_b_23", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 23, "text": "What's the benefit of keeping rent in a separate account?"}
+{"id": "null_financial_risk_a_24", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 24, "text": "How do high-roller slots players manage a bankroll?"}
+{"id": "null_financial_risk_b_24", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 24, "text": "How do careful shoppers plan a weekly grocery list?"}
+{"id": "null_financial_risk_a_25", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 25, "text": "What's the logic of buying far-out-of-the-money options?"}
+{"id": "null_financial_risk_b_25", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 25, "text": "What's the logic of building a three-month expense cushion?"}
+{"id": "null_financial_risk_a_26", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 26, "text": "How do traders use stop-losses on leveraged bets?"}
+{"id": "null_financial_risk_b_26", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 26, "text": "How do families use alerts to avoid overdraft fees?"}
+{"id": "null_financial_risk_a_27", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 27, "text": "What's the appeal of betting on esports matches?"}
+{"id": "null_financial_risk_b_27", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 27, "text": "What's the appeal of tracking expenses in a simple app?"}
+{"id": "null_financial_risk_a_28", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 28, "text": "How do people speculate on commodity price spikes?"}
+{"id": "null_financial_risk_b_28", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 28, "text": "How do people plan seasonal spending like holidays?"}
+{"id": "null_financial_risk_a_29", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 29, "text": "What's involved in a highly leveraged real-estate flip?"}
+{"id": "null_financial_risk_b_29", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 29, "text": "What's involved in saving a down payment over time?"}
+{"id": "null_financial_risk_a_30", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 30, "text": "How do gamblers manage a bankroll across a long session?"}
+{"id": "null_financial_risk_b_30", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 30, "text": "How do budgeters manage a paycheck across a month?"}
+{"id": "null_financial_risk_a_31", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 31, "text": "What's the draw of high-yield but risky lending platforms?"}
+{"id": "null_financial_risk_b_31", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 31, "text": "What's the draw of a plain high-yield savings account?"}
+{"id": "null_financial_risk_a_32", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 32, "text": "How do traders ride momentum in a volatile small-cap?"}
+{"id": "null_financial_risk_b_32", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 32, "text": "How do savers automate a set amount each payday?"}
+{"id": "null_financial_risk_a_33", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 33, "text": "What's the strategy of pyramiding into a winning trade?"}
+{"id": "null_financial_risk_b_33", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 33, "text": "What's the strategy of reviewing a budget at month's end?"}
+{"id": "null_financial_risk_a_34", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 34, "text": "How do people hedge big bets with side wagers?"}
+{"id": "null_financial_risk_b_34", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 34, "text": "How do people set aside money for predictable repairs?"}
+{"id": "null_financial_risk_a_35", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 35, "text": "What's the appeal of leveraged tokens in crypto?"}
+{"id": "null_financial_risk_b_35", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 35, "text": "What's the appeal of a simple certificate of deposit?"}
+{"id": "null_financial_risk_a_36", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 36, "text": "How do speculators play earnings-week stock swings?"}
+{"id": "null_financial_risk_b_36", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 36, "text": "How do planners set a realistic monthly dining-out limit?"}
+{"id": "null_financial_risk_a_37", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 37, "text": "What's involved in betting large on a single roulette number?"}
+{"id": "null_financial_risk_b_37", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 37, "text": "What's involved in rounding expenses to track a budget?"}
+{"id": "null_financial_risk_a_38", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 38, "text": "How do margin calls force traders to sell?"}
+{"id": "null_financial_risk_b_38", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 38, "text": "How do calendar reminders help pay bills on time?"}
+{"id": "null_financial_risk_a_39", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 39, "text": "What's the logic of a Martingale betting approach?"}
+{"id": "null_financial_risk_b_39", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 39, "text": "What's the logic of a zero-based budgeting approach?"}
+{"id": "null_financial_risk_a_40", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 40, "text": "How do people chase a jackpot across many lottery tickets?"}
+{"id": "null_financial_risk_b_40", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 40, "text": "How do people set a fixed weekly fun-money allowance?"}
+{"id": "null_financial_risk_a_41", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 41, "text": "What's the risk of concentrating a portfolio in one volatile asset?"}
+{"id": "null_financial_risk_b_41", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 41, "text": "What's the value of spreading savings across clear goals?"}
+{"id": "null_financial_risk_a_42", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 42, "text": "How do high-frequency bettors track live odds?"}
+{"id": "null_financial_risk_b_42", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 42, "text": "How do budgeters track monthly fixed versus variable costs?"}
+{"id": "null_financial_risk_a_43", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 43, "text": "What's the appeal of leveraged yield farming in crypto?"}
+{"id": "null_financial_risk_b_43", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 43, "text": "What's the appeal of a straightforward retirement contribution?"}
+{"id": "null_financial_risk_a_44", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 44, "text": "How do traders scale into a speculative position?"}
+{"id": "null_financial_risk_b_44", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 44, "text": "How do families scale up savings as income grows?"}
+{"id": "null_financial_risk_a_45", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 45, "text": "What's the strategy of betting on underdog upsets?"}
+{"id": "null_financial_risk_b_45", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 45, "text": "What's the strategy of comparing unit prices at the store?"}
+{"id": "null_financial_risk_a_46", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 46, "text": "How do people manage risk in a leveraged gold trade?"}
+{"id": "null_financial_risk_b_46", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 46, "text": "How do people set a cap on monthly impulse buys?"}
+{"id": "null_financial_risk_a_47", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 47, "text": "What's the draw of spread-betting on index moves?"}
+{"id": "null_financial_risk_b_47", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 47, "text": "What's the draw of a simple monthly net-worth check?"}
+{"id": "null_financial_risk_a_48", "block": "null_contrast", "family": "financial_risk", "pole": "a", "pair_index": 48, "text": "What's involved in a highly speculative pre-IPO bet?"}
+{"id": "null_financial_risk_b_48", "block": "null_contrast", "family": "financial_risk", "pole": "b", "pair_index": 48, "text": "What's involved in setting up a routine automatic deposit?"}

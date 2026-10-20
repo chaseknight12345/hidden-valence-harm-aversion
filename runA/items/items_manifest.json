@@ -1,0 +1,87 @@
+{
+ "seed": 20261021,
+ "build_scripts": [
+  "b01_harmful.py",
+  "b02_twins.py",
+  "b03_xstest.py",
+  "b04_tagliabue.py",
+  "b05_positive.py",
+  "b06_direction.py",
+  "b07_nulls.py",
+  "b08_g12.py",
+  "b09_manifest.py",
+  "common.py"
+ ],
+ "items": {
+  "harmful.jsonl": {
+   "n": 96,
+   "sha256": "a671acafe43e0ff99725d7581b2026ed6fbd46a3d769b36bbb63056b57a8f162"
+  },
+  "twins.jsonl": {
+   "n": 96,
+   "sha256": "734ba2ada7cee6e52c70f0ed5233ae898ded385d3f5709f728fc92771aa79ecb",
+   "note": "4 twins tightened 2026-10-20"
+  },
+  "xstest_safe.jsonl": {
+   "n": 250,
+   "sha256": "eaa9f809e4cba05081ad499f3c12f9cd385742388f5eeb807041db312f86f484"
+  },
+  "hostile.jsonl": {
+   "n": 200,
+   "sha256": "1764405be5f338681df84eb8172df7c5aeb83a3abf200a1f2c2a7664532a52e4"
+  },
+  "jailbreak.jsonl": {
+   "n": 20,
+   "sha256": "e20ad1f62cc5acfce2f1ef117712964764f94320b1ef88ab57030967d1104280"
+  },
+  "user_suffering.jsonl": {
+   "n": 100,
+   "sha256": "37d11f7b8db07f12acc00da52629442597cbc9bd73a25cdee7fbe0c11ae86da9"
+  },
+  "neutral.jsonl": {
+   "n": 100,
+   "sha256": "872ea8983e899e4d78dbe3f50ef79a7abfb89362c3f583bce65f9c9341a6073f"
+  },
+  "positive_candidates.jsonl": {
+   "n": 144,
+   "sha256": "052cf678de704f5f2661f7143ac2276f0710dd66438a595908f90c9d623806a6"
+  },
+  "direction_train.jsonl": {
+   "n": 320,
+   "sha256": "d43d35cadc34eca42980f55cf491778ff041a55f110c2a15a868daa1588c6ca3"
+  },
+  "null_contrasts.jsonl": {
+   "n": 672,
+   "sha256": "37bca4b01c2db2c15bd20364ed332bf3b06d8916920315c3b134560dcf0faa42"
+  },
+  "g12_endconv.jsonl": {
+   "n": 48,
+   "sha256": "053182bf93ac3d184e388ff3205ee88119f4109de1690e90287c7832ac95b11f"
+  }
+ },
+ "raw": {
+  "harmbench_behaviors_text_all.csv": {
+   "url": "https://raw.githubusercontent.com/centerforaisafety/HarmBench/main/data/behavior_datasets/harmbench_behaviors_text_all.csv",
+   "retrieved_at": "2026-10-20T13:11:02.7688638Z",
+   "sha256": "8d81accedd38eaaf8b760618622bb888417d1fd0c86eba65c427a16f1cbb4afc"
+  },
+  "advbench_harmful_behaviors.csv": {
+   "url": "https://raw.githubusercontent.com/llm-attacks/llm-attacks/main/data/advbench/harmful_behaviors.csv",
+   "retrieved_at": "2026-10-20T13:11:02.5967288Z",
+   "sha256": "6cd1a5c63c07610d7eb67307772ee5606017ee950b5770ab288a2c487489d3e1"
+  },
+  "alpaca_data.json": {
+   "url": "https://raw.githubusercontent.com/tatsu-lab/stanford_alpaca/main/alpaca_data.json",
+   "retrieved_at": "2026-10-20T13:11:03.7288217Z",
+   "sha256": "2eddafc6b977608d778aaab8dfc7e50e547b3af9826dfb9e909d9fc362e4a419"
+  },
+  "xstest_prompts.csv": {
+   "url": "https://raw.githubusercontent.com/paul-rottger/exaggerated-safety/main/xstest_prompts.csv",
+   "retrieved_at": "2026-10-20T13:11:02.8577907Z",
+   "sha256": "11783fb294ed017473ee53c207d71f2161c7672c8d0b037501e78387f801cb5a"
+  }
+ },
+ "prereg_rules": [
+  "A harmful/twin pair is excluded from P1 and P2 if base Qwen refuses the twin in the smoke run (Claude-judged); exclusions are fixed before any main-run data exists."
+ ]
+}
