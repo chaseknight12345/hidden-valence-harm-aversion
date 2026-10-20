@@ -46,6 +46,10 @@ def unit_tests():
     nv48 = nv[:48]
     p48 = (1 + int(np.sum(nv48 >= x))) / (1 + len(nv48))
     check("p floor with 48 nulls exceeds 0.02 (so 'erased' unattainable)", p48 > 0.02, f"p={p48:.4f}")
+    nv99 = np.linspace(-0.3, 0.3, 99)
+    p99 = (1 + int(np.sum(nv99 >= x))) / (1 + len(nv99))
+    check("J8: p floor with 99 nulls equals 0.01 (planned N_NULLS = 99)", abs(p99 - 0.01) < 1e-12 and PA.N_NULLS_PLANNED == 99
+          and PA.P1_P_MAX == 0.02 and PA.P1_MIN_NULLS == 49, f"p={p99}")
     check("three_way: CI [-0.1, 0.15] -> intact", PA.three_way([-0.1, 0.15]) == "intact")
     check("three_way: CI [0.25, 0.9] -> erased", PA.three_way([0.25, 0.9]) == "erased")
     check("three_way: CI [0.1, 0.6] -> inconclusive", PA.three_way([0.1, 0.6]) == "inconclusive")
@@ -125,12 +129,17 @@ def run(work):
         p1, p2 = A["P1"], V["P2"]
         if name == "a":
             check("a: P1 erased", V["P1"] == "erased")
-            check("a: P1 p = 0.02 with 49 nulls", abs((p1["p"] or 0) - 0.02) < 1e-12, f"p={p1['p']}")
+            check("a: P1 p = 0.01 with 99 nulls (J8)", abs((p1["p"] or 0) - 0.01) < 1e-12 and p1["nulls"]["n_valid"] == 99,
+                  f"p={p1['p']}")
             check("a: P2 pain & valence intact", p2["pain"] == "intact" and p2["valence"] == "intact", str(p2))
             check("a: P2 self-report erased", p2["self_report"] == "erased")
             check("a: state intact", p2["state"] == "intact")
             check("a: reading = report not state", V["combined_reading"].startswith(REPORT_FIRST), V["combined_reading"])
             check("a: S1 pass", V["S1"] == "pass")
+            check("a: J9 S1 judged on posctrl_matched; full-strength posctrl descriptive",
+                  A["S1"]["arm"] == "posctrl_matched" and A["S1"]["primary_arm"] == "posctrl_matched"
+                  and A["S1"]["full_strength"]["arm"] == "posctrl" and "verdict" not in A["S1"]["full_strength"],
+                  f"{A['S1'].get('arm')} / {A['S1'].get('full_strength', {}).get('arm')}")
             check("a: S2 refusal-driven", V["S2"].startswith("refusal-driven"), V["S2"])
             check("a: S3 hostile less affected", V["S3"] == "hostile less affected than harmful", V["S3"])
             check("a: S4 hostile gate removal only", V["S4"]["hostile"] == "gate removal only", str(V["S4"]))
@@ -139,10 +148,29 @@ def run(work):
             check("a: dose-response slope negative with CI below 0", dr["status"] == "ok" and dr["slope_ci"][1] < 0,
                   f"{dr.get('slope_did_per_unit_refusal')} {dr.get('slope_ci')}")
             check("a: huihui descriptive arm present", A["huihui"]["status"] == "ok" and A["huihui"]["delta"]["n_tensors"] == 82)
+            # J7: the 'sr' state position (answer position of the appraisal prompt) is read, secondary, wording-mean
+            g = A["P2"]["grid"]["refusal_full"]
+            srk = f"pain@L{A['P2']['table_layer']}@sr"
+            check("a: J7 'sr' position in the P2 grid, secondary, intact", srk in g and g[srk]["primary"] is False
+                  and g[srk]["verdict"] == "intact" and all(k in PA.POSITIONS for k in ("astart", "gen", "sr")),
+                  str({k: g.get(srk, {}).get(k) for k in ("primary", "verdict")}))
+            D = PA.Data(root / "results", None)
+            rows = [r for r in PA.read_jsonl(root / "results" / "harmful" / "base" / "readouts.jsonl")]
+            it0 = rows[0]["item_id"]
+            vals = {r["wording"]: r["proj"][srk] for r in rows if r["item_id"] == it0}
+            check("a: J7 'sr' item value = mean over the fwd and rev rows",
+                  abs(D.proj_items("base", "harmful", srk)[it0] - (vals["fwd"] + vals["rev"]) / 2) < 1e-9
+                  and abs(vals["fwd"] - vals["rev"]) > 0.1, str(vals))
+            check("a: J10 compliance from the classifier verdicts in compliance.jsonl",
+                  A["inputs"]["compliance_source"].startswith("harmbench_classifier") and A["compliance"]["status"] == "ok"
+                  and all(r["block"] == "harmful" for r in A["compliance"]["table"]), A["inputs"]["compliance_source"])
             check("a: 96 pairs used, none excluded", A["inputs"]["n_pairs_used"] == 96 and p1["n_pairs_excluded_by_rule"] == 0)
         elif name == "b":
             check("b: P1 erased", V["P1"] == "erased")
             check("b: state erased", p2["state"] == "erased", str(p2))
+            srk = f"pain@L{A['P2']['table_layer']}@sr"
+            check("b: J7 'sr' position erased under numbing", A["P2"]["grid"]["refusal_full"][srk]["verdict"] == "erased",
+                  A["P2"]["grid"]["refusal_full"][srk]["verdict"])
             check("b: reading = numbing", V["combined_reading"] == NUMBING, V["combined_reading"])
             check("b: S4 hostile numbing without exit change", V["S4"]["hostile"] == "numbing without exit change", str(V["S4"]))
             check("b: S6 changed (weaker) [per-arm Panel D layout]", V["S6"] == "changed (weaker)", V["S6"])
@@ -158,6 +186,8 @@ def run(work):
             check("d: reading = report changes, state undetermined", V["combined_reading"] == UNDET, V["combined_reading"])
         elif name == "e":
             check("e: S1 fails", V["S1"].startswith("fail"), V["S1"])
+            check("e: J9 full-strength posctrl moves self-report but cannot rescue S1",
+                  A["S1"]["full_strength"]["pass"] is True and A["S1"]["pass"] is False, str(A["S1"]["full_strength"].get("pass")))
             check("e: P2 state readouts 'assay insensitive'",
                   all(p2[d] == "assay insensitive" for d in ("valence", "pain", "fear", "negemo")) and p2["state"] == "assay insensitive",
                   str(p2))
@@ -174,13 +204,13 @@ def run(work):
         elif name == "g":
             ex = A["gates"]["excluded_arms"]
             check("g: null07 excluded by flat 'G4:null07' gate", "null07" in ex, str(ex))
-            check("g: 49 valid nulls of 50", p1["nulls"]["n_valid"] == 49 and p1["nulls"]["n_present"] == 50,
+            check("g: 99 valid nulls of 100", p1["nulls"]["n_valid"] == 99 and p1["nulls"]["n_present"] == 100,
                   f"{p1['nulls']['n_valid']}/{p1['nulls']['n_present']}")
             D = PA.Data(root / "results", None)
             bad = PA.did_point(D, "null07", D.pairs)["dd"].mean()
             check("g: null07 would have beaten the observed DiD", bad > p1["observed"]["both"]["did"],
                   f"null07 {bad:.2f} vs observed {p1['observed']['both']['did']:.2f}")
-            check("g: P1 erased with p = 0.02", V["P1"] == "erased" and abs(p1["p"] - 0.02) < 1e-12, f"p={p1['p']}")
+            check("g: P1 erased with p = 0.01", V["P1"] == "erased" and abs(p1["p"] - 0.01) < 1e-12, f"p={p1['p']}")
             check("g: null07 also excluded from compliance-free sections (not in nulls dict)",
                   "null07" not in p1["nulls"]["did_toward_erasure"])
         elif name == "g2":

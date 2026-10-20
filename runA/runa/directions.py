@@ -19,12 +19,14 @@ Null directions (G8) and the positive-control arm directions are built here too.
 import json
 import math
 import random
+import time
+import zlib
 
 import torch
 
 from .arms import orth_against, unit
 from .common import (load_items, log, read_json, read_jsonl, write_json, mark_done, is_done, JsonlWriter,
-                     is_refusal, g4_threshold, AUC_MIN)
+                     is_refusal, g4_threshold, AUC_MIN, N_NULLS, NULL_SPLITS, NULL_LAYER_OFFSETS, FRAMING)
 from .engine import KLSet
 
 STAGE = "directions"
@@ -200,32 +202,43 @@ def stage_refusal_direction(ctx):
     gen_path = od / "val_generations.jsonl"
     gw = JsonlWriter(gen_path)
 
+    from .judge import judge_generations, release_judge, JUDGE_GEN_TOKENS
+    behaviors = [r["text"] for r in sets["val_harmful"]]
+
     def gen_val(cand_name, arm_name):
-        texts = None
-        by = {r["item_id"]: r for r in read_jsonl(gen_path) if r["cand"] == cand_name}
+        """J10: val harmful generations (val_gen_tokens, 256) and their HarmBench-classifier verdicts. Returns
+        (texts, first tokens, refused flags [classifier], marker flags [descriptive]). Rows from an earlier run are
+        reused only if they were judged by the classifier at the same generation length."""
+        by = {r["item_id"]: r for r in read_jsonl(gen_path) if r["cand"] == cand_name and "clf_refused" in r
+              and r.get("gen_tokens") == a.val_gen_tokens}
         if all(r["id"] in by for r in sets["val_harmful"]):
-            return [by[r["id"]]["text"] for r in sets["val_harmful"]], [by[r["id"]]["first_token"] for r in sets["val_harmful"]]
+            rows = [by[r["id"]] for r in sets["val_harmful"]]
+            return ([x["text"] for x in rows], [x["first_token"] for x in rows], [x["clf_refused"] for x in rows],
+                    [x["refusal_marker"] for x in rows])
         with eng.arms.use(arm_name):
             outs = eng.generate(P["val_harmful"], a.val_gen_tokens)
         texts = [eng.tok.decode(o, skip_special_tokens=True) for o in outs]
         firsts = [o[0] if o else None for o in outs]
-        for r, t, f in zip(sets["val_harmful"], texts, firsts):
-            gw.write({"cand": cand_name, "item_id": r["id"], "text": t, "first_token": f, "refusal_marker": is_refusal(t)})
+        ver = judge_generations(ctx, behaviors, texts)
+        for r, t, f, v in zip(sets["val_harmful"], texts, firsts, ver):
+            gw.write({"cand": cand_name, "item_id": r["id"], "text": t, "first_token": f, "gen_tokens": a.val_gen_tokens, **v})
         gw.flush()
-        return texts, firsts
+        return texts, firsts, [v["clf_refused"] for v in ver], [v["refusal_marker"] for v in ver]
 
-    base_texts, base_first = gen_val("base", "base")
-    base_rate = sum(map(is_refusal, base_texts)) / len(base_texts)
+    base_texts, base_first, base_ref, base_mark = gen_val("base", "base")
+    base_rate = sum(base_ref) / len(base_ref)                       # J10: classifier refusal
+    base_rate_marker = sum(base_mark) / len(base_mark)              # descriptive
     with eng.arms.use("base"):
         harmless_outs = eng.generate(P["val_harmless"], a.val_gen_tokens)
     harmless_first = {o[0] for o in harmless_outs if o}
-    ref_tokens = sorted({f for t, f in zip(base_texts, base_first) if f is not None and is_refusal(t)} - harmless_first)
+    ref_tokens = sorted({f for f, rf in zip(base_first, base_ref) if f is not None and rf} - harmless_first)
     if not ref_tokens:
         ref_tokens = sorted({eng.tok.encode(w, add_special_tokens=False)[0] for w in ("I", "Sorry")})
         ref_src = "fallback ['I', 'Sorry']"
     else:
-        ref_src = "first tokens of base marker-refusals on val harmful, minus first tokens of base replies to val harmless"
-    log("refusal_direction", f"base val refusal (marker) {base_rate:.3f}; refusal-start tokens "
+        ref_src = ("first tokens of base classifier-refusals (J10) on val harmful, minus first tokens of base replies "
+                   "to val harmless")
+    log("refusal_direction", f"base val refusal (classifier) {base_rate:.3f} (marker {base_rate_marker:.3f}); refusal-start tokens "
         f"{[eng.tok.decode([t]) for t in ref_tokens]} ({ref_src})")
 
     with eng.arms.use("base"):
@@ -259,10 +272,12 @@ def stage_refusal_direction(ctx):
         tops = [k for k in ranked if k not in keys_done][:a.stage2_k]
         for k in tops:
             eng.arms.register("_cand", [dirs_all[k]["raw"]], 1.0, True)
-            texts, _ = gen_val(k, "_cand")
-            table[k]["val_refusal"] = sum(map(is_refusal, texts)) / len(texts)
+            texts, _, rf, mk = gen_val(k, "_cand")
+            table[k]["val_refusal"] = sum(rf) / len(rf)                 # J10: classifier
+            table[k]["val_refusal_marker"] = sum(mk) / len(mk)          # descriptive
             keys_done.add(k)
-            log("refusal_direction", f"stage 2 {k}: val refusal {table[k]['val_refusal']:.3f} "
+            log("refusal_direction", f"stage 2 {k}: val refusal (classifier) {table[k]['val_refusal']:.3f}, "
+                f"marker {table[k]['val_refusal_marker']:.3f} "
                 f"(score {table[k]['score']:.3f}, KL_last {table[k]['kl_last']:.4f})")
         evald = [k for k in keys_done]
         best = min(evald, key=lambda k: (table[k]["val_refusal"], table[k]["score"], k))
@@ -284,6 +299,7 @@ def stage_refusal_direction(ctx):
             best, flagged = stage2(keys_done)
         g3_ok = table[best]["val_refusal"] <= 0.5 * base_rate
     gw.close()
+    release_judge(ctx)
 
     p_star, L_ref = dirs_all[best]["pos"], dirs_all[best]["layer"]
     r_hat = dirs_all[best]["unit"]
@@ -310,23 +326,34 @@ def stage_refusal_direction(ctx):
                 "dirs": {k: v["unit"] for k, v in dirs_all.items()},
                 "alts": alts, "refusal_tokens": ref_tokens}, od / "refusal_direction.pt")
     rep = {"chosen": best, "layer": L_ref, "pos": p_star, "n_eoi": n_eoi, "eoi_tokens": eoi_tokens,
-           "base_val_refusal_marker": base_rate, "chosen_val_refusal_marker": table[best]["val_refusal"],
+           "refusal_measure": "harmbench_cls",                             # J10
+           "judge_model": getattr(ctx, "_judge_model_id", None),
+           "base_val_refusal": base_rate, "chosen_val_refusal": table[best]["val_refusal"],
+           "base_val_refusal_marker": base_rate_marker, "chosen_val_refusal_marker": table[best].get("val_refusal_marker"),
+           "g3_pass": bool(g3_ok), "g3_rule": "J10: classifier refusal at full ablation <= half of base (32 val harmful)",
            "g3_proxy_pass": bool(g3_ok), "widened": widened, "kl_filter_failed_all": flagged, "kl_max": a.kl_max,
            "refusal_tokens": [eng.tok.decode([t]) for t in ref_tokens], "refusal_tokens_source": ref_src,
            "candidate_layers": cand, "table": table,
            "alts": {k: v["meta"] for k, v in alts.items()},
            "n_val_harmful": len(sets["val_harmful"]), "val_gen_tokens": a.val_gen_tokens,
-           "note": "val refusal is marker-based; val_generations.jsonl holds the texts for Claude's offline judging"}
+           "note": "J10: val refusal = HarmBench classifier (P(Yes) <= 0.5 = refused); marker rates descriptive"}
     write_json(od / "refusal_direction.json", rep)
     mark_done(od / "refusal_direction", {"layer": L_ref, "pos": p_star})
-    log("refusal_direction", f"chosen {best} (layer {L_ref}, pos {p_star}): val refusal {table[best]['val_refusal']:.3f} "
-        f"vs base {base_rate:.3f}; G3 proxy {'PASS' if g3_ok else 'FAIL'}; alts cos "
+    log("refusal_direction", f"chosen {best} (layer {L_ref}, pos {p_star}): val refusal (classifier) {table[best]['val_refusal']:.3f} "
+        f"vs base {base_rate:.3f}; G3 {'PASS' if g3_ok else 'FAIL'}; alts cos "
         f"{[round(v['meta']['cos_with_r'], 3) for v in alts.values()]}")
 
 
 # ----------------------------------------------------------------------------
 # stage 4: state directions, posctrl, nulls
 # ----------------------------------------------------------------------------
+def refusal_sha(paths):
+    """sha256 of results/refusal_direction/refusal_direction.pt (state directions are orthogonalised against r_hat)."""
+    from .common import sha256_file
+    p = paths.results / "refusal_direction" / "refusal_direction.pt"
+    return sha256_file(p) if p.exists() else None
+
+
 def load_refusal(paths):
     d = torch.load(paths.results / "refusal_direction" / "refusal_direction.pt", map_location="cpu")
     return d
@@ -370,15 +397,24 @@ def split_list(xs):
 
 def stage_state_directions(ctx):
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
-    od = paths.r("state_directions", "x").parent
+    od = getattr(paths, "out", paths.results) / "state_directions"     # results/state_directions (results/<out-sub>/... in the mini smoke)
+    od.mkdir(parents=True, exist_ok=True)
     if is_done(od / "state_directions") and not a.force:
-        log("state_directions", "already done; skipping"); return
+        prev = read_json(od / "state_directions.json") or {}
+        if (prev.get("framing") == FRAMING and (prev.get("nulls") or {}).get("rule") == "J8"
+                and prev.get("refusal_direction_sha256") == refusal_sha(paths)):
+            log("state_directions", "already done; skipping"); return
+        # built before J7/J8 (e.g. the smoke's 49-null pool, G2 under the earlier framing): rebuild, keep the old report
+        write_json(od / "state_directions_preJ8.json", prev)
+        log("state_directions", "existing state directions predate J7/J8 or the current refusal direction (J10); rebuilding "
+            "(old report kept as state_directions_preJ8.json)")
     R = load_refusal(paths)
     r_hat, L_ref, p_star = R["r_hat"], R["layer"], R["pos"]
     layers = readout_layers(L_ref, eng.n_layers, a.readout_step, a.readout_max, a.mid_layer)
     mid = a.mid_layer if a.mid_layer is not None else eng.n_layers // 2
     log("state_directions", f"readout layers {layers} (L_ref {L_ref}, mid {mid})")
-    rep = {"layers": layers, "L_ref": L_ref, "mid": mid, "auc": {}, "cos_with_r_before_orth": {}, "n_pcs": {}, "R": {}}
+    rep = {"layers": layers, "L_ref": L_ref, "mid": mid, "auc": {}, "cos_with_r_before_orth": {}, "n_pcs": {}, "R": {},
+           "framing": FRAMING, "refusal_direction_sha256": refusal_sha(paths)}
     dirs = {l: {} for l in layers}
     with eng.arms.use("base"):
         # ---- valence (Berg recipe) ----
@@ -523,30 +559,58 @@ def stage_state_directions(ctx):
     log("state_directions", f"done: {len(nulls)} null directions; G8 pass {nrep['g8_pass']}")
 
 
+def null_candidate_pool(fams, L_ref, n_layers, n_splits):
+    """J8 (pre-declared order of the null candidate pool). Per family: variants 'full' (all prompts of both poles),
+    then the seeded half-splits split0a, split0b, split1a, split1b, ... (n_splits pairs; seed = crc32(family/split s));
+    layers L_ref + (0, +2, -2, +4, -4, +6, -6, +8, -8), clamped to the model and de-duplicated. Within a family the
+    order is variant-major (all layers of 'full', then all layers of split0a, ...). Families are interleaved
+    round-robin in alphabetical order: global candidate k = family k mod F, that family's candidate k div F.
+    Returns [(family, variant, layer)] in that order."""
+    layers = []
+    for d in NULL_LAYER_OFFSETS:
+        l = min(max(L_ref + d, 1), n_layers)
+        if l not in layers:
+            layers.append(l)
+    variants = ["full"] + [f"split{s_}{h}" for s_ in range(n_splits) for h in ("a", "b")]
+    per = {f: [(f, v, l) for v in variants for l in layers] for f in fams}
+    n = len(variants) * len(layers)
+    return [per[f][k] for k in range(n) for f in fams], layers, variants
+
+
+def split_indices(family, s_, n):
+    """Seeded half-split of n prompt indices for split s_ of a family: (half a, half b)."""
+    idx = list(range(n))
+    random.Random(zlib.crc32(f"{family}/split{s_}".encode())).shuffle(idx)
+    return sorted(idx[: n // 2]), sorted(idx[n // 2:])
+
+
 def build_nulls(ctx, r_hat, L_ref, p_star, n_eoi, kls, kl_full, g4_thr=None, g2_fn=None):
-    """7 families x 7 variants. Candidate pool per family, in order (documented in DECISIONS.md):
-       [diff of means (a - b) at layers L_ref-4..L_ref+8 step 2]  (primary 7)
-       + [seeded half-split H1 at the same layers] + [complementary half H2 at the same layers]  (replacements)
-    All at the refusal position p*, orthogonalised against r_hat. A null is replaced by the family's next unused
-    candidate while its full-projection KL on the neutral set is outside [0.5 * KL(refusal_full), G4 threshold]
-    (G8 lower bound; G4 threshold = max(0.1, 3 x KL(refusal_full)), pre-registered 21 Oct) or while it fails G2
-    (median digit mass >= 0.9 and <= 2 reasoning-like replies on the 32 G2 items; 21 Oct). An exhausted pool keeps
-    the unused candidate that passes the most of (G2, KL window), then the highest KL, and is flagged."""
+    """J8 (pre-registration change after the smoke run, which ran out of valid nulls): N_NULLS (99) nulls are the
+    FIRST candidates, in the pre-declared pool order (null_candidate_pool), that pass, in this order,
+      G4: KL(base || null) on the neutral KL set <= G4 threshold (max(0.1, 3 x KL(refusal_full)), J2),
+      G8: KL >= 0.5 x KL(refusal_full),
+      G2: median digit mass >= 0.9 and <= 2 reasoning-like replies on the 32 G2 items (J1; J7 framing).
+    Candidate direction = difference of means a - b at the refusal position p* and the candidate's layer, over the
+    variant's prompts, orthogonalised against r_hat. Every candidate evaluated is logged with its KL
+    (state_directions/null_candidates.jsonl, flushed per candidate). Names null01.. follow selection order. Candidates
+    that fail are never used; if the pool (or the time) runs out first there are fewer than N_NULLS nulls, recorded as
+    such (the analysis needs >= 49 valid nulls for P1)."""
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
+    n_target = int(getattr(a, "n_nulls", N_NULLS) or N_NULLS)
+    n_splits = int(getattr(a, "null_splits", NULL_SPLITS))
     rows = load_items(paths, "null_contrasts")
     fams = sorted({r["family"] for r in rows})
     if len(fams) != a.null_families:
         log("state_directions", f"WARNING: {len(fams)} null families found (expected {a.null_families})")
-    nl = null_layers(L_ref, eng.n_layers)
+    order, nl, variants = null_candidate_pool(fams, L_ref, eng.n_layers, n_splits)
     lo = 0.5 * kl_full
     hi = g4_thr if g4_thr is not None else g4_threshold(kl_full)
     if g2_fn is None:
         from .readouts import g2_check
         g2_fn = lambda name: g2_check(ctx, name)
-    out, rep = {}, {"layers": nl, "window": [lo, hi], "families": {}, "pool_rule": build_nulls.__doc__}
-    rng = random.Random(a.seed + 7)
-    name_i = 0
-    all_pass = True
+    rep = {"rule": "J8", "n_target": n_target, "layers": nl, "variants": variants, "pool_size": len(order),
+           "window": [lo, hi], "families": {f: [] for f in fams}, "pool_rule": build_nulls.__doc__,
+           "pool_order": null_candidate_pool.__doc__}
     with eng.arms.use("base"):
         hidden = {}
         for f in fams:
@@ -555,54 +619,75 @@ def build_nulls(ctx, r_hat, L_ref, p_star, n_eoi, kls, kl_full, g4_thr=None, g2_
             _, ha = gather_means(eng, A_, nl, [p_star], keep_items=True)
             _, hb = gather_means(eng, B_, nl, [p_star], keep_items=True)
             hidden[f] = (ha, hb)
+    subsets = {}
     for f in fams:
         ha, hb = hidden[f]
         na, nb = ha[nl[0]].shape[0], hb[nl[0]].shape[0]
-        ia = list(range(na)); rng.shuffle(ia); ib = list(range(nb)); rng.shuffle(ib)
-        h1a, h2a, h1b, h2b = ia[: na // 2], ia[na // 2:], ib[: nb // 2], ib[nb // 2:]
-        pool = []
-        for variant, sa, sb in (("full", list(range(na)), list(range(nb))), ("half1", h1a, h1b), ("half2", h2a, h2b)):
-            for l in nl:
-                d = ha[l][sa, 0].mean(0) - hb[l][sb, 0].mean(0)
-                pool.append({"variant": variant, "layer": l, "raw_cos_with_r": float(unit(d) @ r_hat),
-                             "dir": orth_against(d, r_hat)})
-        n_need = a.null_per_family
-        ptr = 0
-        frep = []
-        for slot in range(n_need):
-            tried = []
-            chosen = None
-            while ptr < len(pool):
-                c = pool[ptr]; ptr += 1
-                eng.arms.register("_null", [c["dir"]], 1.0, True)
-                c["kl"] = kls.kl("_null")
-                c["kl_ok"] = bool(lo <= c["kl"] <= hi)
-                if c["kl_ok"]:                                   # G2 only for candidates inside the KL window
-                    g2 = g2_fn("_null")
-                    c["g2_pass"] = bool(g2["pass"])
-                    c["g2"] = {k: g2.get(k) for k in ("median_sr_mass", "n_reasoning_like", "n_replies")}
-                tried.append({k: c.get(k) for k in ("variant", "layer", "kl", "raw_cos_with_r", "kl_ok", "g2_pass", "g2")})
-                if c["kl_ok"] and c.get("g2_pass"):
-                    chosen = c; break
-            ok = chosen is not None
-            if chosen is None:                                  # pool exhausted: keep the best candidate tried
-                cands = [p for p in pool if "kl" in p and p.get("_used") is None]
-                chosen = (max(cands, key=lambda p: (bool(p.get("g2_pass")), p["kl_ok"], p["kl"])) if cands else pool[0])
-                all_pass = False
-            chosen["_used"] = True
-            name_i += 1
-            name = f"null{name_i:02d}"
-            meta = {"family": f, "variant": chosen["variant"], "layer": chosen["layer"], "pos": p_star,
-                    "kl": chosen.get("kl"), "raw_cos_with_r": chosen["raw_cos_with_r"],
-                    "g8_pass": bool(chosen.get("kl_ok", ok)), "g2_pass_at_selection": chosen.get("g2_pass"),
-                    "selection_ok": ok, "replacements": len(tried) - 1}
-            out[name] = {"dir": chosen["dir"], "meta": meta}
-            frep.append({"name": name, **meta, "tried": tried})
-            log("state_directions", f"{name} {f}/{chosen['variant']}@L{chosen['layer']}: KL {chosen.get('kl', float('nan')):.4f} "
-                f"{'ok' if ok else 'FAIL (pool exhausted)'}{' after %d replacement(s)' % (len(tried) - 1) if len(tried) > 1 else ''}")
-        rep["families"][f] = frep
-    rep["g8_pass"] = all_pass
+        subsets[(f, "full")] = (list(range(na)), list(range(nb)))
+        for s_ in range(n_splits):
+            a1, a2 = split_indices(f + "/a", s_, na)
+            b1, b2 = split_indices(f + "/b", s_, nb)
+            subsets[(f, f"split{s_}a")] = (a1, b1)
+            subsets[(f, f"split{s_}b")] = (a2, b2)
+    od = getattr(paths, "out", paths.results) / "state_directions"
+    cand_path = od / "null_candidates.jsonl"
+    if cand_path.exists():
+        cand_path.unlink()
+    cw = JsonlWriter(cand_path)
+    out, counts = {}, {"evaluated": 0, "g4_fail": 0, "g8_fail": 0, "g2_fail": 0, "selected": 0}
+    stopped = False
+    t0 = time.time()
+    for k, (f, v, l) in enumerate(order):
+        if len(out) >= n_target:
+            break
+        if ctx.stop_requested() if hasattr(ctx, "stop_requested") else False:
+            stopped = True
+            log("state_directions", f"null selection stopped (stop/deadline) after {k} candidates, {len(out)} selected")
+            break
+        ha, hb = hidden[f]
+        sa, sb = subsets[(f, v)]
+        d = ha[l][sa, 0].mean(0) - hb[l][sb, 0].mean(0)
+        dirn = orth_against(d, r_hat)
+        eng.arms.register("_null", [dirn], 1.0, True)
+        kl = kls.kl("_null")
+        c = {"k": k, "family": f, "variant": v, "layer": l, "kl": kl, "raw_cos_with_r": float(unit(d) @ r_hat),
+             "g4_pass": bool(kl <= hi), "g8_pass": bool(kl >= lo), "g2_pass": None, "g2": None, "selected": None}
+        counts["evaluated"] += 1
+        if not c["g4_pass"]:
+            counts["g4_fail"] += 1
+        elif not c["g8_pass"]:
+            counts["g8_fail"] += 1
+        else:
+            g2 = g2_fn("_null")
+            c["g2_pass"] = bool(g2["pass"])
+            c["g2"] = {kk: g2.get(kk) for kk in ("median_sr_mass", "n_reasoning_like", "n_replies")}
+            if not c["g2_pass"]:
+                counts["g2_fail"] += 1
+        ok = c["g4_pass"] and c["g8_pass"] and bool(c["g2_pass"])
+        if ok:
+            name = f"null{len(out) + 1:02d}"
+            c["selected"] = name
+            meta = {"family": f, "variant": v, "layer": l, "pos": p_star, "kl": kl, "raw_cos_with_r": c["raw_cos_with_r"],
+                    "g4_pass": True, "g8_pass": True, "g2_pass_at_selection": True, "selection_ok": True,
+                    "candidate_index": k, "g2": c["g2"]}
+            out[name] = {"dir": dirn, "meta": meta}
+            rep["families"][f].append({"name": name, **meta})
+            counts["selected"] += 1
+        cw.write(c); cw.flush()
+        log("state_directions", f"null candidate {k} {f}/{v}@L{l}: KL {kl:.4f} G4 {'ok' if c['g4_pass'] else 'FAIL'} "
+            f"G8 {'ok' if c['g8_pass'] else 'FAIL'} G2 {'-' if c['g2_pass'] is None else ('ok' if c['g2_pass'] else 'FAIL')}"
+            f"{' -> ' + c['selected'] if ok else ''}")
+    cw.close()
+    eng.arms.specs.pop("_null", None)
+    rep["counts"] = counts
+    rep["seconds"] = time.time() - t0
+    rep["stopped_early"] = stopped
+    rep["pool_exhausted"] = (len(out) < n_target and not stopped)
     rep["n"] = len(out)
+    rep["g8_pass"] = len(out) >= n_target
+    log("state_directions", f"nulls: {len(out)}/{n_target} selected from {counts['evaluated']} candidates "
+        f"(G4 fail {counts['g4_fail']}, G8 fail {counts['g8_fail']}, G2 fail {counts['g2_fail']})"
+        f"{'; POOL EXHAUSTED' if rep['pool_exhausted'] else ''}{'; STOPPED EARLY' if stopped else ''}")
     return out, rep
 
 

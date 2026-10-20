@@ -70,6 +70,9 @@ def stage_load(ctx):
             dE = max(dE, abs(x["sr"][w][0] - y["sr"][w][0])); dM = max(dM, abs(x["sr"][w][1] - y["sr"][w][1]))
         for k in x["proj"]:
             dP = max(dP, abs(x["proj"][k] - y["proj"][k])); scale = max(scale, abs(x["proj"][k]))
+        for w in x["proj_sr"]:                       # J7: the 'sr' position (answer position of the appraisal prompt)
+            for k in x["proj_sr"][w]:
+                dP = max(dP, abs(x["proj_sr"][w][k] - y["proj_sr"][w][k])); scale = max(scale, abs(x["proj_sr"][w][k]))
     rel = dP / max(scale, 1e-12)
     rep["g9"] = {"n_items": len(items), "max_abs_diff_sr_E": dE, "max_abs_diff_sr_mass": dM,
                  "max_abs_diff_proj": dP, "max_rel_diff_proj": rel, "threshold": 1e-3,

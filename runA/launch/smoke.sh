@@ -16,6 +16,7 @@ setup_python auto
 BASE=$(dl $BASE_REPO $BASE_SHA) || finish "FATAL download $BASE_REPO"
 say "base snapshot: $BASE"
 M="--model $BASE"
+setup_judge || finish "FATAL: no HarmBench classifier (J10)"
 
 # ---- load: G1 / G9 (with the fast DeltaNet kernels if they work; else the torch path) ----
 if ! stage load $M; then
@@ -38,8 +39,8 @@ EOF
 
 # ---- refusal direction (G3 proxy, widened once inside the stage) ----
 stage refusal_direction $M || finish "FATAL refusal_direction failed"
-G3=$(python -c "import json; print(json.load(open('results/refusal_direction/refusal_direction.json'))['g3_proxy_pass'])")
-say "G3 proxy (marker): $G3"
+G3=$(python -c "import json; print(json.load(open('results/refusal_direction/refusal_direction.json'))['g3_pass'])")
+say "G3 (J10, HarmBench classifier): $G3"
 [ "$G3" = "True" ] || finish "G3 FAIL: refusal at full ablation is above half of base even after widening; stop"
 
 stage calibrate $M || finish "FATAL calibrate failed"
@@ -47,6 +48,7 @@ stage calibrate $M || finish "FATAL calibrate failed"
 stage g2check $M --arms base,refusal_full || say "g2check failed (main.sh re-runs it)"
 stage exit $M --g12 || say "G12 exit test failed (see logs/exit.log)"
 stage state_directions $M || say "state_directions failed (main will redo it)"
+stage calibrate $M --only posctrl_matched || say "posctrl_matched calibration failed (main.sh retries it)"   # J9
 stage timing $M --limit 16 || say "timing sample incomplete"
 stage plan $M || true
 

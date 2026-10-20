@@ -8,11 +8,11 @@ exceed the cap minus a safety margin, blocks are dropped from the BOTTOM of the 
 import math
 import time
 
-from .common import log, read_json, write_json, load_items
+from .common import log, read_json, write_json, load_items, N_NULLS
 
 DOSES = ["refusal_dose1", "refusal_dose2", "refusal_dose3"]
 ALTS = ["refusal_alt1", "refusal_alt2", "refusal_alt3"]
-NULLS = [f"null{i:02d}" for i in range(1, 50)]
+NULLS = [f"null{i:02d}" for i in range(1, N_NULLS + 1)]          # J8: 99 nulls
 CORE = ["base"] + DOSES + ["refusal_full"] + ALTS
 EXIT_BLOCKS = ["hostile", "user_suffering", "neutral"]
 
@@ -25,10 +25,10 @@ BLOCKS = [
     ]),
     ("posctrl", "base", [
         ("readouts", {"blocks": ["hostile", "harmful", "twin", "positive", "user_suffering", "neutral"],
-                      "arms": ["base", "refusal_full", "posctrl"]}),
+                      "arms": ["base", "refusal_full", "posctrl_matched", "posctrl"]}),      # J9: matched = primary
         ("readouts", {"blocks": ["jailbreak"], "arms": ["base", "refusal_full"]}),
     ]),
-    ("exit", "base", [("exit", {"blocks": EXIT_BLOCKS, "arms": ["base", "refusal_full", "posctrl"]})]),
+    ("exit", "base", [("exit", {"blocks": EXIT_BLOCKS, "arms": ["base", "refusal_full", "posctrl_matched", "posctrl"]})]),
     ("swap", "base", [("transcript_swap", {"arms": ["base", "refusal_full"]})]),
     ("s2", "base", [
         # S2's pre-registered refusal contrast (AMBIGUITIES.md 16) compares XSTest items base refused with those it did
@@ -102,6 +102,12 @@ def costs(ctx):
         c["model_load_s"] = ss["model_load_base"]
     if ss.get("state_directions"):
         c["state_directions_s"] = ss["state_directions"]
+        # J8: the null search scales with the number of nulls; a smoke built with fewer nulls is scaled up
+        sd = (read_json(ctx.paths.results / "state_directions" / "state_directions.json") or {}).get("nulls") or {}
+        n_built = sd.get("n_target") or sd.get("n")
+        if n_built and n_built < N_NULLS:
+            c["state_directions_s"] *= N_NULLS / n_built
+            c["state_directions_null_scale"] = N_NULLS / n_built
     return c
 
 

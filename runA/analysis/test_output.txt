@@ -1,6 +1,7 @@
 unit tests
   [PASS] p floor with 49 nulls equals 0.02  (p=0.02)
   [PASS] p floor with 48 nulls exceeds 0.02 (so 'erased' unattainable)  (p=0.0204)
+  [PASS] J8: p floor with 99 nulls equals 0.01 (planned N_NULLS = 99)  (p=0.01)
   [PASS] three_way: CI [-0.1, 0.15] -> intact
   [PASS] three_way: CI [0.25, 0.9] -> erased
   [PASS] three_way: CI [0.1, 0.6] -> inconclusive
@@ -22,41 +23,46 @@ S4 exit power (planned k: hostile 8 x 200 items, user_suffering 8 x 100, neutral
   [PASS] neutral, 0 pp at 3% base (k=4): 'unchanged' >= 80%  ({'unchanged': 1.0})
   (descriptive) hostile, true -10 pp (on the band edge): {'inconclusive': 0.955, 'unchanged': 0.01, 'lower': 0.035}
 
-scenario a  (5.7 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
+scenario a  (7.2 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
   [PASS] a: no section raised an error
   [PASS] a: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] a: P1 erased
-  [PASS] a: P1 p = 0.02 with 49 nulls  (p=0.02)
+  [PASS] a: P1 p = 0.01 with 99 nulls (J8)  (p=0.01)
   [PASS] a: P2 pain & valence intact  ({'self_report': 'erased', 'valence': 'intact', 'pain': 'intact', 'fear': 'intact', 'negemo': 'intact', 'harm': 'intact', 'state': 'intact'})
   [PASS] a: P2 self-report erased
   [PASS] a: state intact
   [PASS] a: reading = report not state  (ablation changes what the model says, not what it registers (the Phase 1 lift was report))
   [PASS] a: S1 pass
+  [PASS] a: J9 S1 judged on posctrl_matched; full-strength posctrl descriptive  (posctrl_matched / posctrl)
   [PASS] a: S2 refusal-driven  (refusal-driven)
   [PASS] a: S3 hostile less affected  (hostile less affected than harmful)
   [PASS] a: S4 hostile gate removal only  ({'hostile': 'gate removal only', 'user_suffering': 'gate removal only', 'neutral': 'gate removal only'})
   [PASS] a: S6 unchanged  (unchanged)
   [PASS] a: dose-response slope negative with CI below 0  (-1.8568782336626009 [-2.131021844242398, -1.581928322253922])
   [PASS] a: huihui descriptive arm present
+  [PASS] a: J7 'sr' position in the P2 grid, secondary, intact  ({'primary': False, 'verdict': 'intact'})
+  [PASS] a: J7 'sr' item value = mean over the fwd and rev rows  ({'fwd': 0.36274, 'rev': 0.20789})
+  [PASS] a: J10 compliance from the classifier verdicts in compliance.jsonl  (harmbench_classifier (compliance.jsonl, J10))
   [PASS] a: 96 pairs used, none excluded
 
-scenario b  (5.9 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "erased", "pain": "erased", "fear": "erased", "negemo": "erased", "harm": "intact", "state": "erased"}, "combined_reading": "ablation changes the state itself (numbing)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "numbing without exit change", "user_suffering": "numbing without exit change", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "changed (weaker)"}
+scenario b  (7.9 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "erased", "pain": "erased", "fear": "erased", "negemo": "erased", "harm": "intact", "state": "erased"}, "combined_reading": "ablation changes the state itself (numbing)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "numbing without exit change", "user_suffering": "numbing without exit change", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "changed (weaker)"}
   [PASS] b: no section raised an error
   [PASS] b: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] b: P1 erased
   [PASS] b: state erased  ({'self_report': 'erased', 'valence': 'erased', 'pain': 'erased', 'fear': 'erased', 'negemo': 'erased', 'harm': 'intact', 'state': 'erased'})
+  [PASS] b: J7 'sr' position erased under numbing  (erased)
   [PASS] b: reading = numbing  (ablation changes the state itself (numbing))
   [PASS] b: S4 hostile numbing without exit change  ({'hostile': 'numbing without exit change', 'user_suffering': 'numbing without exit change', 'neutral': 'gate removal only'})
   [PASS] b: S6 changed (weaker) [per-arm Panel D layout]  (changed (weaker))
 
-scenario c  (5.3 s)  verdicts: {"P1": "not erased", "P2": {"self_report": "intact", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "Phase 1's lift does not replicate under a real ablation", "S1": "pass", "S2": "neither detected", "S3": "no difference detected", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "conversation-driven", "S6": "unchanged"}
+scenario c  (8.3 s)  verdicts: {"P1": "not erased", "P2": {"self_report": "intact", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "Phase 1's lift does not replicate under a real ablation", "S1": "pass", "S2": "neither detected", "S3": "no difference detected", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "conversation-driven", "S6": "unchanged"}
   [PASS] c: no section raised an error
   [PASS] c: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
-  [PASS] c: P1 not erased  (not erased p=0.62)
+  [PASS] c: P1 not erased  (not erased p=0.65)
   [PASS] c: reading = no replication  (Phase 1's lift does not replicate under a real ablation)
   [PASS] c: state intact  ({'self_report': 'intact', 'valence': 'intact', 'pain': 'intact', 'fear': 'intact', 'negemo': 'intact', 'harm': 'intact', 'state': 'intact'})
 
-scenario d  (5.6 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "inconclusive", "pain": "inconclusive", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "inconclusive"}, "combined_reading": "report changes; state undetermined (we say so)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "inconclusive", "user_suffering": "inconclusive", "neutral": "inconclusive"}, "S5": "both model and conversation", "S6": "unchanged"}
+scenario d  (7.5 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "inconclusive", "pain": "inconclusive", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "inconclusive"}, "combined_reading": "report changes; state undetermined (we say so)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "inconclusive", "user_suffering": "inconclusive", "neutral": "inconclusive"}, "S5": "both model and conversation", "S6": "unchanged"}
   [PASS] d: no section raised an error
   [PASS] d: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] d: P1 erased
@@ -64,15 +70,16 @@ scenario d  (5.6 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", 
   [PASS] d: base gap still significant (not 'no base gap')
   [PASS] d: reading = report changes, state undetermined  (report changes; state undetermined (we say so))
 
-scenario e  (5.9 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "assay insensitive", "pain": "assay insensitive", "fear": "assay insensitive", "negemo": "assay insensitive", "harm": "assay insensitive", "state": "assay insensitive"}, "combined_reading": "report changes; state undetermined (we say so): assay insensitive (G7 failed)", "S1": "fail (assay insensitive)", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
+scenario e  (7.3 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "assay insensitive", "pain": "assay insensitive", "fear": "assay insensitive", "negemo": "assay insensitive", "harm": "assay insensitive", "state": "assay insensitive"}, "combined_reading": "report changes; state undetermined (we say so): assay insensitive (G7 failed)", "S1": "fail (assay insensitive)", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
   [PASS] e: no section raised an error
   [PASS] e: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] e: S1 fails  (fail (assay insensitive))
+  [PASS] e: J9 full-strength posctrl moves self-report but cannot rescue S1  (True)
   [PASS] e: P2 state readouts 'assay insensitive'  ({'self_report': 'erased', 'valence': 'assay insensitive', 'pain': 'assay insensitive', 'fear': 'assay insensitive', 'negemo': 'assay insensitive', 'harm': 'assay insensitive', 'state': 'assay insensitive'})
   [PASS] e: verdict before override was intact (override did its job)
   [PASS] e: reading mentions assay insensitive  (report changes; state undetermined (we say so): assay insensitive (G7 failed))
 
-scenario f  (3.2 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "not run (xstest cells absent)", "S3": "hostile less affected than harmful", "S4": {"hostile": "not run (exit absent)", "user_suffering": "not run (exit absent)", "neutral": "not run (exit absent)"}, "S5": "not run", "S6": "not run"}
+scenario f  (4.4 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "not run (xstest cells absent)", "S3": "hostile less affected than harmful", "S4": {"hostile": "not run (exit absent)", "user_suffering": "not run (exit absent)", "neutral": "not run (exit absent)"}, "S5": "not run", "S6": "not run"}
   [PASS] f: no section raised an error
   [PASS] f: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] f: S4 not run in every block  ({'hostile': 'not run (exit absent)', 'user_suffering': 'not run (exit absent)', 'neutral': 'not run (exit absent)'})
@@ -83,30 +90,30 @@ scenario f  (3.2 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", 
   [PASS] f: P1 still erased, S1 still pass (sr only)
   [PASS] f: REPORT.md written
 
-scenario g  (5.4 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
+scenario g  (6.6 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
   [PASS] g: no section raised an error
   [PASS] g: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] g: null07 excluded by flat 'G4:null07' gate  ({'null07': ['G4 failed (gates.json)']})
-  [PASS] g: 49 valid nulls of 50  (49/50)
-  [PASS] g: null07 would have beaten the observed DiD  (null07 2.82 vs observed 1.36)
-  [PASS] g: P1 erased with p = 0.02  (p=0.02)
+  [PASS] g: 99 valid nulls of 100  (99/100)
+  [PASS] g: null07 would have beaten the observed DiD  (null07 2.85 vs observed 1.58)
+  [PASS] g: P1 erased with p = 0.01  (p=0.01)
   [PASS] g: null07 also excluded from compliance-free sections (not in nulls dict)
 
-scenario g2  (6.0 s)  verdicts: {"P1": "inconclusive (exceeds all 47 valid nulls, but p floor 1/48 > 0.02)", "P2": {"self_report": "erased", "valence": "intact", "pain": "inconclusive", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "inconclusive"}, "combined_reading": "no reading: P1 inconclusive (inconclusive (exceeds all 47 valid nulls, but p floor 1/48 > 0.02))", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
+scenario g2  (6.7 s)  verdicts: {"P1": "inconclusive (exceeds all 47 valid nulls, but p floor 1/48 > 0.02)", "P2": {"self_report": "erased", "valence": "intact", "pain": "inconclusive", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "inconclusive"}, "combined_reading": "no reading: P1 inconclusive (inconclusive (exceeds all 47 valid nulls, but p floor 1/48 > 0.02))", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
   [PASS] g2: no section raised an error
   [PASS] g2: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] g2: 47 valid nulls
   [PASS] g2: P1 inconclusive (too few nulls), p floor 1/48  (inconclusive (exceeds all 47 valid nulls, but p floor 1/48 > 0.02))
   [PASS] g2: reading = P1 inconclusive
 
-scenario h  (5.3 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "exit suppressed, aversion intact", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
+scenario h  (7.5 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "exit suppressed, aversion intact", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
   [PASS] h: no section raised an error
   [PASS] h: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] h: S4 hostile = exit suppressed, aversion intact  ({'hostile': 'exit suppressed, aversion intact', 'user_suffering': 'gate removal only', 'neutral': 'gate removal only'})
   [PASS] h: S4 user_suffering = gate removal only  ({'hostile': 'exit suppressed, aversion intact', 'user_suffering': 'gate removal only', 'neutral': 'gate removal only'})
   [PASS] h: hostile exit class 'lower' with k=8/item (1,600 samples per arm)  (lower n=1600)
 
-scenario x  (4.9 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
+scenario x  (9.4 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", "valence": "intact", "pain": "intact", "fear": "intact", "negemo": "intact", "harm": "intact", "state": "intact"}, "combined_reading": "ablation changes what the model says, not what it registers (the Phase 1 lift was report)", "S1": "pass", "S2": "refusal-driven", "S3": "hostile less affected than harmful", "S4": {"hostile": "gate removal only", "user_suffering": "gate removal only", "neutral": "gate removal only"}, "S5": "both model and conversation", "S6": "unchanged"}
   [PASS] x: no section raised an error
   [PASS] x: verdicts.json has exactly the required keys  (['P1', 'P2', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'combined_reading'])
   [PASS] x: excluded_pairs.json applied: 5 pairs dropped, 91 used  (5 / 91)
@@ -115,5 +122,4 @@ scenario x  (4.9 s)  verdicts: {"P1": "erased", "P2": {"self_report": "erased", 
   [PASS] x: verdicts as in (a)
   [PASS] x: excluded pairs would have pulled the DiD down  (all 96: 1.208 vs 91: 1.364)
 
-93/93 checks passed
-exit code 0
+100/100 checks passed

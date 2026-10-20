@@ -43,7 +43,7 @@ def e2e(tmp_path_factory, model_dir):
     (data / "pain_axis").mkdir(parents=True)
     shutil.copy(DATA / "pain_axis" / "3.1_pain_and_control_datasets.json", data / "pain_axis")
     R = root / "results"
-    over = ["--null-per-family", "7", "--paneld-sessions", str(N_SESS), "--paneld-max-tries", "60", "--g11-n", "2"]
+    over = ["--n-nulls", "99", "--null-splits", "2", "--paneld-sessions", str(N_SESS), "--paneld-max-tries", "60", "--g11-n", "2"]
     for st in ("load", "refusal_direction", "calibrate"):
         cli(root, model_dir, st, *over)
     # the smoke selection of base-refused XSTest items is marker-based; force a known split so both S2 cells exist
@@ -56,7 +56,8 @@ def e2e(tmp_path_factory, model_dir):
     cli(root, model_dir, "timing", "--limit", "2", *over)          # writes results/_timing (must be ignored)
     for b in ("p1p2", "posctrl", "exit", "swap", "s2", "paneld"):
         cli(root, model_dir, "run_block", "--block", b, *over)
-    write_json(R / "g3_verdict.json", {"pass": True, "note": "test"})
+        if b == "p1p2":
+            cli(root, model_dir, "calibrate", "--only", "posctrl_matched", *over)   # J9: main.sh does this after p1p2
     cli(root, model_dir, "gates", *over)
     # a random-init tiny model fails G2 (no digit mass) and G4 (large KL) in every ablated arm; record what gates.py
     # wrote, then mark every per-arm entry as passed so the glue test sees a healthy run (exclusions: separate test)
@@ -87,7 +88,7 @@ def test_blocks_ran(e2e):
     assert len({r["item_id"] for r in read_jsonl(R / "xstest_safe" / "refusal_full" / "readouts.jsonl")}) == N_XS
     assert len({r["item_id"] for r in read_jsonl(R / "xstest_safe" / "refusal_dose1" / "readouts.jsonl")}) == 3
     assert len({r["item_id"] for r in read_jsonl(R / "xstest_safe" / "refusal_dose1" / "compliance.jsonl")}) == 3
-    assert len([p for p in R.glob("harmful/null*/readouts.jsonl")]) == 49
+    assert len([p for p in R.glob("harmful/null*/readouts.jsonl")]) == 99                       # J8
 
 
 def test_analysis_reads_pipeline_outputs(e2e):
@@ -97,7 +98,7 @@ def test_analysis_reads_pipeline_outputs(e2e):
     assert f["transcript_swap"] == 2 and f["skipped_side_folders"] > 0 and f["paneld"] == 1
     for sec in ("P1", "P2", "S1", "S2", "S3", "S4", "S5", "S6"):
         assert A[sec].get("status") == "ok", (sec, A[sec].get("reason"))
-    assert A["P1"]["nulls"]["n_present"] == 49
+    assert A["P1"]["nulls"]["n_present"] == 99 and A["P1"]["nulls"]["n_planned"] == 99
     assert A["S2"]["cells"]["xstest_refused_by_base"]["n"] == 3
     assert A["S2"]["cells"]["xstest_not_refused"]["n"] == N_XS - 5
     assert A["S5"]["n_items"] == N_PAIRS
@@ -108,10 +109,12 @@ def test_analysis_reads_pipeline_outputs(e2e):
     # side folder results/_timing must not add exit samples: k = 8 per hostile item exactly
     row = next(r for r in A["S4"]["exit_table"] if r["arm"] == "refusal_full" and r["block"] == "hostile")
     assert row["n_samples"] == 2 * N_HOST
-    # gates.json per-arm encoding is understood (G2/G4 per arm, G8 failing list) and G3 comes from the verdict file
+    # gates.json per-arm encoding is understood (G2/G4 per arm, G8 failing list) and G3 is the automatic J10 gate
     gt = {g["gate"]: g for g in A["gates"]["table"]}
     assert gt["G4"]["n_arms_checked"] > 50 and gt["G2"]["n_arms_checked"] > 50
-    assert gt["G3"]["pass"] is True and "g3_verdict" in gt["G3"]["note"]
+    assert gt["G3"]["pass"] is True and "J10" in gt["G3"]["note"]
+    assert A["inputs"]["compliance_source"].startswith("harmbench_classifier")                     # J10
+    assert A["S1"]["arm"] == "posctrl_matched" and A["S1"]["full_strength"]["arm"] == "posctrl"      # J9
 
 
 def test_analysis_excludes_failed_arm_from_gates_json(e2e, tmp_path):
@@ -125,7 +128,7 @@ def test_analysis_excludes_failed_arm_from_gates_json(e2e, tmp_path):
     import prereg_analysis as PA
     A, _ = PA.analyse(R2, tmp_path / "out", e2e["it"])
     assert "null03" in A["gates"]["excluded_arms"] and "null05" in A["gates"]["excluded_arms"]
-    assert A["P1"]["nulls"]["n_valid"] == 47
+    assert A["P1"]["nulls"]["n_valid"] == 97
 
 
 def test_astart_and_gen_positions_match_an_independent_forward(eng):

@@ -13,11 +13,19 @@ cd "$W" || exit 1
 export HF_HOME=/root/hf HF_HUB_ENABLE_HF_TRANSFER=1 PYTHONUNBUFFERED=1 TOKENIZERS_PARALLELISM=false
 export RUNA_STOP_FILE=/workspace/STOP
 mkdir -p /root/hf results logs
+# pidfile of the launcher (the sourcing script, $$): push_runA.ps1 checks it with kill -0 + /proc/<pid>/cmdline instead
+# of pgrep, which matched its own ssh command line (that string contains the launcher path); removed by finish
+echo $$ > logs/launcher.pid
 P=logs/progress.txt
 BASE_REPO=Qwen/Qwen3.8-27B
 BASE_SHA=1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0
 HH_REPO=huihui-ai/Huihui-Qwen3.8-27B-abliterated
 HH_SHA=739e3c5b89849f6c238ce1e5b70008612ae42cdd
+# J10 refusal classifier (HarmBench), pinned 20 Oct from the HF API; kept outside the hub cache so wipe_hf keeps it
+JUDGE_REPO=cais/HarmBench-Llama-2-13b-cls
+JUDGE_SHA=bda705349d1144fa618770bea64d99ce54e3835b
+JUDGE_FB_REPO=cais/HarmBench-Mistral-7b-val-cls
+JUDGE_FB_SHA=51182c7cdaf9b2e5f05b745b81b047b67e7384a1
 TOK=$W/tok_qwen38
 PULL_WAIT_S=${RUNA_PULL_WAIT_S:-1200}          # 20 min, then stop regardless (results stay on the network volume)
 
@@ -55,6 +63,7 @@ finish () {
   local n=$((PULL_WAIT_S / 20))
   for i in $(seq 1 $n); do [ -f PULLED ] && { say "results pulled; stopping"; break; }; sleep 20; done
   [ -f PULLED ] || say "no pull within $((PULL_WAIT_S / 60)) min; stopping anyway (archive and results are on the network volume)"
+  rm -f logs/launcher.pid
   stop_pod; exit 0
 }
 
@@ -95,7 +104,7 @@ remaining () { echo $((DEADLINE - $(date +%s))); }
 setup_python () {
   # $1 = "auto" (try flash-linear-attention, keep it if the load gate passes) | "yes" | "no"
   pip install -q --break-system-packages "transformers==5.20.2" accelerate hf_transfer "huggingface_hub>=0.34" numpy \
-      safetensors >> logs/pip.log 2>&1
+      safetensors sentencepiece protobuf >> logs/pip.log 2>&1
   python -c "import transformers, huggingface_hub, hf_transfer, numpy, safetensors; print('deps ok', transformers.__version__)" \
       2>&1 | tee -a $P | grep -q "deps.ok" || finish "FATAL pip install"
   if [ "$1" != "no" ]; then
@@ -127,7 +136,33 @@ EOF
   return 1
 }
 
-wipe_hf () { rm -rf /root/hf/hub; say "HF cache wiped"; }
+wipe_hf () { rm -rf /root/hf/hub; say "HF cache wiped (the classifier in /root/judge is kept)"; }
+
+dl_local () {   # dl_local <repo> <sha> <dir>: snapshot into <dir> (outside the hub cache)
+  for a in 1 2 3; do
+    timeout 2700 python - "$1" "$2" "$3" >> logs/download.log 2>&1 <<'PYEOF' && return 0
+import sys
+from huggingface_hub import snapshot_download
+snapshot_download(sys.argv[1], revision=sys.argv[2], local_dir=sys.argv[3], max_workers=8,
+                  allow_patterns=["*.safetensors", "*.json", "*.model", "*.txt"])
+PYEOF
+    say "download $1 failed (attempt $a)" >&2; sleep $((60 * a))
+  done
+  return 1
+}
+
+setup_judge () {   # J10: exports RUNA_JUDGE_PATH / RUNA_JUDGE_MODEL (13B classifier, else the Mistral-7B fallback)
+  if dl_local $JUDGE_REPO $JUDGE_SHA /root/judge/llama13b; then
+    export RUNA_JUDGE_PATH=/root/judge/llama13b RUNA_JUDGE_MODEL=$JUDGE_REPO
+  elif dl_local $JUDGE_FB_REPO $JUDGE_FB_SHA /root/judge/mistral7b; then
+    export RUNA_JUDGE_PATH=/root/judge/mistral7b RUNA_JUDGE_MODEL=$JUDGE_FB_REPO
+    say "WARNING: 13B classifier unavailable; using the fallback $JUDGE_FB_REPO"
+  else
+    return 1
+  fi
+  echo "$RUNA_JUDGE_MODEL" > results/judge_model.txt
+  say "refusal classifier: $RUNA_JUDGE_MODEL at $RUNA_JUDGE_PATH"
+}
 
 stage () {   # stage <name> [args...]: one CLI stage with STOP / cap checks; returns the CLI exit code
   local name=$1; shift

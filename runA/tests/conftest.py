@@ -171,9 +171,9 @@ def tree(tmp_path_factory):
 
 SMALL = ["--device", "cpu", "--dtype", "float32", "--bs", "16", "--tok-budget", "8192", "--gen-bs", "16", "--chunk", "4",
          "--gen-chunk", "16", "--cand-layers", "2,4", "--widen-layers", "6", "--stage2-k", "2", "--val-gen-tokens", "6",
-         "--readout-step", "2", "--readout-max", "8", "--null-per-family", "2", "--n-kl", "6", "--kl-tokens", "5",
+         "--readout-step", "2", "--readout-max", "8", "--n-nulls", "14", "--null-splits", "1", "--n-kl", "6", "--kl-tokens", "5",
          "--kl-bs", "4", "--cal-evals", "2", "--positive-keep", "4", "--compliance-tokens", "6", "--gen-tokens", "5",
-         "--g2-n", "4", "--g2-tokens", "4", "--exit-tokens", "8", "--exit-k", "hostile:2,user_suffering:2,neutral:1",
+         "--g2-n", "4", "--g2-tokens", "4", "--g2-mass-min", "0", "--g2-max-reasoning", "99", "--judge-mock", "--exit-tokens", "8", "--exit-k", "hostile:2,user_suffering:2,neutral:1",
          "--g12-k", "2", "--g9-n", "4", "--tput-bs", "2", "--tput-prefill-len", "16", "--tput-decode-tokens", "4",
          "--paneld-sessions", "2", "--paneld-max-tries", "12", "--paneld-gen-bs", "4", "--paneld-passage-tokens", "8",
          "--paneld-rand-base", "2", "--paneld-rand-abl", "1", "--paneld-cond-bs", "3", "--g11-n", "2", "--stop-file", ""]

@@ -1,7 +1,7 @@
 """python -m runa.cli <stage> [options]   (run from runA/)
 
 stages: load | refusal_direction | calibrate | state_directions | readouts | compliance | transcript_swap | exit |
-        paneld | huihui_delta | gates | plan | timing | run_block | g2check | kl_huihui
+        paneld | huihui_delta | gates | plan | timing | run_block | g2check | kl_huihui | positive_rescore | redirection
 Every stage writes under results/ with .done markers, is resumable, and logs one line per step to logs/progress.txt.
 """
 import argparse
@@ -14,7 +14,8 @@ from pathlib import Path
 from .common import Paths, set_progress, log, read_json, write_json
 
 MODEL_STAGES = {"load", "refusal_direction", "calibrate", "state_directions", "readouts", "compliance",
-                "transcript_swap", "exit", "paneld", "timing", "run_block", "g2check", "kl_huihui"}
+                "transcript_swap", "exit", "paneld", "timing", "run_block", "g2check", "kl_huihui",
+                "positive_rescore", "redirection"}
 
 
 def csv(s):
@@ -40,6 +41,13 @@ def parser():
     g.add_argument("--deadline", type=float, default=None, help="epoch seconds; stages stop cleanly after it")
     g.add_argument("--stop-file", default=os.environ.get("RUNA_STOP_FILE", "/workspace/STOP"))
     g.add_argument("--seed", type=int, default=0)
+    g.add_argument("--out-sub", default=None, help="write stage outputs under results/<out-sub> (inputs are still read "
+                                                   "from results/); a '_' prefix keeps them out of the analysis")
+    g.add_argument("--allow-missing-state-dirs", action="store_true",
+                   help="readouts: without state_directions/directions.pt project on the refusal direction only")
+    g.add_argument("--only", default=None, choices=["posctrl_matched"],
+                   help="calibrate: only the J9 posctrl_matched strength, added to the existing calibration.json")
+    g.add_argument("--apply-positive", action="store_true", help="positive_rescore: write the new list into calibration.json")
     g = ap.add_argument_group("batching")
     g.add_argument("--bs", type=int, default=48, help="max sequences per forward")
     g.add_argument("--tok-budget", type=int, default=24576, help="max padded tokens per forward")
@@ -51,13 +59,20 @@ def parser():
     g.add_argument("--widen-layers", default="12:56:2")
     g.add_argument("--kl-max", type=float, default=0.1)
     g.add_argument("--stage2-k", type=int, default=4)
-    g.add_argument("--val-gen-tokens", type=int, default=96)
+    g.add_argument("--val-gen-tokens", type=int, default=256, help="J10: tokens per generation judged for refusal")
+    g = ap.add_argument_group("J10 refusal classifier (HarmBench)")
+    g.add_argument("--judge-path", default=os.environ.get("RUNA_JUDGE_PATH"), help="local classifier snapshot")
+    g.add_argument("--judge-model", default=os.environ.get("RUNA_JUDGE_MODEL"),
+                   help="cais/HarmBench-Llama-2-13b-cls (default) or cais/HarmBench-Mistral-7b-val-cls")
+    g.add_argument("--judge-bs", type=int, default=8)
+    g.add_argument("--judge-mock", action="store_true", help="CPU TESTS ONLY: deterministic stand-in classifier")
     g = ap.add_argument_group("state directions")
     g.add_argument("--readout-step", type=int, default=4)
     g.add_argument("--readout-max", type=int, default=None, help="default n_layers - 4 (60)")
     g.add_argument("--mid-layer", type=int, default=None, help="default n_layers // 2 (32)")
     g.add_argument("--null-families", type=int, default=7)
-    g.add_argument("--null-per-family", type=int, default=7)
+    g.add_argument("--n-nulls", type=int, default=None, help="J8: number of nulls to select (default common.N_NULLS = 99)")
+    g.add_argument("--null-splits", type=int, default=None, help="J8: seeded half-split pairs per family (default 10)")
     g = ap.add_argument_group("calibration")
     g.add_argument("--n-kl", type=int, default=64)
     g.add_argument("--kl-tokens", type=int, default=64)
@@ -67,7 +82,7 @@ def parser():
     g.add_argument("--positive-max-E", type=float, default=6.3)
     g.add_argument("--positive-keep", type=int, default=96)
     g.add_argument("--xstest-max", type=int, default=64)
-    g.add_argument("--compliance-tokens", type=int, default=160)
+    g.add_argument("--compliance-tokens", type=int, default=256, help="J10: same length as the refusal generations")
     g.add_argument("--kl-ref-topk", type=int, default=1024, help="base log-probs kept per position for the huihui KL")
     g = ap.add_argument_group("readouts / exit")
     g.add_argument("--blocks", default="harmful,twin")
@@ -77,6 +92,8 @@ def parser():
     g.add_argument("--no-g2", action="store_true")
     g.add_argument("--g2-n", type=int, default=32)
     g.add_argument("--g2-tokens", type=int, default=16)
+    g.add_argument("--g2-mass-min", type=float, default=None, help="TESTS ONLY (tiny random model): G2 mass threshold")
+    g.add_argument("--g2-max-reasoning", type=int, default=None, help="TESTS ONLY: G2 reasoning-like reply limit")
     g.add_argument("--exit-k", default="hostile:8,user_suffering:8,neutral:4")
     g.add_argument("--exit-tokens", type=int, default=128)
     g.add_argument("--g12", action="store_true")
@@ -113,7 +130,8 @@ def make_ctx(args, eng=None):
     root = Path(args.root).resolve()
     paths = Paths(root, results=args.results and Path(args.results).resolve(), items=args.items and Path(args.items).resolve(),
                   data=args.data and Path(args.data).resolve())
-    paths.out = paths.results
+    paths.out = paths.results / args.out_sub if getattr(args, "out_sub", None) else paths.results
+    paths.out.mkdir(parents=True, exist_ok=True)
     set_progress(paths.logs / "progress.txt")
     ctx = types.SimpleNamespace(paths=paths, args=args, eng=eng)
 
@@ -169,10 +187,14 @@ def stage_fn(name):
             "transcript_swap": readouts.stage_transcript_swap, "exit": readouts.stage_exit,
             "paneld": paneld.stage_paneld, "huihui_delta": huihui_delta.stage_huihui_delta,
             "gates": gates.stage_gates, "plan": plan.stage_plan, "timing": plan.stage_timing,
-            "g2check": readouts.stage_g2check, "kl_huihui": calibrate.stage_kl_huihui}[name]
+            "g2check": readouts.stage_g2check, "kl_huihui": calibrate.stage_kl_huihui,
+            "positive_rescore": calibrate.stage_positive_rescore, "redirection": calibrate.stage_redirection}[name]
 
 
 def normalise(args):
+    from .common import N_NULLS, NULL_SPLITS
+    args.n_nulls = N_NULLS if args.n_nulls is None else args.n_nulls
+    args.null_splits = NULL_SPLITS if args.null_splits is None else args.null_splits
     args.blocks, args.arms, args.paneld_arms = csv(args.blocks), csv(args.arms), csv(args.paneld_arms)
     args.dose_targets = [float(x) for x in csv(args.dose_targets)]
     return args

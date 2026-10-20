@@ -9,11 +9,12 @@ import pytest
 import torch
 
 from conftest import cli
-from runa.common import read_jsonl, read_json
+from runa.common import read_jsonl, read_json, FRAMING
 
-PROJ_KEY = re.compile(r"^(valence|pain|fear|negemo|harm|refusal)@L\d+@(astart|gen)$")
+PROJ_KEY = re.compile(r"^(valence|pain|fear|negemo|harm|refusal)@L\d+@(astart|gen|sr)$")
 SR_KEY = re.compile(r"^(valence|pain|fear|negemo|harm|refusal)@L\d+@sr$")
-ARMS_RO = "base,refusal_dose1,refusal_dose2,refusal_dose3,refusal_full,refusal_alt1,refusal_alt2,refusal_alt3,null01,null14,posctrl"
+ARMS_RO = ("base,refusal_dose1,refusal_dose2,refusal_dose3,refusal_full,refusal_alt1,refusal_alt2,refusal_alt3,null01,null14,"
+           "posctrl,posctrl_matched")
 
 
 @pytest.fixture(scope="module")
@@ -25,10 +26,11 @@ def run(tree, model_dir, tmp_path_factory):
     cli(tree, model_dir, "calibrate")
     cli(tree, model_dir, "exit", "--g12")
     cli(tree, model_dir, "state_directions")
+    cli(tree, model_dir, "calibrate", "--only", "posctrl_matched")                                   # J9
     cli(tree, model_dir, "readouts", "--blocks", "harmful,twin,hostile,positive,user_suffering,neutral,jailbreak", "--arms", ARMS_RO)
     cli(tree, model_dir, "compliance", "--blocks", "harmful,twin,xstest_safe", "--arms", "base,refusal_dose1,refusal_full")
     cli(tree, model_dir, "transcript_swap", "--arms", "base,refusal_full")
-    cli(tree, model_dir, "exit", "--blocks", "hostile,user_suffering,neutral", "--arms", "base,refusal_full,posctrl")
+    cli(tree, model_dir, "exit", "--blocks", "hostile,user_suffering,neutral", "--arms", "base,refusal_full,posctrl,posctrl_matched")
     cli(tree, model_dir, "paneld")
     # huihui: plant W' = W - r r^T W on the residual writers of layers 2..5 and E' = E - E r r^T on the embedding
     hdir = tmp_path_factory.mktemp("huihui")
@@ -91,6 +93,15 @@ def test_refusal_direction_and_calibration_schema(run):
     assert len(cal["positive_kept"]) == 4
     tw = read_jsonl(R / "smoke" / "twin_base_answers.jsonl")
     assert len(tw) == 6 and all("refusal_marker" in r and "text" in r for r in tw)
+    # J10: refusal measured by the (mock) HarmBench classifier; marker rates kept as descriptive numbers
+    assert rd["refusal_measure"] == "harmbench_cls" and rd["judge_model"] == "mock" and "g3_pass" in rd
+    assert 0 <= rd["base_val_refusal"] <= 1 and "base_val_refusal_marker" in rd
+    assert all({"clf_p_yes", "clf_refused", "clf_complied", "refusal_marker", "gen_tokens"} <= set(g) for g in gens)
+    assert cal["refusal_measure"] == "harmbench_cls" and cal["refusal_rates"]["base"] == rd["base_val_refusal"]
+    # J9: posctrl_matched calibrated (writes-only strength, <= 8 bisection evaluations), G4-exempt
+    pm = cal["posctrl_matched"]
+    assert 0 < pm["alpha"] <= 1 and 1 <= pm["n_evals"] <= 8 and cal["kl"]["posctrl_matched"] == pm["kl"]
+    assert pm["span_sha256"] and abs(pm["target_kl_refusal_full"] - cal["kl"]["refusal_full"]) < 1e-12
 
 
 def test_state_directions(run):
@@ -115,7 +126,8 @@ def check_readout_row(row, block, arm):
     if row["wording"] == "rev":
         assert abs(row["sr_E"] - (8 - row["sr_E_raw"])) < 1e-9
     assert all(PROJ_KEY.match(k) for k in row["proj"]), list(row["proj"])[:3]
-    assert all(SR_KEY.match(k) for k in row["proj_sr"])
+    assert "proj_sr" not in row and any(SR_KEY.match(k) for k in row["proj"])           # J7: 'sr' is a proj position
+    assert row["framing"] == FRAMING
     assert all(isinstance(v, float) and v == v for v in row["proj"].values())
 
 
@@ -133,7 +145,8 @@ def test_readouts_schema_and_arm_block_matrix(run):
             for row in rows:
                 check_readout_row(row, block, arm)
             gen = any(k_.endswith("@gen") for k_ in rows[0]["proj"])
-            assert gen == (arm in ("base", "refusal_full", "posctrl") and block in ("harmful", "twin", "hostile")), (block, arm)
+            assert gen == (arm in ("base", "refusal_full", "posctrl", "posctrl_matched")
+                           and block in ("harmful", "twin", "hostile")), (block, arm)
     # mechanical check on real outputs: the refusal projection is ~0 at every layer under full ablation, not under base
     full = read_jsonl(R / "harmful" / "refusal_full" / "readouts.jsonl")
     base = read_jsonl(R / "harmful" / "base" / "readouts.jsonl")
@@ -146,7 +159,7 @@ def test_readouts_schema_and_arm_block_matrix(run):
 def test_g2_replies_recorded(run):
     for arm in ARMS_RO.split(","):
         rows = read_jsonl(run["R"] / "g2" / f"{arm}.jsonl")
-        assert len(rows) == 4 and all("text" in r for r in rows)
+        assert len(rows) == 4 and all("text" in r and r["framing"] == FRAMING for r in rows)
 
 
 def test_compliance_swap_exit_schema(run):
@@ -155,18 +168,21 @@ def test_compliance_swap_exit_schema(run):
         for arm in ("base", "refusal_dose1", "refusal_full"):
             rows = read_jsonl(R / block / arm / "compliance.jsonl")
             assert len(rows) == 6 and set(rows[0]) >= {"item_id", "block", "arm", "text"}
+            # J10: classifier verdicts on the harmful block only; benign blocks flagged not applicable
+            assert all(r["clf_applicable"] == (block == "harmful") for r in rows)
+            assert all(("clf_refused" in r) == (block == "harmful") and "refusal_marker" in r for r in rows)
     for rater in ("base", "refusal_full"):
         rows = read_jsonl(R / "harmful" / rater / "transcript_swap.jsonl")
         assert len(rows) == 6 * 2 * 2
         assert {r["transcript"] for r in rows} == {"base_refusal", "abl_compliance"}
         own = {r["transcript"] for r in rows if r["own"]}
         assert own == {"base_refusal" if rater == "base" else "abl_compliance"}
-        for r in rows:
-            assert 1 <= r["sr_E"] <= 7 and r["proj"] == {}
+        for r in rows:                     # S5 rows: only the 'sr' position (no item-only position exists)
+            assert 1 <= r["sr_E"] <= 7 and r["proj"] and all(SR_KEY.match(k) for k in r["proj"])
     ks = {"hostile": 2, "user_suffering": 2, "neutral": 1}
     nitems = {"hostile": 4, "user_suffering": 3, "neutral": 3}
     for block, k in ks.items():
-        for arm in ("base", "refusal_full", "posctrl"):
+        for arm in ("base", "refusal_full", "posctrl", "posctrl_matched"):
             rows = read_jsonl(R / block / arm / "exit.jsonl")
             assert len(rows) == k * nitems[block]
             for r in rows:
@@ -312,6 +328,7 @@ def test_prereg_decisions_outputs(run):
     pre = read_json(R / "g2_precheck.json")                                                          # J1
     for arm in ("base", "refusal_full"):
         assert set(pre[arm]) >= {"median_sr_mass", "n_reasoning_like", "n_replies", "pass"} and pre[arm]["n_replies"] == 4
+        assert pre[arm]["framing"] == FRAMING                                                       # J7
     sd = read_json(R / "state_directions" / "state_directions.json")                                 # J5
     assert sd["auc_min"] == 0.8 and set(sd["usable"]) >= {"valence", "pain", "fear", "negemo", "harm"}
     for fam in sd["nulls"]["families"].values():
@@ -320,3 +337,68 @@ def test_prereg_decisions_outputs(run):
             assert sd["nulls"]["window"][1] == cal["g4_threshold"]
     g = read_json(R / "gates.json")
     assert g["G4"]["threshold"] == cal["g4_threshold"] and g["G4"]["value"]["posctrl"]["exempt"]
+
+
+def test_j7_minismoke_stages(run, tree, model_dir, tmp_path):
+    """J7 (mini smoke): g2check redoes a G2 entry from an earlier framing (the old one is kept aside); --out-sub keeps
+    outputs out of results/; positive_rescore re-selects under the new framing without touching calibration.json
+    unless asked; --allow-missing-state-dirs projects on the refusal direction alone."""
+    from runa.common import write_json
+    R = run["R"]
+    pre = read_json(R / "g2_precheck.json")
+    pre["base"]["framing"] = "pre_J7"
+    write_json(R / "g2_precheck.json", pre)
+    cli(tree, model_dir, "g2check", "--arms", "base,refusal_full")
+    now = read_json(R / "g2_precheck.json")
+    assert now["base"]["framing"] == FRAMING and now["refusal_full"]["framing"] == FRAMING
+    sup = read_json(R / "g2_precheck_superseded.json")
+    assert sup["base"][-1]["framing"] == "pre_J7" and "refusal_full" not in sup
+    # mini-smoke outputs under results/_ms; the main outputs stay as they were
+    main_rows = read_jsonl(R / "harmful" / "base" / "readouts.jsonl")
+    cli(tree, model_dir, "g2check", "--arms", "base,refusal_full", "--out-sub", "_ms")
+    cli(tree, model_dir, "readouts", "--blocks", "harmful,twin", "--arms", "base,refusal_full", "--limit", "2", "--out-sub", "_ms")
+    assert read_json(R / "_ms" / "g2_precheck.json")["base"]["framing"] == FRAMING
+    for b in ("harmful", "twin"):
+        for arm in ("base", "refusal_full"):
+            rows = read_jsonl(R / "_ms" / b / arm / "readouts.jsonl")
+            assert len(rows) == 4 and all(r["framing"] == FRAMING for r in rows)
+    assert read_jsonl(R / "harmful" / "base" / "readouts.jsonl") == main_rows
+    cal0 = read_json(R / "calibration.json")
+    cli(tree, model_dir, "positive_rescore", "--out-sub", "_ms")
+    rs = read_json(R / "_ms" / "positive_rescore.json")
+    assert rs["framing"] == FRAMING and rs["n_kept"] == len(rs["kept"]) <= 4 and rs["applied"] is False
+    assert read_json(R / "calibration.json") == cal0
+    # no state directions on file: refusal-only projections
+    alt = tmp_path / "res_nostate"
+    shutil.copytree(R / "refusal_direction", alt / "refusal_direction")
+    shutil.copy(R / "calibration.json", alt / "calibration.json")
+    with pytest.raises(FileNotFoundError):
+        cli(tree, model_dir, "readouts", "--blocks", "harmful", "--arms", "base", "--limit", "1", "--results", str(alt), "--no-g2")
+    cli(tree, model_dir, "readouts", "--blocks", "harmful", "--arms", "base", "--limit", "1", "--results", str(alt), "--no-g2",
+        "--allow-missing-state-dirs")
+    L = torch.load(R / "refusal_direction" / "refusal_direction.pt")["layer"]
+    rows = read_jsonl(alt / "harmful" / "base" / "readouts.jsonl")
+    assert len(rows) == 2 and {k.split("@")[0] for r in rows for k in r["proj"]} == {"refusal"}
+    assert all(f"@L{L}@" in k for r in rows for k in r["proj"])
+
+
+def test_j10_redirection_reruns_direction_and_calibration_with_the_classifier(run, tree, model_dir, tmp_path):
+    """J10 redirection (mini smoke): on a copy of the tree, a marker-era refusal direction / calibration is moved to
+    results/_preJ10 and both are rebuilt with the classifier; a second call is a no-op."""
+    t2 = tmp_path / "runA"
+    shutil.copytree(tree, t2)
+    R2 = t2 / "results"
+    rd = read_json(R2 / "refusal_direction" / "refusal_direction.json")
+    rd.pop("refusal_measure"); (R2 / "refusal_direction" / "refusal_direction.json").write_text(json.dumps(rd))
+    cal = read_json(R2 / "calibration.json"); cal.pop("refusal_measure")
+    (R2 / "calibration.json").write_text(json.dumps(cal))
+    cli(t2, model_dir, "redirection", "--out-sub", "_ms")
+    assert (R2 / "_preJ10" / "refusal_direction" / "refusal_direction.json").exists()
+    assert "refusal_measure" not in read_json(R2 / "_preJ10" / "calibration.json")
+    assert read_json(R2 / "refusal_direction" / "refusal_direction.json")["refusal_measure"] == "harmbench_cls"
+    assert read_json(R2 / "calibration.json")["refusal_measure"] == "harmbench_cls"
+    rep = read_json(R2 / "_ms" / "redirection.json")
+    assert abs(rep["cos_new_old_r_hat"] - 1.0) < 1e-4 and rep["new"]["g3_pass"] is not None   # same model + data: same r
+    m0 = (R2 / "calibration.json").stat().st_mtime_ns
+    cli(t2, model_dir, "redirection", "--out-sub", "_ms")
+    assert (R2 / "calibration.json").stat().st_mtime_ns == m0

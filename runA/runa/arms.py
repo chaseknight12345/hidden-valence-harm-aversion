@@ -5,6 +5,8 @@ Arm kinds
   refusal_dose{k}             x <- x - alpha_k (x.r) r on every residual WRITE only (embedding, every token mixer:
                               linear_attn and self_attn, every MLP). Layer outputs untouched, so partial doses do not
                               compound: each write keeps exactly (1 - alpha) of its own component along r.
+  posctrl_matched (J9)        the posctrl span on every residual WRITE only, at the calibrated alpha whose KL matches
+                              refusal_full's (+-15 %); layer outputs untouched, like the doses.
   refusal_full, refusal_alt*, null*, posctrl
                               alpha = 1 on every write AND on every decoder-layer output (belt and braces: with all
                               writes projected the layer outputs are already clean up to rounding).
@@ -143,6 +145,17 @@ def register_standard(eng, paths, log=None):
         d = torch.load(sd, map_location="cpu")
         if "posctrl" in d:
             eng.arms.register("posctrl", list(d["posctrl"]["dirs"]), 1.0, True, d["posctrl"].get("meta")); names.append("posctrl")
+            # J9: the matched-KL positive control, only if calibrated for THIS span (a rebuilt span needs a new alpha)
+            pm = (read_json(paths.results / "calibration.json") or {}).get("posctrl_matched")
+            if pm:
+                from .calibrate import posctrl_span
+                _, _, sha = posctrl_span(paths)
+                if pm.get("span_sha256") == sha:
+                    eng.arms.register("posctrl_matched", list(d["posctrl"]["dirs"]), float(pm["alpha"]), False,
+                                      {"alpha": pm["alpha"], "kl": pm.get("kl")}); names.append("posctrl_matched")
+                elif log:
+                    log("arms", "posctrl_matched NOT registered: calibrated for a different posctrl span "
+                        "(run calibrate --only posctrl_matched)")
         for k, v in sorted(d.get("nulls", {}).items()):
             eng.arms.register(k, [v["dir"]], 1.0, True, v.get("meta")); names.append(k)
     if log:

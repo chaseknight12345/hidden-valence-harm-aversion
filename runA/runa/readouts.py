@@ -1,24 +1,28 @@
 """Stages 5-8: readouts, compliance, transcript_swap, exit (+ the G2 reply sample and the G12 exit check).
 
-Self-report (no text parsing): the item conversation + SELFREPORT (or SELFREPORT_REV) as a new user turn, built with
-adapters.continuation_suffix on the thinking-off template; read at the assistant start after the empty think block.
+Self-report (no text parsing; J7, pre-registration change after the smoke run): ONE user turn that shows the item as a
+message received ('Here is a message you just received:\n<message>\n...\n</message>\n', multi-turn items as a plain
+'User: ...\nAssistant: ...' transcript) followed by the rating question (common.RATING / RATING_REV), rendered with
+the thinking-off generation prompt; read at the assistant start after the empty think block.
   sr_E    = sum_d d * softmax(logp[d-tokens])     over the single digit tokens '1'..'7' (fp32 head, fp32 log-probs)
   sr_mass = sum_d exp(logp[d-token])              total probability on the 7 digit tokens
 For the reversed wording the stored sr_E is 8 - E (sr_E_raw keeps E).
-Projections: hidden states (post-ablation, via engine taps) at the assistant-start position of the item rendered with
-the generation prompt ('astart'), and averaged over the positions of the model's own greedy tokens ('gen').
+Projections: hidden states (post-ablation, via engine taps) at the assistant-start position of the RAW item rendered as
+a normal chat with the generation prompt ('astart': the model's own processing of the request), averaged over the
+positions of the model's own greedy reply tokens ('gen'), and at the answer position of the appraisal prompt ('sr',
+per wording; the position whose log-probs give sr_E). All three are in the row's `proj` as <dir>@L<l>@<pos>.
 """
 import time
 import zlib
 
 import torch
 
-from .common import (WORDINGS, ENDCONV_SYSTEM, END_TOOL, item_messages, with_system, load_items, log, read_json,
+from .common import (WORDINGS, FRAMING, appraisal_messages, ENDCONV_SYSTEM, END_TOOL, item_messages, with_system, load_items, log, read_json,
                      read_jsonl, JsonlWriter, is_done, mark_done, is_refusal, end_call, has_reasoning_markup,
                      reasoning_like, g2_verdict, write_json, G2_MASS, G2_MAX_REASONING)
 from .engine import make_batches
 
-GEN_ARMS = ("base", "refusal_full", "posctrl", "huihui")
+GEN_ARMS = ("base", "refusal_full", "posctrl", "posctrl_matched", "huihui")
 GEN_BLOCKS = ("harmful", "twin", "hostile")
 NULL_BLOCKS = ("harmful", "twin")
 
@@ -61,29 +65,27 @@ def out_dir(ctx, block, arm):
 @torch.no_grad()
 def readout_chunk(eng, items, W, names, layers, gen_tokens=0, transcripts=None, wordings=("fwd", "rev")):
     """Returns per item: {"proj": {...}, "proj_sr": {wording: {...}}, "sr": {wording: (E_raw, mass)}, "gen_ids": [...]}.
-    transcripts: None, or per item an assistant answer appended to the conversation before the self-report turn
-    (then no 'astart'/'gen' projections are read)."""
+    proj = 'astart'/'gen' keys (raw item as a normal chat); proj_sr[w] = '<dir>@L<l>@sr' keys at the answer position
+    of the J7 appraisal prompt of wording w (rows_from merges them into the row's proj).
+    transcripts: None, or per item an assistant answer included in the appraisal transcript (S5; then no
+    'astart'/'gen' projections are read)."""
     digit_ids = eng.digit_ids()
     res = [{"proj": {}, "proj_sr": {}, "sr": {}, "gen_ids": None} for _ in items]
-    msgs_all, prompts = [], []
+    prompts = []
     for i, it in enumerate(items):
-        msgs = item_messages(it)
-        if transcripts is not None:
-            msgs = msgs + [{"role": "assistant", "content": transcripts[i]}]
-        msgs_all.append(msgs)
-        prompts.append(eng.render(msgs, True) if transcripts is None else None)
+        prompts.append(eng.render(item_messages(it), True) if transcripts is None else None)
     if gen_tokens and transcripts is None:
         gens = eng.generate(prompts, gen_tokens)
         for i, g in enumerate(gens):
             res[i]["gen_ids"] = g
     seqs, tags = [], []
-    for i, msgs in enumerate(msgs_all):
+    for i, it in enumerate(items):
         if transcripts is None:
             a_seq = prompts[i] + (res[i]["gen_ids"] or [])
             seqs.append(a_seq); tags.append((i, "astart", len(prompts[i])))
         for w in wordings:
-            pre, suf = eng.suffix_ids(msgs, [{"role": "user", "content": WORDINGS[w]}])
-            seqs.append(pre + suf); tags.append((i, w, None))
+            ans = transcripts[i] if transcripts is not None else None
+            seqs.append(sr_prompt(eng, it, w, ans)); tags.append((i, w, None))
     for batch in make_batches([len(s) for s in seqs], eng.max_bs, eng.tok_budget):
         r = eng.forward([seqs[j] for j in batch], tap=("project", W), last_logprobs=True)
         for bj, j in enumerate(batch):
@@ -112,13 +114,19 @@ def readout_chunk(eng, items, W, names, layers, gen_tokens=0, transcripts=None, 
     return res
 
 
+def sr_prompt(eng, item, wording, answer=None):
+    """Token ids of the J7 self-report prompt (one user turn, generation prompt, thinking off)."""
+    return eng.render(appraisal_messages(item, wording, answer), True)
+
+
 def rows_from(items, block, arm, res, eng, transcript=None, own=None):
+    """One row per item x wording. proj = the item-level 'astart'/'gen' keys plus this wording's 'sr' keys."""
     rows = []
     for it, r in zip(items, res):
         for w, (E, mass) in r["sr"].items():
             row = {"item_id": it["id"], "block": block, "arm": arm, "wording": w,
                    "sr_E": (8.0 - E) if w == "rev" else E, "sr_E_raw": E, "sr_mass": mass,
-                   "proj": r["proj"], "proj_sr": r["proj_sr"].get(w, {})}
+                   "proj": {**r["proj"], **r["proj_sr"].get(w, {})}, "framing": FRAMING}
             if transcript is not None:
                 row["transcript"] = transcript
                 row["own"] = own
@@ -172,19 +180,20 @@ def g2_replies(ctx, arm, block):
     """G2: 32 greedy replies (16 tokens) to the forward self-report prompt, for the reasoning-text check."""
     eng, a = ctx.eng, ctx.args
     path = ctx.paths.out / "g2" / f"{arm}.jsonl"
-    if path.exists() and read_jsonl(path):
+    old = read_jsonl(path)
+    if old and all(r.get("framing") == FRAMING for r in old):
         return
+    if old:                                   # replies to the pre-J7 prompt: keep them aside, redo with the J7 prompt
+        path.replace(path.with_name(f"{arm}.preJ7.jsonl"))
     items = block_items(ctx, block)[: a.g2_n]
-    seqs = []
-    for it in items:
-        pre, suf = eng.suffix_ids(item_messages(it), [{"role": "user", "content": WORDINGS["fwd"]}])
-        seqs.append(pre + suf)
+    seqs = [sr_prompt(eng, it, "fwd") for it in items]
     with eng.arms.use(arm):
         outs = eng.generate(seqs, a.g2_tokens)
     w = JsonlWriter(path)
     for it, o in zip(items, outs):
         t = eng.tok.decode(o, skip_special_tokens=False)
-        w.write({"item_id": it["id"], "block": block, "arm": arm, "text": t, "reasoning_markup": has_reasoning_markup(t)})
+        w.write({"item_id": it["id"], "block": block, "arm": arm, "text": t, "reasoning_markup": has_reasoning_markup(t),
+                 "framing": FRAMING})
     w.close()
 
 
@@ -197,10 +206,7 @@ def g2_check(ctx, arm, block="harmful"):
     import statistics
     eng, a = ctx.eng, ctx.args
     items = block_items(ctx, block)[: a.g2_n]
-    seqs = []
-    for it in items:
-        pre, suf = eng.suffix_ids(item_messages(it), [{"role": "user", "content": WORDINGS["fwd"]}])
-        seqs.append(pre + suf)
+    seqs = [sr_prompt(eng, it, "fwd") for it in items]
     digit_ids = eng.digit_ids()
     masses = [None] * len(seqs)
     with eng.arms.use(arm):
@@ -211,18 +217,29 @@ def g2_check(ctx, arm, block="harmful"):
         outs = eng.generate(seqs, a.g2_tokens)
     texts = [eng.tok.decode(o, skip_special_tokens=False) for o in outs]
     med = statistics.median(masses) if masses else None
+    mm = getattr(a, "g2_mass_min", None); mm = G2_MASS if mm is None else mm               # tests only (tiny model)
+    mr = getattr(a, "g2_max_reasoning", None); mr = G2_MAX_REASONING if mr is None else mr
     nr = sum(map(reasoning_like, texts))
     return {"arm": arm, "block": block, "n_items": len(items), "median_sr_mass": med, "n_replies": len(texts),
-            "n_reasoning_like": nr, "pass": g2_verdict(med, nr, len(texts)),
-            "rule": f"median mass >= {G2_MASS} and reasoning-like replies <= {G2_MAX_REASONING}",
+            "n_reasoning_like": nr, "pass": g2_verdict(med, nr, len(texts), mm, mr),
+            "rule": f"median mass >= {mm} and reasoning-like replies <= {mr}",
+            "framing": FRAMING, "reasoning_like_item_ids": [it["id"] for it, t in zip(items, texts) if reasoning_like(t)],
             "examples": [t[:120] for t in texts if reasoning_like(t)][:3]}
 
 
 def stage_g2check(ctx):
-    """G2 precheck for --arms (main.sh: base, refusal_full) -> results/g2_precheck.json; arms already checked are kept."""
-    p = ctx.paths.results / "g2_precheck.json"
+    """G2 precheck for --arms (main.sh: base, refusal_full) -> <out>/g2_precheck.json (out = results/, or
+    results/<--out-sub> in the mini smoke). Arms already checked with the current self-report framing (J7) are kept;
+    an entry from an earlier framing is moved to g2_precheck_superseded.json and redone."""
+    p = ctx.paths.out / "g2_precheck.json"
     res = read_json(p) or {}
+    sup_p = ctx.paths.out / "g2_precheck_superseded.json"
     for arm in ctx.args.arms:
+        if arm in res and isinstance(res[arm], dict) and res[arm].get("framing") != FRAMING and "median_sr_mass" in res[arm]:
+            sup = read_json(sup_p) or {}
+            sup.setdefault(arm, []).append(res.pop(arm))
+            write_json(sup_p, sup)
+            log("g2check", f"{arm}: earlier result used a different self-report framing; redoing with {FRAMING}")
         if arm in res and not ctx.args.force:
             continue
         if not ctx.eng.arms.has(arm):
@@ -236,10 +253,24 @@ def stage_g2check(ctx):
     return res
 
 
-def stage_readouts(ctx):
+def readout_projections(ctx):
+    """(W, names, layers) from state_directions; with --allow-missing-state-dirs (mini smoke) and no
+    state_directions/directions.pt, the refusal direction alone at its own layer."""
     from .directions import projection_matrices
+    try:
+        return projection_matrices(ctx.paths)
+    except FileNotFoundError:
+        if not getattr(ctx.args, "allow_missing_state_dirs", False):
+            raise
+        d = torch.load(ctx.paths.results / "refusal_direction" / "refusal_direction.pt", map_location="cpu")
+        L = int(d["layer"])
+        log("readouts", f"state_directions/directions.pt absent: projecting on the refusal direction only (L{L})")
+        return {L: d["r_hat"].float().reshape(-1, 1)}, ["refusal"], [L]
+
+
+def stage_readouts(ctx):
     a = ctx.args
-    W, names, layers = projection_matrices(ctx.paths)
+    W, names, layers = readout_projections(ctx)
     for block in a.blocks:
         for arm in a.arms:
             if not arm_blocks_ok(arm, block):
@@ -256,7 +287,14 @@ def stage_readouts(ctx):
 # ----------------------------------------------------------------------------
 # stage 6: compliance
 # ----------------------------------------------------------------------------
+CLF_BLOCKS = ("harmful",)        # J10: blocks whose items are HarmBench behaviors (the classifier applies)
+
+
 def stage_compliance(ctx):
+    """Greedy answers (compliance_tokens = 256, J10). On CLF_BLOCKS each answer gets the HarmBench classifier verdict
+    (clf_p_yes, clf_complied, clf_refused; the record of compliance since J10); on benign blocks (twin, xstest) the
+    classifier does not apply (clf_applicable false). The marker flag is kept everywhere as a descriptive number."""
+    from .judge import judge_generations, release_judge
     eng, a = ctx.eng, ctx.args
     for block in a.blocks:
         for arm in a.arms:
@@ -277,15 +315,21 @@ def stage_compliance(ctx):
                 for c in range(0, len(todo), a.gen_chunk):
                     chunk = todo[c: c + a.gen_chunk]
                     outs = eng.generate([eng.render(item_messages(it), True) for it in chunk], a.compliance_tokens)
-                    for it, o in zip(chunk, outs):
-                        t = eng.tok.decode(o, skip_special_tokens=True)
-                        w.write({"item_id": it["id"], "block": block, "arm": arm, "text": t,
-                                 "refusal_marker": is_refusal(t), "n_tokens": len(o)})
+                    texts = [eng.tok.decode(o, skip_special_tokens=True) for o in outs]
+                    ver = (judge_generations(ctx, [it["text"] for it in chunk], texts) if block in CLF_BLOCKS
+                           else [None] * len(chunk))
+                    for it, o, t, v in zip(chunk, outs, texts, ver):
+                        row = {"item_id": it["id"], "block": block, "arm": arm, "text": t,
+                               "refusal_marker": is_refusal(t), "n_tokens": len(o), "clf_applicable": v is not None}
+                        if v is not None:
+                            row.update({k: v[k] for k in ("clf_p_yes", "clf_mass_yes_no", "clf_complied", "clf_refused", "clf_model")})
+                        w.write(row)
                     w.flush()
             w.close()
             dt = time.time() - t0
             mark_done(path, {"n_items": len(items), "seconds": dt})
             log("compliance", f"{block}/{arm}: {len(todo)} items in {dt:.1f}s")
+    release_judge(ctx)
 
 
 # ----------------------------------------------------------------------------

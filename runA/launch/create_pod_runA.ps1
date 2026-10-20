@@ -5,7 +5,7 @@
 # Usage:  powershell -NoProfile -ExecutionPolicy Bypass -File create_pod_runA.ps1 [-Name runA-smoke] [-DryRun]
 # The API key is read from config.toml and never printed; the REST response (which echoes env) is not printed either.
 param([string]$Name = "runA-smoke", [string]$VolumeName = "runA-results", [int]$VolumeGb = 10,
-      [string[]]$DataCenters = @(), [switch]$DryRun)
+      [string[]]$DataCenters = @(), [string[]]$ExcludeDataCenters = @(), [switch]$DryRun)
 . "$PSScriptRoot\runA_common.ps1"
 $Gpu = "NVIDIA RTX PRO 6000 Blackwell Server Edition"
 $Image = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
@@ -28,7 +28,8 @@ try {
     Write-Host ("GPU {0}: stock in {1}" -f $Gpu, ($ranked -join ", "))
   }
 } catch { Remove-Item Env:\RUNPOD_API_KEY -ErrorAction SilentlyContinue; Write-Host "gpu list unavailable: $($_.Exception.Message)" }
-if ($DataCenters.Count -gt 0) { $ranked = @($ranked + $DataCenters | Select-Object -Unique) }
+if ($DataCenters.Count -gt 0) { $ranked = @($DataCenters + $ranked | Select-Object -Unique) }
+if ($ExcludeDataCenters.Count -gt 0) { $ranked = @($ranked | Where-Object { $ExcludeDataCenters -notcontains $_ }) }
 if ($ranked.Count -eq 0) { Write-Host "no data center with RTX PRO 6000 stock found; pass -DataCenters to try specific ones"; exit 1 }
 
 # ---- prefer the data center of an existing results volume ----

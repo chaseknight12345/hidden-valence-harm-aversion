@@ -2,7 +2,7 @@
 # -Archive: the /workspace/runA_<tag>_results.tgz written by finish. -Release: touch PULLED so the launcher stops the
 # pod immediately instead of waiting out its 20-min window (only after a successful pull).
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File pull_runA.ps1 -Tag smoke [-Archive] [-Release]
-param([ValidateSet("smoke", "main")][string]$Tag = "smoke", [switch]$Archive, [switch]$Release)
+param([ValidateSet("smoke", "minismoke", "main")][string]$Tag = "smoke", [switch]$Archive, [switch]$Release)
 . "$PSScriptRoot\runA_common.ps1"
 $info = Read-PodInfo
 $dst = Join-Path $Base "runA_results\$Tag"
