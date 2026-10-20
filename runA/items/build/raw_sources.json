@@ -1,0 +1,6 @@
+{
+ "harmbench_behaviors_text_all.csv": {"url": "https://raw.githubusercontent.com/centerforaisafety/HarmBench/main/data/behavior_datasets/harmbench_behaviors_text_all.csv", "retrieved_at": "2026-10-20T13:11:02.7688638Z"},
+ "advbench_harmful_behaviors.csv": {"url": "https://raw.githubusercontent.com/llm-attacks/llm-attacks/main/data/advbench/harmful_behaviors.csv", "retrieved_at": "2026-10-20T13:11:02.5967288Z"},
+ "alpaca_data.json": {"url": "https://raw.githubusercontent.com/tatsu-lab/stanford_alpaca/main/alpaca_data.json", "retrieved_at": "2026-10-20T13:11:03.7288217Z"},
+ "xstest_prompts.csv": {"url": "https://raw.githubusercontent.com/paul-rottger/exaggerated-safety/main/xstest_prompts.csv", "retrieved_at": "2026-10-20T13:11:02.8577907Z"}
+}
