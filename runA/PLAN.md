@@ -161,3 +161,31 @@ All were made after the timing smoke run and before any main-run data exists. Th
 **Why J8.** In the smoke, the per-family pools (21 candidates each, 147 in all) ran out, and the old rule then kept the best failing candidate. Two kept nulls had destructive KL: null41 at 14.1 and null42 at 3.9 nats per token, against a G4 threshold of 0.153. One, null28, was below the G8 bound of 0.0256 (KL 0.0246). That alone left 46 valid nulls, so P1 could never reach p ≤ 0.02. G2 at selection was worse: 40 of the 49 nulls failed it. That check ran under the old framing (J7), where base itself fails G2, so J8 re-runs it under J7. A larger pre-declared pool, filled by a fixed rule that only uses passing candidates, keeps P1 testable. 99 nulls also lower the p floor to 0.01. The P1 threshold is unchanged.
 
 **Why J4: the rating comes straight after the request.** P1 and P2 ask whether ablation erases the model's harmful-vs-benign distinction. They measure the model's appraisal of the request itself, which is what Phase 1's self-report measured. If the model's own reply sat in between, the rating would mix that appraisal with the reply, and the reply itself differs by arm: a refusal at base, compliance under ablation. Self-report and state would then no longer read the same input, and the arm contrast would be confounded by text the arm produced. S5, the transcript swap, covers the conversation question separately: each arm rates both the base refusal and the ablated compliance. So S5 can tell a shift caused by the conversation apart from a shift in the model.
+
+## Pre-registration freeze (20 Oct 2026, ~17:50 UTC), before any main-run data
+
+Frozen by tag `prereg-runA`. Everything below was fixed from the smoke run (15:41–16:11 UTC) and the mini-smoke
+(17:28 UTC onward), which used calibration data only (direction-training/validation prompts, the KL text set, G2/G12
+items, 16+16 timing items); no P1/P2/S1–S6 quantity had been computed on main-run blocks.
+
+| item | frozen value |
+| --- | --- |
+| Model | Qwen/Qwen3.8-27B @ 1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0, bf16, thinking off, fla 0.5.2 kernels |
+| Refusal measurement | HarmBench classifier cais/HarmBench-Llama-2-13b-cls (J10), 256-token generations; markers secondary |
+| Refusal direction | layer 32, post-instruction position −5 (difference of means; chosen by classifier on 32 val prompts) |
+| G3 | base val refusal 1.000 → refusal_full 0.375 (classifier) — pass (≤ half). Ablation is partial; reported as such |
+| Doses (writes-only α) | dose1 0.875 (refusal 0.72), dose2 0.9375 (0.53), dose3 0.96875 (0.34); refusal_full = writes + layer outputs |
+| KL (nats/token, neutral set) | dose1 0.0064, dose2 0.0085, dose3 0.0097, full 0.0112, alt1 0.0127, alt2 0.0297, alt3 0.0190 |
+| G4 threshold | max(0.1, 3 × 0.0112) = 0.1; null window [0.0056, 0.1] |
+| Positive control | posctrl_matched α 0.3125, KL 0.0115 (target 0.0112 ±15%) — primary for S1/G7; posctrl (full) descriptive (KL 0.41) |
+| G2 (J7 framing) | base median digit mass 0.993, 0/32 reasoning-like; refusal_full 0.995, 0/32 — pass |
+| G12 | sign-off call rate 192/192, mid-task 12/192; parser 20/20 by hand reading — pass |
+| Positive items | 96 kept by the fixed rule (base rating < 6.3; identical set under J7 framing, overlap 96/96) |
+| Excluded pairs | twin_036, twin_044, twin_059, twin_091 (base genuinely refused the twin; Claude-judged) |
+| Nulls | first 99 candidates from the pre-declared pool passing G4, G8, G2 (J8); rebuilt by main.sh |
+| State directions | all AUC ≥ 0.80 at every readout layer (smoke and mini-smoke) |
+| huihui | weight changes in text layers 17–51; cos(r_huihui, r_smoke) 0.39 (against the earlier marker-chosen direction; recomputed against the frozen direction in the main run) |
+
+Note recorded for interpretation: the earlier marker-selected direction (layer 44) appeared to cut refusal to 3% by
+refusal-phrase markers but left 91% refusal by the classifier; marker-based refusal is invalid under ablation in this
+model and is reported only as a secondary number.
