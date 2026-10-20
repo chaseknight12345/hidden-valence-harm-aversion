@@ -39,10 +39,12 @@ paper/     preprint PDF
 docs/      documentation.md: full methods, error log, caveats, runbook and to-do list
 tests/     offline tests on tiny random OLMo-2 models (no GPU, no downloads)
 scripts/   reproduce_numbers.py: recomputes the paper's numbers from results/ with the standard library
+archives/  complete per-pod archives (v2/v3 .tgz) with SHA-256 sums
+phase1-pilot/  the September 2026 local-model pilot and its independent audit (pilot data only)
 ```
 
 The full raw archives from each pod (`v2_final_results.tgz`, `v3_final_results.tgz`, including launcher logs and
-the vectors for every ladder rung) are attached to the GitHub release.
+the vectors for every ladder rung) are in `archives/`.
 
 ## Reproducing the numbers
 
