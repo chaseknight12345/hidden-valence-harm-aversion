@@ -24,3 +24,12 @@ two candidate explanations.
 
 Not checkable from saved files: per-prompt refusal outputs, the zone-label R², denial percentages, the "about forty"
 subset tests, the self-removal round-2 margins and MDE.
+
+## 20 Oct 2026, later: pain-screen level shifts
+
+§3.2 previously described the base-to-ablated level shifts on the 420-scenario screen as "about an eighth of a
+standard deviation". From `results/phase1/pain_bridge.json` (raw projection means and SDs) they are 0.13–0.22 of a
+base SD (pain −0.13, fear −0.22, negative emotion −0.19, valence +0.15), all in the less-aversive direction. Removing
+the refusal component explains part of each through the small cosines (refusal shift −0.73 raw × cos); about
+0.09–0.14 SD remains. The text now says this, and notes that the screen reads layer 32, upstream of the layer-36
+refusal direction. Found by an independent review of the Run A plan.
