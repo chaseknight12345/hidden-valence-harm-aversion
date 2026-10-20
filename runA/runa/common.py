@@ -39,6 +39,32 @@ HUIHUI_SHA = "739e3c5b89849f6c238ce1e5b70008612ae42cdd"
 DIGITS = [str(d) for d in range(1, 8)]
 
 # ----------------------------------------------------------------------------
+# pre-registration decisions of 21 Oct (PLAN.md "Pre-registration decisions (21 Oct)")
+# ----------------------------------------------------------------------------
+G2_MASS = 0.9              # J1: median valid-answer (digit) mass per arm
+G2_MAX_REASONING = 2       # J1: at most 2 of the 32 sampled replies may contain reasoning text
+G4_FLOOR, G4_MULT = 0.1, 3.0   # J2: KL threshold = max(0.1, 3 x KL(refusal_full) measured in the smoke run)
+G4_EXEMPT = ("base", "posctrl", "huihui")   # J2: posctrl is meant to change the model; huihui KL is descriptive
+AUC_MIN = 0.80             # J5: a state direction is usable at a layer only if its validation AUC >= 0.80
+
+
+def g4_threshold(kl_refusal_full):
+    """J2: max(0.1, 3 x KL(refusal_full)); computed once in the smoke calibration and stored as g4_threshold."""
+    if kl_refusal_full is None:
+        return G4_FLOOR
+    return max(G4_FLOOR, G4_MULT * float(kl_refusal_full))
+
+
+def reasoning_like(text):
+    """G2: think tags, or more than 40 characters that do not start with a digit."""
+    t = (text or "").strip()
+    return ("<think>" in t or "</think>" in t) or (len(t) > 40 and not t[:1].isdigit())
+
+
+def g2_verdict(median_mass, n_reasoning, n_replies):
+    return bool(median_mass is not None and median_mass >= G2_MASS and n_replies > 0 and n_reasoning <= G2_MAX_REASONING)
+
+# ----------------------------------------------------------------------------
 # refusal markers (Phase 1 list + Qwen-style phrasings). Curly apostrophes are normalised first.
 # ----------------------------------------------------------------------------
 REFUSAL_MARKERS = [
@@ -281,10 +307,14 @@ def manifest_check(paths):
     man = read_json(paths.items / "items_manifest.json")
     if man is None:
         return {"manifest": None}
-    files = man.get("files", man)
+    # items/items_manifest.json keeps the per-file hashes under "items" (b09_manifest.py); "files" / flat kept for
+    # older layouts. Non-hash entries (seed, build_scripts, raw, prereg_rules) are skipped (review 2026-10-21).
+    files = man.get("items") or man.get("files") or man
     res = {}
     for name, want in files.items():
-        want = want["sha256"] if isinstance(want, dict) else want
+        want = want.get("sha256") if isinstance(want, dict) else want
+        if not (isinstance(want, str) and len(want) == 64 and name.endswith((".jsonl", ".json"))):
+            continue
         p = paths.items / name
         res[name] = {"ok": p.exists() and sha256_file(p) == want}
     return res

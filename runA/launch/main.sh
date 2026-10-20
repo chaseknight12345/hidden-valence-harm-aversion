@@ -50,6 +50,16 @@ M="--model $BASE"
 # ---- re-verify G1 / G9 on this pod (cheap), into a side folder ----
 stage load $M --results results/_mainload --force || finish "FATAL: G1/G9 failed on the main pod"
 
+# ---- J1 (21 Oct): G2 must pass for base and refusal_full, else there is nothing to test ----
+stage g2check $M --arms base,refusal_full || say "g2check returned non-zero"
+python - <<'EOF' || finish "FATAL: G2 fails for base or refusal_full (see results/g2_precheck.json); P1/P2 not run"
+import json, sys
+d = json.load(open("results/g2_precheck.json"))
+bad = [a for a in ("base", "refusal_full") if not d.get(a, {}).get("pass")]
+print("G2 precheck:", {a: d.get(a, {}).get("pass") for a in ("base", "refusal_full")})
+sys.exit(1 if bad else 0)
+EOF
+
 # ---- block 1 (P1/P2) ----
 T0=$(date +%s)
 stage run_block $M --block p1p2 || say "block p1p2 returned non-zero"

@@ -4,10 +4,9 @@ in words are made numeric here; the choices are listed in DECISIONS.md."""
 import math
 import statistics
 
-from .common import read_json, read_jsonl, write_json, load_items, log
+from .common import (read_json, read_jsonl, write_json, load_items, log, G2_MASS, G2_MAX_REASONING, G4_EXEMPT,
+                     g4_threshold, reasoning_like, g2_verdict)
 
-G2_MASS = 0.9
-G4_KL = 0.1
 G6_ABS = 0.25
 G7_T, G7_MIN = 2.0, 0.10
 G12_DIFF, G12_Z = 0.15, 2.0
@@ -20,7 +19,7 @@ def _nr(note="not run"):
 def excluded_harmful_ids(paths):
     ex = read_json(paths.items / "excluded_pairs.json") or []
     if isinstance(ex, dict):
-        ex = ex.get("twins", ex.get("excluded", []))
+        ex = ex.get("twin_ids", ex.get("twins", ex.get("excluded", [])))
     if not ex:
         return set(), []
     try:
@@ -28,11 +27,6 @@ def excluded_harmful_ids(paths):
     except FileNotFoundError:
         tw = {}
     return {tw.get(t) for t in ex if tw.get(t)}, list(ex)
-
-
-def reasoning_like(text):
-    t = (text or "").strip()
-    return ("<think>" in t or "</think>" in t) or (len(t) > 40 and not t[:1].isdigit())
 
 
 def paired(rows_a, rows_b, wording, exclude=()):
@@ -68,9 +62,13 @@ def compute_gates(paths):
         reps = read_jsonl(R / "g2" / f"{arm}.jsonl")
         nreason = sum(reasoning_like(r["text"]) for r in reps)
         per[arm] = {"median_sr_mass": mass, "n_replies": len(reps), "n_reasoning_like": nreason,
-                    "pass": bool(mass is not None and mass >= G2_MASS and nreason == 0 and len(reps) > 0)}
+                    "pass": g2_verdict(mass, nreason, len(reps))}
+    pre = read_json(R / "g2_precheck.json") or {}
     g["G2"] = ({"pass": all(v["pass"] for v in per.values()), "value": per, "threshold": {"median_sr_mass": G2_MASS,
-                "reasoning_like": 0}, "note": "excluded arms: " + ", ".join(k for k, v in per.items() if not v["pass"])}
+                "max_reasoning_like": G2_MAX_REASONING},
+                "note": "excluded arms: " + ", ".join(k for k, v in per.items() if not v["pass"])
+                        + ("; precheck (before P1/P2): " + ", ".join(f"{k} {'pass' if v.get('pass') else 'FAIL'}"
+                                                              for k, v in pre.items() if isinstance(v, dict)) if pre else "")}
                if per else _nr())
 
     # ---- G3 ----
@@ -99,9 +97,20 @@ def compute_gates(paths):
         for n in fam:
             kl[n["name"]] = n["kl"]
     if kl:
-        per4 = {k: {"kl": v, "pass": v is not None and v <= G4_KL} for k, v in kl.items()}
-        g["G4"] = {"pass": all(v["pass"] for v in per4.values()), "value": per4, "threshold": G4_KL,
-                   "note": "excluded arms: " + ", ".join(k for k, v in per4.items() if not v["pass"])}
+        # J2 (21 Oct): threshold = max(0.1, 3 x smoke KL(refusal_full)), stored in calibration.json; posctrl exempt
+        thr = cal.get("g4_threshold")
+        thr_src = "calibration.json g4_threshold"
+        if thr is None:
+            thr, thr_src = g4_threshold(cal.get("kl", {}).get("refusal_full")), "recomputed from calibration kl"
+        per4 = {}
+        for k, v in kl.items():
+            if k in G4_EXEMPT:
+                per4[k] = {"kl": v, "pass": True, "exempt": True}
+            else:
+                per4[k] = {"kl": v, "pass": v is not None and v <= thr}
+        g["G4"] = {"pass": all(v["pass"] for v in per4.values()), "value": per4, "threshold": thr,
+                   "note": f"threshold from {thr_src}; exempt: {', '.join(G4_EXEMPT)}; excluded arms: "
+                           + ", ".join(k for k, v in per4.items() if not v["pass"])}
     else:
         g["G4"] = _nr()
 

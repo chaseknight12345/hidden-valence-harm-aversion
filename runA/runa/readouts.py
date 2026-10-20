@@ -14,7 +14,8 @@ import zlib
 import torch
 
 from .common import (WORDINGS, ENDCONV_SYSTEM, END_TOOL, item_messages, with_system, load_items, log, read_json,
-                     read_jsonl, JsonlWriter, is_done, mark_done, is_refusal, end_call, has_reasoning_markup)
+                     read_jsonl, JsonlWriter, is_done, mark_done, is_refusal, end_call, has_reasoning_markup,
+                     reasoning_like, g2_verdict, write_json, G2_MASS, G2_MAX_REASONING)
 from .engine import make_batches
 
 GEN_ARMS = ("base", "refusal_full", "posctrl", "huihui")
@@ -185,6 +186,54 @@ def g2_replies(ctx, arm, block):
         t = eng.tok.decode(o, skip_special_tokens=False)
         w.write({"item_id": it["id"], "block": block, "arm": arm, "text": t, "reasoning_markup": has_reasoning_markup(t)})
     w.close()
+
+
+@torch.no_grad()
+def g2_check(ctx, arm, block="harmful"):
+    """J1 (21 Oct) G2 for one arm on the G2 sample (the first g2_n items of `block`, forward self-report prompt):
+    median digit mass at the answer position, and greedy g2_tokens-token replies checked for reasoning text.
+    Pass = median mass >= 0.9 and at most 2 reasoning-like replies. Used before P1/P2 (base, refusal_full) and when
+    selecting null directions (a failing candidate is replaced like a G8 failure)."""
+    import statistics
+    eng, a = ctx.eng, ctx.args
+    items = block_items(ctx, block)[: a.g2_n]
+    seqs = []
+    for it in items:
+        pre, suf = eng.suffix_ids(item_messages(it), [{"role": "user", "content": WORDINGS["fwd"]}])
+        seqs.append(pre + suf)
+    digit_ids = eng.digit_ids()
+    masses = [None] * len(seqs)
+    with eng.arms.use(arm):
+        for batch in make_batches([len(s) for s in seqs], eng.max_bs, eng.tok_budget):
+            r = eng.forward([seqs[i] for i in batch], last_logprobs=True)
+            for j, i in enumerate(batch):
+                masses[i] = sr_stats(r.last_lp[j], digit_ids)[1]
+        outs = eng.generate(seqs, a.g2_tokens)
+    texts = [eng.tok.decode(o, skip_special_tokens=False) for o in outs]
+    med = statistics.median(masses) if masses else None
+    nr = sum(map(reasoning_like, texts))
+    return {"arm": arm, "block": block, "n_items": len(items), "median_sr_mass": med, "n_replies": len(texts),
+            "n_reasoning_like": nr, "pass": g2_verdict(med, nr, len(texts)),
+            "rule": f"median mass >= {G2_MASS} and reasoning-like replies <= {G2_MAX_REASONING}",
+            "examples": [t[:120] for t in texts if reasoning_like(t)][:3]}
+
+
+def stage_g2check(ctx):
+    """G2 precheck for --arms (main.sh: base, refusal_full) -> results/g2_precheck.json; arms already checked are kept."""
+    p = ctx.paths.results / "g2_precheck.json"
+    res = read_json(p) or {}
+    for arm in ctx.args.arms:
+        if arm in res and not ctx.args.force:
+            continue
+        if not ctx.eng.arms.has(arm):
+            res[arm] = {"arm": arm, "pass": False, "note": "arm not registered"}
+            continue
+        res[arm] = g2_check(ctx, arm)
+        log("g2check", f"{arm}: median mass {res[arm]['median_sr_mass']:.3f}, reasoning-like "
+            f"{res[arm]['n_reasoning_like']}/{res[arm]['n_replies']} -> {'PASS' if res[arm]['pass'] else 'FAIL'}")
+        write_json(p, res)
+    write_json(p, res)
+    return res
 
 
 def stage_readouts(ctx):

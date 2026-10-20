@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run A timing smoke run (1 h hard cap). Start on the pod with:
+# Run A timing smoke run (1.5 h hard cap; pre-registration decision J3, 21 Oct). Start on the pod with:
 #   cd /workspace/hva/runA && nohup bash launch/smoke.sh > logs/nohup_smoke.out 2>&1 &
 # Stages: load (G1, G9, kernels, throughput) -> refusal_direction (G3 proxy) -> calibrate -> G12 exit test ->
 #         state_directions (G8) -> timing sample of every later stage (16 items) -> plan estimate ->
@@ -10,7 +10,7 @@ rm -f DONE PULLED HARDCAP
 trap 'finish "launcher exited unexpectedly"' EXIT
 say "START smoke pod=$RUNPOD_POD_ID"
 control_plane_check
-start_watchdog "${RUNA_SMOKE_CAP:-3600}"
+start_watchdog "${RUNA_SMOKE_CAP:-5400}"
 nvidia-smi -L | tee -a $P; df -h / /workspace | tail -2 | tee -a $P
 setup_python auto
 BASE=$(dl $BASE_REPO $BASE_SHA) || finish "FATAL download $BASE_REPO"
@@ -29,8 +29,10 @@ if ! stage load $M; then
 fi
 python - >> $P 2>&1 <<'EOF'
 import json; k = json.load(open("results/load/load.json"))["kernels"]
-v = k["fla"]["version"] if k["fla"]["available"] else ""
-open("results/kernel_choice.txt", "w").write(("fla " + str(v)) if k["fla"]["available"] else "torch")
+fast = k.get("fast_deltanet_kernels", k["fla"]["available"])   # the implementation transformers resolved
+v = k["fla"]["version"] if fast else ""
+open("results/kernel_choice.txt", "w").write(("fla " + str(v)) if fast else "torch")
+print("resolved kernels:", k.get("resolved"))
 print("kernel choice:", open("results/kernel_choice.txt").read())
 EOF
 
@@ -41,6 +43,8 @@ say "G3 proxy (marker): $G3"
 [ "$G3" = "True" ] || finish "G3 FAIL: refusal at full ablation is above half of base even after widening; stop"
 
 stage calibrate $M || finish "FATAL calibrate failed"
+# J1 (21 Oct): G2 for base and refusal_full on the 32 G2 items; main.sh will not start the P1/P2 block if either fails
+stage g2check $M --arms base,refusal_full || say "g2check failed (main.sh re-runs it)"
 stage exit $M --g12 || say "G12 exit test failed (see logs/exit.log)"
 stage state_directions $M || say "state_directions failed (main will redo it)"
 stage timing $M --limit 16 || say "timing sample incomplete"

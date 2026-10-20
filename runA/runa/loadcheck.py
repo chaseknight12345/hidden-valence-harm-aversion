@@ -3,7 +3,7 @@ import time
 
 import torch
 
-from .common import load_items, log, write_json, mark_done, is_done, item_messages
+from .common import load_items, log, write_json, mark_done, is_done, item_messages, manifest_check
 from .engine import kernel_report
 from .readouts import readout_chunk
 
@@ -31,7 +31,13 @@ def stage_load(ctx):
            "layer_types": eng.st.layer_types[:8], "hook_order_layer0": eng.hook_order_report()[0],
            "eos_ids": eng.eos_ids, "pad_id": eng.pad_id, "sampling": eng.sampling, "model_path": a.model}
     log("load", f"{rep['model_class']} {eng.n_layers} layers D={eng.D}; kernels: fla={rep['kernels']['fla']} "
-        f"causal_conv1d={rep['kernels']['causal_conv1d']}")
+        f"causal_conv1d={rep['kernels']['causal_conv1d']}; resolved {rep['kernels'].get('resolved')}")
+    # frozen items (pre-registration): every file listed in items_manifest.json must match its sha256
+    man = manifest_check(paths)
+    bad = sorted(k for k, v in man.items() if isinstance(v, dict) and not v.get("ok"))
+    rep["items_manifest"] = {"checked": sorted(k for k, v in man.items() if isinstance(v, dict)), "mismatch": bad,
+                             "manifest_present": man.get("manifest", True) is not None}
+    log("load", f"items manifest: {len(rep['items_manifest']['checked'])} files checked, mismatches {bad or 'none'}")
     items = g9_items(ctx, a.g9_n)
     # ---- G1 ----
     with eng.arms.use("base"):
@@ -95,6 +101,9 @@ def stage_load(ctx):
     log("load", f"throughput: prefill {rep['throughput']['prefill_tokens_per_s']:.0f} tok/s; decode "
         f"{rep['throughput']['decode_steps_per_s']:.2f} steps/s at batch {a.tput_bs}")
     write_json(od / "load.json", rep)
+    if rep["items_manifest"]["mismatch"]:
+        log("load", f"FROZEN ITEMS CHANGED ({rep['items_manifest']['mismatch']}): stop")
+        raise SystemExit(4)
     if not (rep["g1"]["pass"] and rep["g9"]["pass"]):
         log("load", "G1 or G9 FAILED: stop")
         raise SystemExit(3)   # G1 / G9 fail -> stop (launcher sees a non-zero exit); no done marker

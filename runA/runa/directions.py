@@ -24,7 +24,7 @@ import torch
 
 from .arms import orth_against, unit
 from .common import (load_items, log, read_json, read_jsonl, write_json, mark_done, is_done, JsonlWriter,
-                     is_refusal)
+                     is_refusal, g4_threshold, AUC_MIN)
 from .engine import KLSet
 
 STAGE = "directions"
@@ -502,10 +502,19 @@ def stage_state_directions(ctx):
         kl_full = kls.kl("refusal_full")
     kl_pc = kls.kl("posctrl")
     rep["kl"] = {"refusal_full": kl_full, "posctrl": kl_pc}
-    log("state_directions", f"KL posctrl {kl_pc:.4f} (refusal_full {kl_full:.4f})")
+    log("state_directions", f"KL posctrl {kl_pc:.4f} (refusal_full {kl_full:.4f}; posctrl is exempt from G4)")
+    # J5 (21 Oct): a readout x layer is usable only if its validation AUC >= AUC_MIN (recorded here; the analysis
+    # applies the rule from these AUCs)
+    rep["auc_min"] = AUC_MIN
+    rep["usable"] = {k: {l: bool(v == v and v >= AUC_MIN) for l, v in d.items()} for k, d in rep["auc"].items()}
+    bad = [f"{k}@L{l}" for k, d in rep["usable"].items() for l, ok in d.items() if not ok]
+    log("state_directions", f"directions below AUC {AUC_MIN}: {bad or 'none'}")
 
-    # ---- null directions (G8) ----
-    nulls, nrep = build_nulls(ctx, r_hat, L_ref, p_star, R["n_eoi"], kls, kl_full)
+    # ---- null directions (G8 window [0.5 KL_full, G4 threshold] + G2 at selection) ----
+    g4_thr = cal.get("g4_threshold")
+    if g4_thr is None:
+        g4_thr = g4_threshold(kl_full)
+    nulls, nrep = build_nulls(ctx, r_hat, L_ref, p_star, R["n_eoi"], kls, kl_full, g4_thr=g4_thr)
     arm_dirs["nulls"] = nulls
     rep["nulls"] = nrep
     torch.save(arm_dirs, od / "arm_dirs.pt")
@@ -514,13 +523,15 @@ def stage_state_directions(ctx):
     log("state_directions", f"done: {len(nulls)} null directions; G8 pass {nrep['g8_pass']}")
 
 
-def build_nulls(ctx, r_hat, L_ref, p_star, n_eoi, kls, kl_full):
+def build_nulls(ctx, r_hat, L_ref, p_star, n_eoi, kls, kl_full, g4_thr=None, g2_fn=None):
     """7 families x 7 variants. Candidate pool per family, in order (documented in DECISIONS.md):
        [diff of means (a - b) at layers L_ref-4..L_ref+8 step 2]  (primary 7)
        + [seeded half-split H1 at the same layers] + [complementary half H2 at the same layers]  (replacements)
     All at the refusal position p*, orthogonalised against r_hat. A null is replaced by the family's next unused
-    candidate while its full-projection KL on the neutral set is outside [0.5 * KL(refusal_full), upper], where
-    upper = the G4 bound when 0.5 * KL(refusal_full) < G4 bound, else no upper bound."""
+    candidate while its full-projection KL on the neutral set is outside [0.5 * KL(refusal_full), G4 threshold]
+    (G8 lower bound; G4 threshold = max(0.1, 3 x KL(refusal_full)), pre-registered 21 Oct) or while it fails G2
+    (median digit mass >= 0.9 and <= 2 reasoning-like replies on the 32 G2 items; 21 Oct). An exhausted pool keeps
+    the unused candidate that passes the most of (G2, KL window), then the highest KL, and is flagged."""
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
     rows = load_items(paths, "null_contrasts")
     fams = sorted({r["family"] for r in rows})
@@ -528,7 +539,10 @@ def build_nulls(ctx, r_hat, L_ref, p_star, n_eoi, kls, kl_full):
         log("state_directions", f"WARNING: {len(fams)} null families found (expected {a.null_families})")
     nl = null_layers(L_ref, eng.n_layers)
     lo = 0.5 * kl_full
-    hi = a.g4_kl_max if lo < a.g4_kl_max else float("inf")
+    hi = g4_thr if g4_thr is not None else g4_threshold(kl_full)
+    if g2_fn is None:
+        from .readouts import g2_check
+        g2_fn = lambda name: g2_check(ctx, name)
     out, rep = {}, {"layers": nl, "window": [lo, hi], "families": {}, "pool_rule": build_nulls.__doc__}
     rng = random.Random(a.seed + 7)
     name_i = 0
@@ -562,20 +576,26 @@ def build_nulls(ctx, r_hat, L_ref, p_star, n_eoi, kls, kl_full):
                 c = pool[ptr]; ptr += 1
                 eng.arms.register("_null", [c["dir"]], 1.0, True)
                 c["kl"] = kls.kl("_null")
-                tried.append({k: c[k] for k in ("variant", "layer", "kl", "raw_cos_with_r")})
-                if lo <= c["kl"] <= hi:
+                c["kl_ok"] = bool(lo <= c["kl"] <= hi)
+                if c["kl_ok"]:                                   # G2 only for candidates inside the KL window
+                    g2 = g2_fn("_null")
+                    c["g2_pass"] = bool(g2["pass"])
+                    c["g2"] = {k: g2.get(k) for k in ("median_sr_mass", "n_reasoning_like", "n_replies")}
+                tried.append({k: c.get(k) for k in ("variant", "layer", "kl", "raw_cos_with_r", "kl_ok", "g2_pass", "g2")})
+                if c["kl_ok"] and c.get("g2_pass"):
                     chosen = c; break
             ok = chosen is not None
-            if chosen is None:                                  # pool exhausted: keep the best-KL candidate tried
+            if chosen is None:                                  # pool exhausted: keep the best candidate tried
                 cands = [p for p in pool if "kl" in p and p.get("_used") is None]
-                chosen = max(cands, key=lambda p: p["kl"]) if cands else pool[0]
+                chosen = (max(cands, key=lambda p: (bool(p.get("g2_pass")), p["kl_ok"], p["kl"])) if cands else pool[0])
                 all_pass = False
             chosen["_used"] = True
             name_i += 1
             name = f"null{name_i:02d}"
             meta = {"family": f, "variant": chosen["variant"], "layer": chosen["layer"], "pos": p_star,
-                    "kl": chosen.get("kl"), "raw_cos_with_r": chosen["raw_cos_with_r"], "g8_pass": ok,
-                    "replacements": len(tried) - 1}
+                    "kl": chosen.get("kl"), "raw_cos_with_r": chosen["raw_cos_with_r"],
+                    "g8_pass": bool(chosen.get("kl_ok", ok)), "g2_pass_at_selection": chosen.get("g2_pass"),
+                    "selection_ok": ok, "replacements": len(tried) - 1}
             out[name] = {"dir": chosen["dir"], "meta": meta}
             frep.append({"name": name, **meta, "tried": tried})
             log("state_directions", f"{name} {f}/{chosen['variant']}@L{chosen['layer']}: KL {chosen.get('kl', float('nan')):.4f} "

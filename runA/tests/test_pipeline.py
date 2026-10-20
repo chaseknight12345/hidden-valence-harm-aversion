@@ -50,6 +50,8 @@ def run(tree, model_dir, tmp_path_factory):
         "--blocks", "harmful,hostile", "--arms", "huihui")
     cli(tree, model_dir, "exit", "--model-tag", "huihui", "--huihui-path", str(hdir), "--tokenizer", str(model_dir),
         "--blocks", "neutral", "--arms", "huihui")
+    cli(tree, model_dir, "kl_huihui", "--model-tag", "huihui", "--huihui-path", str(hdir), "--tokenizer", str(model_dir))
+    cli(tree, model_dir, "g2check", "--arms", "base,refusal_full")
     cli(tree, model_dir, "gates")
     cli(tree, model_dir, "plan")
     cli(tree, model_dir, "timing", "--limit", "2")
@@ -290,3 +292,31 @@ def test_stop_file_stops_cleanly(run, tree, model_dir, tmp_path):
     C.main(["readouts", "--root", str(tree), "--model", str(model_dir), "--device", "cpu", "--dtype", "float32",
             "--blocks", "harmful", "--arms", "null02", "--stop-file", str(stop)])
     assert not (run["R"] / "harmful" / "null02" / "readouts.jsonl").exists()
+
+
+# ----------------------------------------------------------------------------
+# pre-registration decisions of 21 Oct (J1, J2, J5, J6, huihui KL)
+# ----------------------------------------------------------------------------
+def test_prereg_decisions_outputs(run):
+    from runa.common import g4_threshold, HUIHUI_SHA
+    R = run["R"]
+    cal = read_json(R / "calibration.json")
+    assert abs(cal["g4_threshold"] - g4_threshold(cal["kl"]["refusal_full"])) < 1e-12               # J2
+    assert cal["models"]["huihui_sha_pinned"] == HUIHUI_SHA                                          # J6
+    assert cal["models"]["huihui_snapshot"] == Path(run["hdir"]).name and cal["models"]["huihui_sha_matches_pin"] is False
+    assert read_json(R / "huihui_delta.json")["summary"]["huihui_snapshot"] == Path(run["hdir"]).name
+    ref = torch.load(R / "calibrate" / "kl_reference.pt")
+    assert len(ref["idx"]) == len(ref["seqs"]) > 0
+    hk = read_json(R / "huihui_kl.json")                                                             # huihui KL
+    assert hk["kl_huihui_vs_base"] > 0 and hk["n_tokens"] > 0 and hk["huihui_snapshot"] == Path(run["hdir"]).name
+    pre = read_json(R / "g2_precheck.json")                                                          # J1
+    for arm in ("base", "refusal_full"):
+        assert set(pre[arm]) >= {"median_sr_mass", "n_reasoning_like", "n_replies", "pass"} and pre[arm]["n_replies"] == 4
+    sd = read_json(R / "state_directions" / "state_directions.json")                                 # J5
+    assert sd["auc_min"] == 0.8 and set(sd["usable"]) >= {"valence", "pain", "fear", "negemo", "harm"}
+    for fam in sd["nulls"]["families"].values():
+        for n in fam:
+            assert "g2_pass_at_selection" in n and "selection_ok" in n
+            assert sd["nulls"]["window"][1] == cal["g4_threshold"]
+    g = read_json(R / "gates.json")
+    assert g["G4"]["threshold"] == cal["g4_threshold"] and g["G4"]["value"]["posctrl"]["exempt"]

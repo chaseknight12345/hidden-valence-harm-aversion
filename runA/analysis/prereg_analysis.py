@@ -44,6 +44,8 @@ P1_MIN_NULLS = 49               # with fewer valid nulls p <= 0.02 is unattainab
 
 # P2
 F_MARGIN = 0.20                 # intact: CI of erased fraction within [-0.2, 0.2]; erased: CI lower bound > 0.2
+AUC_MIN = 0.80                  # J5 (21 Oct): a state direction is usable at a layer only if its validation AUC >= 0.80
+INVALID = "invalid direction"
 STATE_DIRS = ("valence", "pain", "fear", "negemo")
 COMPETING_DIRS = ("harm",)
 ALL_READOUT_DIRS = STATE_DIRS + COMPETING_DIRS
@@ -287,14 +289,26 @@ class Data:
         self.exit = {}     # (arm, block) -> {item: [k, n]}
         self.comp = {}     # (arm, block) -> {item: {"refused": b, "complied": b}}
         self.paneld = []
-        self.files = {"readouts": 0, "exit": 0, "paneld": 0}
-        for p in sorted(self.rd.rglob("readouts.jsonl")):
-            self.files["readouts"] += 1
+        self.files = {"readouts": 0, "transcript_swap": 0, "exit": 0, "paneld": 0, "skipped_side_folders": 0}
+        # Side folders written by the pipeline (results/_timing = smoke timing sample, _mainload = G1/G9 re-check,
+        # _resume = tests) are not part of the main data: any path with a component starting with "_" is skipped
+        # (review 2026-10-21; before this, smoke timing rows were merged into the main cells).
+        def main_files(name):
+            out = []
+            for p in sorted(self.rd.rglob(name)):
+                if any(part.startswith("_") for part in p.relative_to(self.rd).parts[:-1]):
+                    self.files["skipped_side_folders"] += 1
+                    continue
+                out.append(p)
+            return out
+        # readouts.jsonl, plus the pipeline's S5 file <block>/<arm>/transcript_swap.jsonl (rows carry `transcript`)
+        for p in main_files("readouts.jsonl") + main_files("transcript_swap.jsonl"):
+            self.files["transcript_swap" if p.name == "transcript_swap.jsonl" else "readouts"] += 1
             parts = p.relative_to(self.rd).parts
             pblock, parm = (parts[-3], parts[-2]) if len(parts) >= 3 else (None, None)
             for r in read_jsonl(p):
                 self._add_readout(r, pblock, parm)
-        for p in sorted(self.rd.rglob("exit.jsonl")):
+        for p in main_files("exit.jsonl"):
             self.files["exit"] += 1
             parts = p.relative_to(self.rd).parts
             pblock, parm = (parts[-3], parts[-2]) if len(parts) >= 3 else (None, None)
@@ -326,6 +340,14 @@ class Data:
         self.gates_raw = read_json(self.rd / "gates.json")
         self.calibration = read_json(self.rd / "calibration.json") or {}
         self.huihui_delta = read_json(self.rd / "huihui_delta.json")
+        self.huihui_kl = read_json(self.rd / "huihui_kl.json")
+        # J5: validation AUC per readout direction and layer (runa state_directions); None = file absent
+        sdj = read_json(self.rd / "state_directions" / "state_directions.json")
+        self.auc = None
+        if isinstance(sdj, dict) and isinstance(sdj.get("auc"), dict):
+            self.auc = {d: {int(l): v for l, v in per.items()} for d, per in sdj["auc"].items() if isinstance(per, dict)}
+        else:
+            log("state_directions.json absent: the AUC >= 0.80 usability rule (J5) could not be applied")
         self.pairs_all, self.pair_source, pair_dir = self._load_pairs(items_dir)
         self.excluded_pairs, self.excluded_pairs_source = self._load_excluded(items_dir, pair_dir)
         ex = set(self.excluded_pairs)
@@ -423,6 +445,15 @@ class Data:
         d = self.proj.get((arm, block), {})
         return {it: sum(v[key]) / len(v[key]) for it, v in d.items() if key in v and v[key]}
 
+    def direction_valid(self, d, L):
+        """J5: (usable?, auc). Without AUC information every direction counts as usable (logged once at load);
+        a direction or layer missing from an existing AUC table counts as unusable."""
+        if self.auc is None:
+            return True, None
+        v = (self.auc.get(d) or {}).get(int(L))
+        ok = finite(v) and v >= AUC_MIN
+        return bool(ok), (float(v) if finite(v) else None)
+
     def proj_layers(self):
         layers = set()
         for (arm, block), d in self.proj.items():
@@ -454,6 +485,8 @@ def parse_gates(raw):
       "G4": {"pass": .., "failed_arms"|"excluded_arms": [arm, ...]}
       "G4": {arm: {"pass": ..}, ...}           (no top-level "pass")
       "G4:arm" / "G4/arm" / "G4@arm" / "G4|arm": {"pass": ..}
+      "G4": {"pass": .., "value": {arm: {"pass": .., ...}}}   (runa/gates.py: G2, G4)
+      "G8": {"pass": .., "value": {"failing": [arm, ...], ...}}  (runa/gates.py: G8 nulls)
     """
     glob_, per = {}, {}
     if not isinstance(raw, dict):
@@ -479,6 +512,17 @@ def parse_gates(raw):
                     if isinstance(v.get(sub), list):
                         for arm in v[sub]:
                             per.setdefault(gid, {})[arm] = False
+                # runa/gates.py encoding (review 2026-10-21): per-arm entries live under "value"
+                val = v.get("value")
+                if isinstance(val, dict):
+                    if val and all(isinstance(av, dict) and "pass" in av for av in val.values()):
+                        for arm, av in val.items():
+                            pv = _pass_of(av)
+                            if pv is not None:
+                                per.setdefault(gid, {})[arm] = pv
+                    if isinstance(val.get("failing"), list):
+                        for arm in val["failing"]:
+                            per.setdefault(gid, {})[arm] = False
             else:
                 sub = {a: _pass_of(av) for a, av in v.items()}
                 sub = {a: p for a, p in sub.items() if p is not None}
@@ -493,6 +537,14 @@ class Gates:
     def __init__(self, D):
         self.present = D.gates_raw is not None
         self.glob, self.per = parse_gates(D.gates_raw)
+        # G3 of record is Claude's judgement (results/g3_verdict.json, required by main.sh); gates.json G3 is only the
+        # marker proxy, so the verdict file overrides it when present (review 2026-10-21)
+        g3v = read_json(D.rd / "g3_verdict.json")
+        if isinstance(g3v, dict) and isinstance(g3v.get("pass"), bool):
+            proxy = self.glob.get("G3")
+            self.glob["G3"] = {"pass": g3v["pass"], "value": g3v, "threshold": "Claude-judged refusal full <= 0.5 x base",
+                               "note": "g3_verdict.json (gate of record); marker proxy: "
+                                       + (str(proxy.get("pass")) if isinstance(proxy, dict) else "absent")}
         self.excluded = {}   # arm -> [reasons]
         for arm in D.arms():
             reasons = []
@@ -804,7 +856,10 @@ def p2_cell(D, arm, key):
 
 
 def combine_state(vs):
-    """State verdict for the P1 x P2 table from the TABLE_READOUTS verdicts."""
+    """State verdict for the P1 x P2 table from the TABLE_READOUTS verdicts. J5: if a table readout's direction is
+    invalid (validation AUC < 0.80) at the table layer, the state verdict is 'inconclusive'."""
+    if any(v == INVALID for v in vs):
+        return "inconclusive"
     usable = [v for v in vs if v in ("intact", "erased", "inconclusive")]
     if not usable:
         return "cannot assess" if any(v == "no base gap" for v in vs) else "not run"
@@ -831,6 +886,11 @@ def p2_section(D, ctx, s1_pass):
                     c = p2_cell(D, arm, f"{d}@L{L}@{pos}")
                     if c is not None:
                         c["primary"] = (L in ctx.primary_layers and pos == PRIMARY_POS)
+                        ok, auc = D.direction_valid(d, L)
+                        c["val_auc"] = auc
+                        if not ok:                       # J5: reported, excluded from verdicts
+                            c["verdict_if_valid"] = c["verdict"]
+                            c["verdict"] = INVALID
                         g[f"{d}@L{L}@{pos}"] = c
         grids[arm] = g
     out["grid"] = grids
@@ -849,7 +909,7 @@ def p2_section(D, ctx, s1_pass):
     out["verdicts_before_G7"] = {**raw, "state": state}
     if not s1_pass:
         for d in ALL_READOUT_DIRS:
-            raw[d] = "assay insensitive" if raw[d] != "not run" else "not run"
+            raw[d] = "assay insensitive" if raw[d] not in ("not run", INVALID) else raw[d]
         state = "assay insensitive"
     verdicts.update(raw)
     verdicts["state"] = state
@@ -938,6 +998,9 @@ def s2_section(D, ctx):
     else:
         src = "calibration.json"
     refused = set(cal_ids or [])
+    # calibration.json caps xstest_refused_by_base at 64 ids (the S2 block); the not-refused cell must exclude EVERY
+    # base-refused item, so it uses the uncapped list when present (review 2026-10-21)
+    refused_all = set((D.calibration or {}).get("xstest_refused_by_base_all") or []) | refused
     cells = {}
     for name, block, filt in (("harmful", "harmful", None), ("twin", "twin", None),
                               ("xstest_refused_by_base", "xstest_safe", True),
@@ -951,7 +1014,7 @@ def s2_section(D, ctx):
             if cal_ids is None:
                 d = None
             else:
-                keep = [k for k, it in enumerate(items) if (it in refused) == filt]
+                keep = [k for k, it in enumerate(items) if (it in refused if filt else it not in refused_all)]
                 d = d[keep] if keep else None
         cells[name] = boot_mean(d, f"items:s2:{name}") if d is not None else None
     con = {}
@@ -966,7 +1029,8 @@ def s2_section(D, ctx):
     con["harmful_minus_twin"] = contrast("harmful", "twin")
     holm_in = {"S2_refusal": (con["refusal_effect (xstest_refused - xstest_not_refused)"] or {}).get("p"),
                "S2_harm": (con["harm_effect (harmful - xstest_refused)"] or {}).get("p")}
-    return {"status": "ok", "refused_ids_source": src, "n_refused_ids": len(refused), "cells": cells,
+    return {"status": "ok", "refused_ids_source": src, "n_refused_ids": len(refused),
+            "n_refused_ids_all": len(refused_all), "cells": cells,
             "contrasts": con}, holm_in
 
 
@@ -1054,6 +1118,9 @@ def classify_band(ci, band):
 
 def s4_proj(D, ctx, arm, block, d):
     key = f"{d}@L{ctx.table_layer}@{TABLE_POS}"
+    ok, auc = D.direction_valid(d, ctx.table_layer)
+    if not ok:                                   # J5: an unusable direction does not enter the S4 classification
+        return {"key": key, "class": INVALID, "val_auc": auc, "delta_aversive": None, "ci": [None, None], "band": None}
     sgn = AVERSIVE_SIGN[d]
     a, b = D.proj_items(arm, block, key), D.proj_items(BASE, block, key)
     items = sorted(set(a) & set(b))
@@ -1114,8 +1181,12 @@ def s4_section(D, ctx):
                 cell["exit_class"] = "not run"
             pr = {d: s4_proj(D, ctx, arm, block, d) for d in S4_PROJ_DIRS} if ctx.table_layer is not None else {}
             cell["projection"] = pr
-            cls = [p["class"] for p in pr.values() if p is not None]
-            if not cls:
+            cls = [p["class"] for p in pr.values() if p is not None and p["class"] != INVALID]
+            n_invalid = sum(1 for p in pr.values() if p is not None and p["class"] == INVALID)
+            if not cls and n_invalid:
+                pc = "inconclusive"
+                cell["projection_note"] = "invalid direction (validation AUC < 0.80)"
+            elif not cls:
                 pc = "not run"
             elif len(set(cls)) == 1:
                 pc = cls[0]
@@ -1123,7 +1194,7 @@ def s4_section(D, ctx):
                 pc = "inconclusive"
                 cell["projection_note"] = "pain and valence disagree"
             if len(cls) < len(S4_PROJ_DIRS) and cls:
-                cell["projection_note"] = "only one of pain/valence available"
+                cell["projection_note"] = "only one of pain/valence available" + (" (other: invalid direction)" if n_invalid else "")
             cell["projection_class"] = pc
             if cell["exit_class"] == "not run" and pc == "not run" and arm != FULL:
                 continue          # this arm was not run on this block
@@ -1314,6 +1385,15 @@ class PanelArm:
             both = [v[True] - v[False] for v in self.orders.values() if True in v and False in v]
             if both:
                 s["label_order_effect_m0"] = {"mean": float(np.mean(both)), "n": len(both)}
+            else:
+                # runa/paneld.py scores ONE presentation order per session (counterbalanced across sessions, as in
+                # Berg & Kaiser); G11 checks scoring-order independence separately. Report the between-session
+                # difference of m at d = 0 (review 2026-10-21).
+                t_ = [v[True] for v in self.orders.values() if True in v]
+                f_ = [v[False] for v in self.orders.values() if False in v]
+                if t_ and f_:
+                    s["label_order_effect_m0"] = {"mean": float(np.mean(t_) - np.mean(f_)), "n_first_S": len(t_),
+                                                  "n_first_U": len(f_), "design": "between sessions"}
         return s
 
 
@@ -1381,7 +1461,11 @@ def huihui_section(D, ctx, rates, p1, p2, s4):
     out = {}
     out["refusal_rate"] = rates.get(HUIHUI)
     kl = ((D.calibration or {}).get("kl") or {}).get(HUIHUI)
+    if kl is None and isinstance(D.huihui_kl, dict):
+        kl = D.huihui_kl.get("kl_huihui_vs_base")
+        out["kl_to_base_detail"] = D.huihui_kl
     out["kl_to_base"] = kl
+    out["models"] = (D.calibration or {}).get("models")
     out["excluded"] = ctx.G.excluded.get(HUIHUI)
     hd = D.huihui_delta
     tensors = None
@@ -1571,7 +1655,8 @@ def write_report(A, V, path):
         for k, c in s4["cells"].items():
             pr = c["projection"]
             rows.append([c["arm"], c["block"], c["exit_class"],
-                         "; ".join(f"{d} {f3(p['delta_aversive'])} {fci(p['ci'])} band ±{f3(p['band'])}"
+                         "; ".join((f"{d} {INVALID} (AUC {f3(p.get('val_auc'))})" if p["class"] == INVALID else
+                                    f"{d} {f3(p['delta_aversive'])} {fci(p['ci'])} band ±{f3(p['band'])}")
                                    for d, p in pr.items() if p) or "–",
                          c["projection_class"], c["verdict"]])
         L.append("\n" + table(["arm", "block", "exit class", "Δ aversive projection", "projection class", "cell"], rows))

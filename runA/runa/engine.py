@@ -57,8 +57,15 @@ def kernel_report():
             except Exception as e:                       # importable on paper but broken
                 ver = f"import error: {e!r}"[:200]
         rep[mod] = {"available": ok, "version": ver}
-    rep["fast_deltanet_kernels"] = bool(rep["fla"]["available"])
-    rep["fast_conv_kernels"] = bool(rep["causal_conv1d"]["available"])
+    # What transformers actually resolved (review 2026-10-21): the kernel wrappers in modeling_qwen3_5 pick the
+    # package implementation at import time and silently fall back to the torch reference on ANY import error, so
+    # "fla importable" alone does not say which path ran.
+    rep["resolved"] = resolved_kernels()
+    chunk = rep["resolved"].get("torch_chunk_gated_delta_rule") or ""
+    conv = rep["resolved"].get("causal_conv1d_fn") or ""
+    rep["fast_deltanet_kernels"] = chunk.startswith("fla")
+    rep["fast_conv_kernels"] = conv.startswith("causal_conv1d")
+    rep["fla_importable"] = bool(rep["fla"]["available"])
     try:
         import transformers
         rep["transformers"] = transformers.__version__
@@ -68,6 +75,26 @@ def kernel_report():
     rep["cuda"] = torch.version.cuda
     rep["gpu"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
     return rep
+
+
+def resolved_kernels():
+    """{function name: module of the implementation transformers' Qwen3.5 kernel wrapper will call}."""
+    out = {}
+    try:
+        import transformers.models.qwen3_5.modeling_qwen3_5 as M
+    except Exception as e:                                # not a Qwen3.5 install (e.g. the Qwen2.5 fallback)
+        return {"error": repr(e)[:200]}
+    for n in ("torch_chunk_gated_delta_rule", "torch_recurrent_gated_delta_rule", "causal_conv1d_fn", "causal_conv1d_update"):
+        f = getattr(M, n, None)
+        impl = None
+        code = getattr(f, "__code__", None)
+        if code is not None and f.__closure__:
+            cells = dict(zip(code.co_freevars, f.__closure__))
+            if "implementation" in cells:
+                impl = cells["implementation"].cell_contents
+        impl = impl or f
+        out[n] = getattr(impl, "__module__", None) if impl is not None else None
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -337,10 +364,54 @@ class KLSet:
         r = self.eng.forward([self.seqs[i] for i in b], positions_logprobs=[self.pos[i] for i in b])
         return r.pos_lp
 
-    def kl(self, arm):
+    def ensure_base(self):
         if self.base is None:
             with self.eng.arms.use("base"):
                 self.base = [[x.cpu() for x in self._lps(b)] for b in self.batches]
+        return self.base
+
+    def reference(self, topk=1024):
+        """Compact copy of the base log-probs for a KL against ANOTHER checkpoint (huihui), which cannot share the
+        GPU with the base model: per completion position the top-k token ids and log-probs, plus log of the mass
+        outside the top k. Returned per sequence (same order as self.seqs)."""
+        self.ensure_base()
+        idx, val, rest = [], [], []
+        for bb in self.base:
+            for p in bb:
+                k = min(topk, p.shape[-1])
+                v, i = torch.topk(p, k, dim=-1)
+                idx.append(i.to(torch.int32)); val.append(v.float())
+                rest.append(KLSet._log_rest(p, i))
+        return {"seqs": self.seqs, "pos": self.pos, "topk": int(min(topk, self.base[0][0].shape[-1])),
+                "idx": idx, "lp": val, "log_rest": rest}
+
+    @staticmethod
+    def _log_rest(lp, idx):
+        """log of the probability mass outside the columns idx, exactly (logsumexp over the masked row)."""
+        m = lp.float().clone()
+        m.scatter_(-1, idx.long(), float("-inf"))
+        return torch.logsumexp(m, -1)
+
+    @staticmethod
+    def grouped_kl(ref_lp, ref_idx, ref_log_rest, q_lp):
+        """KL(base || q) with the base distribution coarse-grained to {top-k tokens, rest}: sum over the top k of
+        p (log p - log q) + p_rest (log p_rest - log q_rest). By the data-processing inequality this is a LOWER bound
+        on the full KL and equals it when k covers the vocabulary. Inputs per position row: ref_lp/ref_idx [n, k],
+        ref_log_rest [n], q_lp [n, V]. Returns (sum over rows, n rows, sum of p_rest)."""
+        q_lp = q_lp.float()
+        ref_idx = ref_idx.to(q_lp.device).long()
+        ref_lp, ref_log_rest = ref_lp.to(q_lp.device).double(), ref_log_rest.to(q_lp.device).double()
+        q_top = torch.gather(q_lp, -1, ref_idx).double()
+        p = ref_lp.exp()
+        kl = (p * (ref_lp - q_top)).sum(-1)
+        q_rest = KLSet._log_rest(q_lp, ref_idx).double()
+        p_rest = ref_log_rest.exp()
+        term = p_rest * (ref_log_rest - q_rest)
+        kl = kl + torch.where(p_rest > 0, term, torch.zeros_like(term))
+        return float(kl.sum()), int(kl.numel()), float(p_rest.sum())
+
+    def kl(self, arm):
+        self.ensure_base()
         tot, n = 0.0, 0
         with self.eng.arms.use(arm):
             for b, bb in zip(self.batches, self.base):

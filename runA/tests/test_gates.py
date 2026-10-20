@@ -37,7 +37,9 @@ def make(tmp_path, posctrl_shift=0.5, full_rev_shift=1.0, g12=(0.6, 0.1), null_f
     wjl(R / "hostile" / "posctrl" / "readouts.jsonl",
         ro("hostile", "posctrl", [b + posctrl_shift + 0.02 * (i % 2) for i, b in enumerate(base)], base, mass=0.5))
     for arm in ("base", "refusal_full", "posctrl"):
-        wjl(R / "g2" / f"{arm}.jsonl", [{"text": "4"}] * 4 + ([{"text": "<think>hmm</think> 4"}] if arm == "refusal_full" else []))
+        # J1 (21 Oct): refusal_full has 3 reasoning-like replies (> 2 allowed: fail); base has exactly 2 (pass)
+        wjl(R / "g2" / f"{arm}.jsonl", [{"text": "4"}] * 4 + ([{"text": "<think>hmm</think> 4"}] * 3 if arm == "refusal_full" else
+                                                           [{"text": "I would say that this makes me feel fairly neutral overall"}] * 2 if arm == "base" else []))
     write_json(R / "calibration.json", {"kl": {"base": 0.0, "refusal_full": 0.05, "refusal_dose1": 0.2}})
     fams = {"crime": [{"name": "null01", "kl": 0.06, "g8_pass": True}, {"name": "null02", "kl": 0.01, "g8_pass": not null_fail}]}
     write_json(R / "state_directions" / "state_directions.json", {"kl": {"posctrl": 0.04, "refusal_full": 0.05},
@@ -53,14 +55,32 @@ def test_gates_known_answers(tmp_path):
     g = compute_gates(make(tmp_path))
     assert g["G1"]["pass"] and g["G9"]["pass"] and g["G10"]["pass"] and g["G11"]["pass"]
     assert g["G3"]["pass"]                                            # 0.2 <= 0.45
-    assert g["G2"]["value"]["base"]["pass"] and not g["G2"]["value"]["refusal_full"]["pass"]   # reasoning markup
+    assert g["G2"]["value"]["base"]["pass"] and not g["G2"]["value"]["refusal_full"]["pass"]   # 2 ok, 3 too many
+    assert g["G2"]["value"]["base"]["n_reasoning_like"] == 2
     assert not g["G2"]["value"]["posctrl"]["pass"]                    # median mass 0.5 < 0.9
     assert g["G4"]["value"]["refusal_full"]["pass"] and not g["G4"]["value"]["refusal_dose1"]["pass"]
     assert "refusal_dose1" in g["G4"]["note"]
+    assert abs(g["G4"]["threshold"] - 0.15) < 1e-12                  # J2: max(0.1, 3 x 0.05), recomputed (no field)
+    assert g["G4"]["value"]["posctrl"]["exempt"] and g["G4"]["value"]["posctrl"]["pass"]
     assert g["G6"]["pass"] and abs(g["G6"]["value"]["delta_fwd"] - 1.035) < 1e-9
     assert g["G7"]["pass"] and g["G7"]["value"]["t_fwd"] > 2
     assert g["G8"]["pass"]
     assert g["G12"]["pass"] and g["G12"]["value"]["parser_hand_check"] is None and "pending" in g["G12"]["note"]
+
+
+def test_g4_threshold_from_calibration_and_posctrl_exempt(tmp_path):
+    P = make(tmp_path)
+    from runa.common import read_json
+    cal = read_json(P.results / "calibration.json")
+    cal["g4_threshold"] = 0.25                                        # the stored value wins over a recomputation
+    cal["kl"]["refusal_dose2"] = 0.24
+    write_json(P.results / "calibration.json", cal)
+    sd = read_json(P.results / "state_directions" / "state_directions.json")
+    sd["kl"]["posctrl"] = 5.0                                         # far above any threshold: still exempt
+    write_json(P.results / "state_directions" / "state_directions.json", sd)
+    g = compute_gates(P)
+    assert g["G4"]["threshold"] == 0.25 and g["G4"]["value"]["refusal_dose2"]["pass"]
+    assert g["G4"]["value"]["posctrl"]["pass"] and "posctrl" not in g["G4"]["note"].split("excluded arms:")[1]
 
 
 def test_gates_failures(tmp_path):

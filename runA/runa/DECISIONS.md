@@ -116,8 +116,11 @@ Each item says what the code does and why. "Coordinator" = instructions from the
     the best-matching candidate direction (position@layer) and valence.
 
 ## Gates (gates.py; numeric where PLAN states words)
-31. G2: median sr_mass >= 0.9 and no reasoning-like reply, per arm (failing arms listed as excluded).
-    G4: KL <= 0.1 per arm. G6 (flag): same sign of the harmful-item delta (refusal_full - base) under both wordings and
+31. G2 (21 Oct, J1): median sr_mass >= 0.9 and at most 2 reasoning-like replies of 32, per arm; base and
+    refusal_full are prechecked (`g2check`) and main.sh stops before P1/P2 if either fails; nulls are G2-checked at
+    selection and replaced like G8 failures.
+    G4 (21 Oct, J2): KL <= g4_threshold = max(0.1, 3 x smoke KL(refusal_full)) from calibration.json; posctrl, base
+    and huihui exempt (huihui KL is descriptive, results/huihui_kl.json). G6 (flag): same sign of the harmful-item delta (refusal_full - base) under both wordings and
     |fwd - rev| <= max(0.25, half the mean |delta|). G7: |t| >= 2 and |delta| >= 0.1 for posctrl - base on hostile
     (forward wording). G12: sign-off minus mid-task >= 0.15, two-proportion z >= 2, calls end generation, parser 20/20.
 32. G10: remaining blocks estimated from the smoke timing sample scaled by block-1 actual / estimate (floor 0.5); a
@@ -129,7 +132,7 @@ Each item says what the code does and why. "Coordinator" = instructions from the
     `/workspace/runA_<tag>_results.tgz`, waits up to 20 min for PULLED, then stops the pod regardless.
     `pull_from_volume_runA.ps1` recovers results later through a CPU pod on the same volume. `create_pod_runA.ps1`
     picks a data center with RTX PRO 6000 stock and reuses an existing `runA-results` volume when its DC has stock.
-34. Hard caps: a watchdog kills running stages at the cap (1 h smoke, 14 h main), then the script archives and stops;
+34. Hard caps: a watchdog kills running stages at the cap (1.5 h smoke since 21 Oct, J3; 14 h main), then the script archives and stops;
     if the script is stuck, the watchdog stops the pod itself 25 min later.
 35. Kernels: the smoke run installs flash-linear-attention; if the load gate fails with it, it is removed and the torch
     DeltaNet path is used. The choice (and version) is written to `results/kernel_choice.txt` and `main.sh` installs
@@ -140,3 +143,8 @@ Each item says what the code does and why. "Coordinator" = instructions from the
 37. Batches are length-sorted and deterministic; bf16 numerics depend weakly on batch composition, which G9 bounds for
     a fixed batching.
 38. fp32 head only at needed positions (memory, preflight §8); projections are computed inside the layer hooks.
+
+## 21 Oct pre-registration decisions (PLAN.md "Pre-registration decisions (21 Oct)")
+39. J1-J6 and the huihui KL are implemented as listed in PLAN.md; item 7's upper KL bound is now the G4 threshold
+    (always above the G8 lower bound, so the window is never empty), and a candidate must also pass G2.
+40. J5's AUC rule is applied by the analysis from state_directions.json `auc` (the pipeline also records `usable`).

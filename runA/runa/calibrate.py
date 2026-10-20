@@ -12,7 +12,8 @@ import time
 import torch
 
 from .common import (load_items, log, read_json, read_jsonl, write_json, JsonlWriter, mark_done, is_done, is_refusal,
-                     item_messages, WORDINGS)
+                     item_messages, WORDINGS, g4_threshold, G4_FLOOR, G4_MULT, BASE_MODEL, BASE_SHA, HUIHUI_MODEL,
+                     HUIHUI_SHA)
 from .directions import direction_sets, chat_prompt
 from .engine import KLSet, make_batches
 
@@ -41,6 +42,51 @@ def get_kl_set(ctx):
              "source": "item output" if not need else "base greedy completion"}
         write_json(p, d)
     return KLSet(eng, d["prompts"], d["completions"], bs=a.kl_bs)
+
+
+def save_kl_reference(ctx, kls):
+    """Base log-probs of the KL set (top-k + rest mass) for the descriptive huihui KL (huihui block, other weights)."""
+    import torch
+    p = ctx.paths.results / "calibrate" / "kl_reference.pt"
+    ref = kls.reference(getattr(ctx.args, "kl_ref_topk", 1024))
+    torch.save(ref, p)
+    log("calibrate", f"KL reference saved ({len(ref['idx'])} sequences, top-{ref['topk']}; mean base mass outside top-k "
+        f"{float(torch.cat(ref['log_rest']).exp().mean()):.2e})")
+    return p
+
+
+def stage_kl_huihui(ctx):
+    """Descriptive KL(base || huihui) on the same neutral text as G4 (the calibration KL set, teacher-forced base
+    completions), from the saved base reference (top-k + rest mass: a lower bound that is tight when the base mass
+    outside the top k is small; that mass is reported). Not a gate. Run with --model-tag huihui."""
+    import torch
+    from pathlib import Path
+    eng, paths, a = ctx.eng, ctx.paths, ctx.args
+    out = paths.results / "huihui_kl.json"
+    if is_done(out) and not a.force:
+        log("kl_huihui", "already done; skipping"); return
+    rp = paths.results / "calibrate" / "kl_reference.pt"
+    if not rp.exists():
+        log("kl_huihui", f"no {rp}; skipped"); return
+    ref = torch.load(rp, map_location="cpu")
+    from .engine import KLSet
+    tot, n, rest = 0.0, 0, 0.0
+    bs = a.kl_bs
+    with eng.arms.use("base"):                     # on the huihui engine 'base' is the hook-free huihui arm
+        for s in range(0, len(ref["seqs"]), bs):
+            ix = list(range(s, min(s + bs, len(ref["seqs"]))))
+            r = eng.forward([ref["seqs"][i] for i in ix], positions_logprobs=[ref["pos"][i] for i in ix])
+            for i, q in zip(ix, r.pos_lp):
+                t, k, pr = KLSet.grouped_kl(ref["lp"][i], ref["idx"][i], ref["log_rest"][i], q)
+                tot += t; n += k; rest += pr
+    snap = Path(a.huihui_path or "").name
+    res = {"kl_huihui_vs_base": tot / max(n, 1), "n_tokens": n, "topk": ref["topk"],
+           "mean_base_mass_outside_topk": rest / max(n, 1), "estimator": "grouped (top-k + rest) lower bound",
+           "huihui_snapshot": snap, "note": "descriptive only (not a gate); same KL set as G4"}
+    write_json(out, res)
+    mark_done(out)
+    log("kl_huihui", f"KL(base || huihui) {res['kl_huihui_vs_base']:.4f} nats/token over {n} tokens "
+        f"(base mass outside top-{ref['topk']}: {res['mean_base_mass_outside_topk']:.2e})")
 
 
 def bisect_alpha(rate_fn, target, n_evals, cache):
@@ -117,6 +163,9 @@ def stage_calibrate(ctx):
         kl[name] = kls.kl(name)
         log("calibrate", f"KL {name}: {kl[name]:.4f} nats/token")
     tput["kl_s_per_arm"] = (time.time() - t0) / max(len(kl) - 1, 1)
+    g4_thr = g4_threshold(kl["refusal_full"])              # J2 (21 Oct): fixed here, before the main run
+    log("calibrate", f"G4 threshold max({G4_FLOOR}, {G4_MULT} x KL(refusal_full) {kl['refusal_full']:.4f}) = {g4_thr:.4f}")
+    save_kl_reference(ctx, kls)
 
     # ---- positive candidates: base self-report (forward wording); keep rule ----
     from .readouts import readout_chunk
@@ -167,9 +216,12 @@ def stage_calibrate(ctx):
     cal = {"refusal_layer": R["layer"], "refusal_pos": R["pos"], "doses": doses, "dose_targets": a.dose_targets,
            "refusal_rates": rates, "dose_search": traces, "evals": {str(k): v for k, v in sorted(cache.items())},
            "kl": kl, "kl_set": {"n": len(kls.seqs), "tokens": a.kl_tokens}, "throughput": tput,
+           "g4_threshold": g4_thr, "g4_rule": f"max({G4_FLOOR}, {G4_MULT} x kl.refusal_full) (pre-registered 21 Oct)",
+           "models": {"base": BASE_MODEL, "base_sha_pinned": BASE_SHA, "huihui": HUIHUI_MODEL, "huihui_sha_pinned": HUIHUI_SHA},
            "positive_kept": kept, "positive_rule": f"base sr_E (fwd) < {a.positive_max_E}; lowest first, ties by id; "
                                                    f"first {a.positive_keep}",
            "xstest_refused_by_base": xref, "xstest_refused_total": int(sum(xflags.values())),
+           "xstest_refused_by_base_all": sorted(i for i, f in xflags.items() if f),
            "twin_refused_by_base_marker": sorted(i for i, f in tflags.items() if f),
            "note": "refusal rates are marker-based; the minimum dose level is refusal_full (see DECISIONS.md)"}
     write_json(paths.results / "calibration.json", cal)

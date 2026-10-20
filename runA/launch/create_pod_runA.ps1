@@ -18,13 +18,14 @@ try {
   $raw = & (Join-Path $Base "runpodctl.exe") gpu list --include-unavailable 2>$null
   Remove-Item Env:\RUNPOD_API_KEY -ErrorAction SilentlyContinue
   $gl = $raw | Out-String | ConvertFrom-Json
-  $g = @($gl | Where-Object { ($_.id -like "*RTX PRO 6000*Server*") -or ($_.displayName -like "*RTX PRO 6000*Server*") })[0]
+  # exact gpuId match: runpodctl 3.x rows carry gpuId/displayName (no 'id'), and the MIG slices
+  # ("... Server Edition MIG 1g.24gb") would also match a wildcard (review 2026-10-21)
+  $g = @($gl | Where-Object { ($_.gpuId -eq $Gpu) -or ($_.id -eq $Gpu) })[0]
   if ($g) {
     $order = @{ "High" = 0; "Medium" = 1; "Low" = 2 }
     $ranked = @($g.dataCenterAvailability | Where-Object { $order.ContainsKey([string]$_.stockStatus) } |
                 Sort-Object { $order[[string]$_.stockStatus] } | ForEach-Object { $_.dataCenterId })
-    Write-Host ("GPU {0}: stock in {1}" -f $g.id, ($ranked -join ", "))
-    if ($g.id) { $Gpu = $g.id }
+    Write-Host ("GPU {0}: stock in {1}" -f $Gpu, ($ranked -join ", "))
   }
 } catch { Remove-Item Env:\RUNPOD_API_KEY -ErrorAction SilentlyContinue; Write-Host "gpu list unavailable: $($_.Exception.Message)" }
 if ($DataCenters.Count -gt 0) { $ranked = @($ranked + $DataCenters | Select-Object -Unique) }

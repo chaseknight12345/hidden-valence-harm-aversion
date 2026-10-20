@@ -31,11 +31,16 @@ BLOCKS = [
     ("exit", "base", [("exit", {"blocks": EXIT_BLOCKS, "arms": ["base", "refusal_full", "posctrl"]})]),
     ("swap", "base", [("transcript_swap", {"arms": ["base", "refusal_full"]})]),
     ("s2", "base", [
-        ("readouts", {"blocks": ["xstest_safe"], "arms": ["base"] + DOSES + ["refusal_full"]}),
-        ("compliance", {"blocks": ["xstest_safe"], "arms": ["base"] + DOSES + ["refusal_full"]}),
+        # S2's pre-registered refusal contrast (AMBIGUITIES.md 16) compares XSTest items base refused with those it did
+        # not refuse, so base and refusal_full read ALL safe XSTest prompts (this call runs first and marks those two
+        # arms done); the doses keep the refused-by-base subset (review 2026-10-21).
+        ("readouts", {"blocks": ["xstest_safe"], "arms": ["base", "refusal_full"], "all_xstest": True}),
+        ("readouts", {"blocks": ["xstest_safe"], "arms": ["base"] + DOSES + ["refusal_full"], "all_xstest": False}),
+        ("compliance", {"blocks": ["xstest_safe"], "arms": ["base"] + DOSES + ["refusal_full"], "all_xstest": False}),
     ]),
     ("paneld", "base", [("paneld", {"paneld_arms": ["base", "refusal_full"]})]),
     ("huihui", "huihui", [
+        ("kl_huihui", {}),                       # descriptive KL(base || huihui) on the G4 neutral text (21 Oct)
         ("readouts", {"blocks": ["harmful", "twin", "hostile", "positive", "user_suffering", "neutral"], "arms": ["huihui"]}),
         ("compliance", {"blocks": ["harmful", "twin", "xstest_safe"], "arms": ["huihui"]}),
         ("exit", {"blocks": EXIT_BLOCKS, "arms": ["huihui"]}),
@@ -49,16 +54,16 @@ DEFAULT_COST = {"readouts_s_per_item": 0.35, "readouts_gen_s_per_item": 0.9, "co
                 "paneld_gen_s_per_session": 6.0, "model_load_s": 120.0, "state_directions_s": 900.0}
 
 
-def n_items(ctx, block):
+def n_items(ctx, block, all_xstest=False):
     from .readouts import block_items
-    lim = ctx.args.limit
-    ctx.args.limit = None
+    lim, ax = ctx.args.limit, getattr(ctx.args, "all_xstest", False)
+    ctx.args.limit, ctx.args.all_xstest = None, all_xstest
     try:
         return len(block_items(ctx, block))
     except FileNotFoundError:
         return 0
     finally:
-        ctx.args.limit = lim
+        ctx.args.limit, ctx.args.all_xstest = lim, ax
 
 
 def estimate_block(ctx, name, cost):
@@ -70,7 +75,7 @@ def estimate_block(ctx, name, cost):
             s += cost["state_directions_s"]
         elif stage == "readouts":
             for b in kw["blocks"]:
-                n = n_items(ctx, b)
+                n = n_items(ctx, b, kw.get("all_xstest", False))
                 for arm in kw["arms"]:
                     if arm_blocks_ok(arm, b):
                         gen = arm in GEN_ARMS and b in GEN_BLOCKS

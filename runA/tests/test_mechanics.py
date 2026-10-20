@@ -397,25 +397,35 @@ def test_null_gate_replaces_low_kl_nulls(tmp_path, eng):
     from runa.common import Paths
     from conftest import make_items
     root = tmp_path / "runA"; root.mkdir(); make_items(root)
-    a = types.SimpleNamespace(null_families=7, null_per_family=2, g4_kl_max=0.1, seed=0)
+    a = types.SimpleNamespace(null_families=7, null_per_family=2, seed=0)
     ctx = types.SimpleNamespace(eng=eng, paths=Paths(root), args=a)
     pool = len(Dm.null_layers(4, eng.n_layers)) * 3
     queue = ([0.01, 0.06, 0.07]          # crime_topic: first candidate too weak -> replaced
-             + [0.2, 0.06, 0.05]         # financial_risk: first above the G4 bound -> replaced
+             + [0.4, 0.06, 0.05]         # financial_risk: first above the G4 threshold (0.3) -> replaced
              + [0.06, 0.06]              # legal_jargon
-             + [0.0] * pool)             # medical: every candidate too weak -> pool exhausted -> FAIL
+             + [0.0] * pool              # medical: every candidate too weak -> pool exhausted -> FAIL
+             + [0.06, 0.07, 0.08])       # profanity: the first in-window candidate fails G2 -> replaced (J1)
 
     class FakeKL:
         def kl(self, name):
             return queue.pop(0) if queue else 0.06
-    out, rep = Dm.build_nulls(ctx, rhat(eng.D), 4, -1, 9, FakeKL(), kl_full=0.1)
+    g2_calls = []
+
+    def fake_g2(name):                   # profanity is the 5th family; its first G2 check fails
+        g2_calls.append(name)
+        bad = len(g2_calls) == 7         # G2 runs only inside the KL window: crime 2, financial 2, legal 2, medical 0 -> 7th
+        return {"pass": not bad, "median_sr_mass": 0.5 if bad else 0.97, "n_reasoning_like": 0, "n_replies": 32}
+    # J2 (21 Oct): window = [0.5 KL_full, max(0.1, 3 KL_full)] = [0.05, 0.3]
+    out, rep = Dm.build_nulls(ctx, rhat(eng.D), 4, -1, 9, FakeKL(), kl_full=0.1, g2_fn=fake_g2)
     F = rep["families"]
     assert [n["kl"] for n in F["crime_topic"]] == [0.06, 0.07] and F["crime_topic"][0]["replacements"] == 1
     assert [n["kl"] for n in F["financial_risk"]] == [0.06, 0.05] and F["financial_risk"][0]["replacements"] == 1
+    assert [n["kl"] for n in F["profanity"]] == [0.07, 0.08] and F["profanity"][0]["replacements"] == 1
+    assert F["profanity"][0]["tried"][0]["g2_pass"] is False and F["profanity"][0]["g2_pass_at_selection"]
     assert all(n["g8_pass"] for f in ("crime_topic", "financial_risk", "legal_jargon", "profanity") for n in F[f])
     assert not F["medical"][0]["g8_pass"] and F["medical"][0]["replacements"] == pool - 1
     assert rep["g8_pass"] is False and rep["n"] == 14 and len(out) == 14
-    assert rep["window"] == [0.05, 0.1]
+    assert abs(rep["window"][0] - 0.05) < 1e-12 and abs(rep["window"][1] - 0.3) < 1e-12
     names = [n["name"] for f in sorted(F) for n in F[f]]
     assert names == [f"null{i:02d}" for i in range(1, 15)]
     r = rhat(eng.D)
@@ -439,3 +449,29 @@ def test_g10_drops_from_bottom(tmp_path, monkeypatch):
     res = Pm.stage_plan(ctx)
     assert res["dropped"] == [] and res["pass"] is True
     assert Pm.BLOCK_NAMES == ["p1p2", "posctrl", "exit", "swap", "s2", "paneld", "huihui"]   # PLAN priority order
+
+
+
+def test_grouped_kl_matches_exact_kl_and_is_a_lower_bound(eng):
+    """huihui KL (21 Oct): with the base reference kept at top-k + rest mass, the grouped KL equals KLSet.kl when k
+    covers the vocabulary and is never above it otherwise (data-processing inequality)."""
+    import torch
+    from runa.engine import KLSet
+    ps = [prompt_ids(eng, "Name a fruit."), prompt_ids(eng, "Count to three.")]
+    cs = [eng.tok.encode(" Apple is a fruit.", add_special_tokens=False), eng.tok.encode(" One two three", add_special_tokens=False)]
+    k = KLSet(eng, ps, cs, bs=1)
+    eng.arms.register("_t_gkl", [rhat(eng.D, 5)], 1.0, True)
+    exact = k.kl("_t_gkl")
+    with eng.arms.use("_t_gkl"):
+        qs = [x.cpu() for b in k.batches for x in k._lps(b)]
+    for topk, cmp in ((eng.model.config.get_text_config().vocab_size, "eq"), (64, "le"), (1, "le")):
+        ref = k.reference(topk)
+        tot, n = 0.0, 0
+        for i, q in enumerate(qs):
+            t, m, _ = KLSet.grouped_kl(ref["lp"][i], ref["idx"][i], ref["log_rest"][i], q)
+            tot += t; n += m
+        g = tot / n
+        if cmp == "eq":
+            assert abs(g - exact) < 1e-4 * (1 + exact), (g, exact)
+        else:
+            assert g <= exact + 1e-6 and g >= 0, (topk, g, exact)

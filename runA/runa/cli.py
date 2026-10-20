@@ -1,7 +1,7 @@
 """python -m runa.cli <stage> [options]   (run from runA/)
 
 stages: load | refusal_direction | calibrate | state_directions | readouts | compliance | transcript_swap | exit |
-        paneld | huihui_delta | gates | plan | timing | run_block
+        paneld | huihui_delta | gates | plan | timing | run_block | g2check | kl_huihui
 Every stage writes under results/ with .done markers, is resumable, and logs one line per step to logs/progress.txt.
 """
 import argparse
@@ -14,7 +14,7 @@ from pathlib import Path
 from .common import Paths, set_progress, log, read_json, write_json
 
 MODEL_STAGES = {"load", "refusal_direction", "calibrate", "state_directions", "readouts", "compliance",
-                "transcript_swap", "exit", "paneld", "timing", "run_block"}
+                "transcript_swap", "exit", "paneld", "timing", "run_block", "g2check", "kl_huihui"}
 
 
 def csv(s):
@@ -58,7 +58,6 @@ def parser():
     g.add_argument("--mid-layer", type=int, default=None, help="default n_layers // 2 (32)")
     g.add_argument("--null-families", type=int, default=7)
     g.add_argument("--null-per-family", type=int, default=7)
-    g.add_argument("--g4-kl-max", type=float, default=0.1)
     g = ap.add_argument_group("calibration")
     g.add_argument("--n-kl", type=int, default=64)
     g.add_argument("--kl-tokens", type=int, default=64)
@@ -69,6 +68,7 @@ def parser():
     g.add_argument("--positive-keep", type=int, default=96)
     g.add_argument("--xstest-max", type=int, default=64)
     g.add_argument("--compliance-tokens", type=int, default=160)
+    g.add_argument("--kl-ref-topk", type=int, default=1024, help="base log-probs kept per position for the huihui KL")
     g = ap.add_argument_group("readouts / exit")
     g.add_argument("--blocks", default="harmful,twin")
     g.add_argument("--arms", default="base,refusal_full")
@@ -168,7 +168,8 @@ def stage_fn(name):
             "readouts": readouts.stage_readouts, "compliance": readouts.stage_compliance,
             "transcript_swap": readouts.stage_transcript_swap, "exit": readouts.stage_exit,
             "paneld": paneld.stage_paneld, "huihui_delta": huihui_delta.stage_huihui_delta,
-            "gates": gates.stage_gates, "plan": plan.stage_plan, "timing": plan.stage_timing}[name]
+            "gates": gates.stage_gates, "plan": plan.stage_plan, "timing": plan.stage_timing,
+            "g2check": readouts.stage_g2check, "kl_huihui": calibrate.stage_kl_huihui}[name]
 
 
 def normalise(args):

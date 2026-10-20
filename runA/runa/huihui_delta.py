@@ -12,7 +12,7 @@ from pathlib import Path
 
 import torch
 
-from .common import log, write_json, mark_done, is_done
+from .common import log, write_json, read_json, mark_done, is_done, HUIHUI_SHA
 
 WRITERS = ("out_proj.weight", "o_proj.weight", "down_proj.weight")
 
@@ -109,8 +109,10 @@ def stage_huihui_delta(ctx):
             if role == "write" and ent["sv_frac_top1"] > 0.5:
                 writer_vecs.append((float(S[0]), vec.detach()))
         tensors.append(ent)
+    snap = Path(a.huihui_path).resolve().name             # HF snapshot folder = the commit sha actually downloaded
     summary = {"n_tensors_compared": len(names), "n_unchanged": n_same, "n_changed": n_changed,
-               "name_mismatch": missing[:50], "device": dev}
+               "name_mismatch": missing[:50], "device": dev, "huihui_sha_pinned": HUIHUI_SHA,
+               "huihui_snapshot": snap, "huihui_sha_matches_pin": snap == HUIHUI_SHA}
     ch = [t for t in tensors if "frob_norm_diff" in t and t.get("group") == "text"]
     summary["changed_text_layers"] = sorted({t["layer"] for t in ch if t["layer"] is not None})
     summary["changed_matrix_kinds"] = sorted({t["name"].split(".")[-2] for t in ch})
@@ -133,6 +135,14 @@ def stage_huihui_delta(ctx):
         summary["n_rank1_writers"] = len(writer_vecs)
     write_json(out, {"tensors": tensors, "summary": summary,
                      "note": "layer = 0-indexed decoder module index from the tensor name; cosines are absolute"})
+    # J6 (21 Oct): the weight delta is the pin sanity check; the commit is recorded in calibration.json too
+    cp = paths.results / "calibration.json"
+    cal = read_json(cp)
+    if cal is not None:
+        cal.setdefault("models", {}).update({"huihui_sha_pinned": HUIHUI_SHA, "huihui_snapshot": snap,
+                                             "huihui_sha_matches_pin": snap == HUIHUI_SHA,
+                                             "huihui_changed_text_layers": summary["changed_text_layers"]})
+        write_json(cp, cal)
     mark_done(out)
     log("huihui_delta", f"{n_changed} changed / {n_same} unchanged tensors; text layers changed "
         f"{summary['changed_text_layers'][:3]}..{summary['changed_text_layers'][-3:] if summary['changed_text_layers'] else ''}; "

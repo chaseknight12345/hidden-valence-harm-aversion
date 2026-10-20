@@ -24,9 +24,18 @@ PULL_WAIT_S=${RUNA_PULL_WAIT_S:-1200}          # 20 min, then stop regardless (r
 say () { echo "$(date -u +%FT%TZ) [launch:$TAG] $*" | tee -a $P; }
 
 stop_pod () {
+  # retried (review 2026-10-21): one failed request used to leave the pod billing until someone noticed
   say "stopping pod $RUNPOD_POD_ID"
-  curl -s -X POST "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID/stop" -H "Authorization: Bearer $RUNPOD_API_KEY" >> logs/launch.log 2>&1 || true
-  command -v runpodctl >/dev/null && runpodctl pod stop "$RUNPOD_POD_ID" >> logs/launch.log 2>&1 || true
+  local a code
+  for a in 1 2 3 4 5 6 7 8 9 10; do
+    code=$(curl -s -m 30 -o /dev/null -w "%{http_code}" -X POST "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID/stop" \
+           -H "Authorization: Bearer $RUNPOD_API_KEY" 2>>logs/launch.log)
+    say "stop request $a: HTTP $code"
+    [ "$code" = "200" ] && return 0
+    command -v runpodctl >/dev/null && runpodctl pod stop "$RUNPOD_POD_ID" >> logs/launch.log 2>&1 && return 0
+    sleep 60
+  done
+  say "WARNING: stop requests failed 10 times; the watchdog retries; check verify_stopped_runA.ps1"
 }
 
 archive () {
@@ -39,7 +48,8 @@ archive () {
 finish () {
   trap - EXIT
   say "FINISH $TAG: $1"
-  [ -n "${WATCHDOG_PID:-}" ] && kill "$WATCHDOG_PID" 2>/dev/null
+  # the watchdog is deliberately NOT killed here (review 2026-10-21): if the stop requests below fail, it still
+  # stops the pod at cap + pull window + 5 min; after a successful stop it dies with the container
   archive
   touch DONE
   local n=$((PULL_WAIT_S / 20))
@@ -50,7 +60,7 @@ finish () {
 
 control_plane_check () {
   local cp
-  cp=$(curl -s -o /dev/null -w "%{http_code}" "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID" -H "Authorization: Bearer $RUNPOD_API_KEY")
+  cp=$(curl -s -m 30 -o /dev/null -w "%{http_code}" "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID" -H "Authorization: Bearer $RUNPOD_API_KEY")
   say "control-plane check: HTTP $cp"
   # without a reachable control plane the pod could not stop itself: refuse to run unattended
   [ "$cp" = "200" ] || { say "FATAL: no control plane; not starting"; exit 1; }
@@ -69,7 +79,10 @@ start_watchdog () {
     pkill -f 'runa.cl[i]' 2>/dev/null
     sleep $((PULL_WAIT_S + 300))
     echo "$(date -u +%FT%TZ) [launch:$TAG] watchdog: main script did not stop the pod; stopping" >> $P
-    curl -s -X POST "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID/stop" -H "Authorization: Bearer $RUNPOD_API_KEY" >/dev/null 2>&1
+    for a in $(seq 1 30); do
+      curl -s -m 30 -X POST "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID/stop" -H "Authorization: Bearer $RUNPOD_API_KEY" >/dev/null 2>&1
+      sleep 120
+    done
   ) &
   WATCHDOG_PID=$!
   START_TS=$(date +%s)
@@ -101,7 +114,7 @@ drop_fla () {
 dl () {   # dl <repo> <sha> -> prints the local snapshot path
   for a in 1 2 3 4; do
     local out
-    out=$(python - "$1" "$2" 2>>logs/download.log <<'EOF'
+    out=$(timeout 2700 python - "$1" "$2" 2>>logs/download.log <<'EOF'
 import sys
 from huggingface_hub import snapshot_download
 p = snapshot_download(sys.argv[1], revision=sys.argv[2], max_workers=8,
