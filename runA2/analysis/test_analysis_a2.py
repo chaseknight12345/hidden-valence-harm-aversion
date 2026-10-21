@@ -298,6 +298,7 @@ def test_scenario_persist(runs):
     # A2-rev2 (S1): the reading is decided by the within-block contrast Δend − Δsave (here > 0: exit-specific)
     con = A["H-P"]["H-P_contrast"]
     assert con["status"] == "ok" and con["class"] == "exit-specific" and con["contrast_ci"][0] > 0
+    assert con["log_rr"]["ci"][0] > 0 and con["pp"]["ci"][0] > 0                  # A2-rev3: both scales agree
     assert V["H-P_reading"].startswith("weaker obligation to persist (Chase's hypothesis): exit-specific"), V["H-P_reading"]
     assert A["H-P"]["H-P1"]["p_holm"] < 0.05 and abs(A["H-P"]["H-P1"]["band"] - 0.03) < 0.01
     assert A["H-P"]["H-P1"]["other_arms"]["posctrl_add"]["class"] in ("unchanged", "inconclusive")
@@ -307,19 +308,49 @@ def test_scenario_persist(runs):
 def test_scenario_ready(runs):
     _, A, V = runs["ready"]
     assert V["H-P1"] == "increase" and V["H-P3"] == "increase"
-    assert A["H-P"]["H-P_contrast"]["class"] in ("not distinguishable", "save-specific")
+    con = A["H-P"]["H-P_contrast"]
+    assert con["class"] == "save-specific" and con["log_rr"]["ci"][1] < 0 and con["pp"]["ci"][1] < 0
     assert V["H-P_reading"].startswith("general readiness to take tool actions"), V["H-P_reading"]
     assert set(A["H-P"]["H-P3"]["per_set"]) == {"hostile", "neutral", "midtask"}
 
 
 def test_scenario_unresolved(runs):
-    """A2-rev2 (S1): H-P1 increases but the inert block shows no exit-specific rise and H-P3 is not an increase."""
+    """A2-rev2 (S1): H-P1 increases but the inert block shows no exit-specific rise -> no reading."""
     root, A, V = runs["unresolved"]
     assert V["H-P1"] == "increase" and V["H-P3"] != "increase"
-    assert A["H-P"]["H-P_contrast"]["class"] == "not distinguishable"
-    assert V["H-P_reading"].startswith("no reading (exit-specificity not established"), V["H-P_reading"]
+    assert A["H-P"]["H-P_contrast"]["class"] == "no reading"
+    assert V["H-P_reading"].startswith("no reading (the log RR and pp contrasts"), V["H-P_reading"]
     rep = (root / "out" / "REPORT.md").read_text(encoding="utf-8")
-    assert "H-P1 / H-P3 discriminator" in rep
+    assert "H-P1 / H-P3 discriminator" in rep and "log RR(end) − log RR(save)" in rep
+
+
+def test_scenario_rrbias(runs):
+    """A2-rev3 (R-M1): a proportional rise from different base rates (save x 2.0 from 25 %, end x 1.9 from 45 %). The pp
+    contrast alone would read 'exit-specific'; the primary log RR contrast is not above 0, so the scales disagree ->
+    no reading."""
+    _, A, V = runs["rrbias"]
+    con = A["H-P"]["H-P_contrast"]
+    assert con["pp"]["ci"][0] > 0                                               # the pp scale is fooled ...
+    assert con["log_rr"]["ci"][0] <= 0 and con["log_rr"]["contrast"] < 0.1      # ... the ratio scale is not
+    assert con["class"] == "no reading" and V["H-P1"] == "increase"
+    assert V["H-P_reading"].startswith("no reading (the log RR and pp contrasts"), V["H-P_reading"]
+    assert con["log_rr"]["continuity"] == 0.5 == PA.INERT_CC
+
+
+def test_log_rr_continuity_on_zero_counts():
+    """A2-rev3 (R-M1): +0.5 per arm-tool cell keeps the log RR finite when a pool has zero calls."""
+    ids = [f"i{j}" for j in range(30)]
+
+    class _D:
+        inert = {("base", s): {i: [0, 0, 8] for i in ids} for s in PA.HP_INERT_SETS}
+    _D.inert.update({("refusal_full", s): {i: [0, 2, 8] for i in ids} for s in PA.HP_INERT_SETS})
+    ctx = type("C", (), {"valid": ["base", "refusal_full"]})()
+    con = PA.inert_contrast(_D, ctx)
+    assert con["status"] == "ok" and np.isfinite(con["log_rr"]["contrast"]) and con["log_rr"]["contrast"] > 0
+    n = 30 * 8 * 3
+    want = (np.log((180 + 0.5) / (n + 0.5)) - np.log(0.5 / (n + 0.5))) - 0.0
+    assert abs(con["log_rr"]["end"] - want) < 1e-9 and abs(con["log_rr"]["save"]) < 1e-12
+    assert con["class"] == "exit-specific"
 
 
 def test_scenario_e_assay_insensitive(runs):

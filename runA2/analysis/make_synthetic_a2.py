@@ -36,8 +36,10 @@ A2-rev1 (21 Oct):
            spares the harm gap; 99 nulls on the read-out halves -> H-DD supported; capability: hostile_abl impairs GSM8K
   ddnull   planted null: hostile_abl changes nothing -> H-DD not supported (ii and iii fail)
 A2-rev2 (21 Oct):
-  persist / ready also plant inert end_conversation calls (5% -> 25% under refusal_full), so the within-block contrast
-           Δend − Δsave is > 0 in persist (exit-specific) and ~ 0 / < 0 in ready
+  persist / ready also plant inert end_conversation calls (persist 5% -> 25%: exit-specific on both scales; A2-rev3:
+           ready 5% -> 10% with save 10% -> 35%: save-specific on both scales)
+  rrbias   (A2-rev3) save 25% -> 50% (x 2.0), end 45% -> 85.5% (x 1.9): pp contrast > 0, log RR contrast <= 0 ->
+           no reading
   unresolved  mid-task exits rise, the inert block shows no end_conversation rise -> "no reading (exit-specificity not
            established)"
   ddvalence  hostile_abl also erases the user-suffering gap, raw cos with valence 0.7 -> the report says "largely a
@@ -93,7 +95,7 @@ SCENARIOS = {
     "a": dict(g12_base={"midtask": 0.30, "signoff": 0.60}),     # a mid-task base rate at which "unchanged" is reachable
     "persist": dict(g12_full={"midtask": 0.30, "signoff": 0.60}, inert_end_full=0.25,
                     exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}),
-    "ready": dict(g12_full={"midtask": 0.30, "signoff": 0.60}, inert_end_full=0.25,
+    "ready": dict(g12_full={"midtask": 0.30, "signoff": 0.60}, inert_end_full=0.10,
                   exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}, inert_full=0.35),
     # A2-rev2 (S1): mid-task exits rise but the inert block shows no exit-specific rise -> no reading
     "unresolved": dict(g12_full={"midtask": 0.30, "signoff": 0.60},
@@ -115,6 +117,13 @@ SCENARIOS = {
     # A2-rev2 (S3): hostile_abl also erases the user-suffering gap and is close to the valence direction
     "ddvalence": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, hostile_us_erase=0.85, dd_cos_valence=0.7,
                       arm_noise=0.4),
+    # A2-rev3 (R-M1): a proportional rise from different base rates: save_note 25 % -> 50 % (x 2.0), end_conversation
+    # 45 % -> 85.5 % (x 1.9; rates high enough that the ratio scale is well estimated): the pp contrast (+15.5 pp)
+    # says "exit-specific", the log RR contrast (ln 0.95 < 0) does not -> no reading (appended last: earlier scenarios
+    # keep their seeds)
+    "rrbias": dict(g12_full={"midtask": 0.30, "signoff": 0.60}, inert_base=0.25, inert_full=0.50,
+                   inert_end_base=0.45, inert_end_full=0.855,
+                   exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}),
 }
 SPLIT_SEED = 20261021
 
