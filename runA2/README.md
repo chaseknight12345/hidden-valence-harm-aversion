@@ -5,7 +5,7 @@ The contract is `ADDENDUM.md` (sections 1–8, including §5b, G13). Implementat
 ```
 runA2/
   ADDENDUM.md         pre-registration addendum (frozen as tag prereg-runA2 after the smoke fills §7)
-  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43; A2-rev2: D44-D60; A2-rev3: D61-D68)
+  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43; A2-rev2: D44-D60; A2-rev3: D61-D68; A2-rev4: D69-D76)
   items_a2/           A2-rev1: 72 + 72 new G12 items, CLOSURE_RUBRIC.md, closure_labels.jsonl, manifest (sha256)
   runa2/              pipeline: imports runa, adds or overrides only what the addendum changes
     common2.py        constants: model, inert tool, H-P band, aftercare sources, excluded-pairs list
@@ -50,7 +50,8 @@ cd /workspace/hva/runA2 && nohup bash launch/smoke.sh > logs/nohup_smoke.out 2>&
   2. calibration, excluded_pairs (A2-rev1) and G2;
   3. base G12 (96 + 96 items);
   4. state directions with 1 null;
-  5. the posctrl_matched, posctrl_add (message-span injection) and hostile_abl calibrations;
+  5. the posctrl_matched and posctrl_add (message-span injection) calibrations (A2-rev4: hostile_abl is selected in main,
+     stage `hostile_select` at the start of the dd block, from the build halves only);
   6. base exits (k = 8) and the base inert-tool block;
   7. hp_k (k per H-P block) and capability_items (MMLU 1000 / GSM8K 300 frozen at pinned revisions);
   8. AC1 for the base arm only (A2-rev3; refusal_full / posctrl_add run as main's first stage, after the tag, non-gating);
