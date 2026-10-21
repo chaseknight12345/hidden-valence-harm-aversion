@@ -1,12 +1,14 @@
 #!/bin/bash
-# Run B1 post-smoke, pre-freeze recalibration (DECISIONS_B1 D87 / D88; amendments A1 / A2). Re-runs ONLY the named
+# Run B1 post-smoke, pre-freeze recalibration (DECISIONS_B1 D87 / D88 / D90; amendments A1-A3). Re-runs ONLY the named
 # calibration steps on the EXISTING smoke tree (runB1/smoke), then plan_b1 and smoke_summary_b1 (artefact shas are
 # recomputed there). B0, import_a2, load, timing and every other calibration record are left as they are. Steps
 # (RUNB1_RECALIBRATE, default "multi_r,bins"): multi_r = the incremental rule conditional on r_hat (D87; one or two
-# classifier loads); bins = the tier-1 scan continued up to 90 evaluations for bins still thin (D88). Hard cap
+# classifier loads); bins = the tier-1 scan continued up to 90 evaluations for bins still thin (D88), then tier 3 (J8
+# candidates outside the pool at alpha < 1, <= 40 KL evaluations; D90), both resuming from the recorded state. Hard cap
 # RUNB1_RECAL_CAP (3600 s); the same 30-min PULLED wait as the smoke (runB1/smoke/PULLED). On the smoke pod:
 #   cd /workspace/hva/runB1 && nohup bash launch/recalibrate.sh > recal_nohup.out 2>&1 &
-# The pre-amendment summary is kept as smoke/results/smoke_summary_b1.pre_D87_D88.json.
+# The pre-amendment summary (the first smoke's) is kept as smoke/results/smoke_summary_b1.pre_D87_D88.json.
+#   A3 only: RUNB1_RECALIBRATE=bins nohup bash launch/recalibrate.sh > recal2_nohup.out 2>&1 &
 RUN=smoke
 TAG=recal
 source "$(dirname "$0")/lib.sh"
@@ -41,6 +43,6 @@ print("RECALIBRATED bins:", json.dumps({a: [b.get("n_pool"), b.get("n_total"), b
 print("SMOKE SUMMARY B1 freeze table:", json.dumps(s.get("freeze_table"))[:6000])
 thin = [a for a, b in (s.get("null_bins") or {}).items() if b.get("thin")]
 if thin:
-    print(f"THIN BINS after D88 (tier-1 scan to 90): {thin}; their arms cannot reach E")
+    print(f"THIN BINS after D88 / D90 (tier-1 scan to 90, tier 3 to 40): {thin}; their arms cannot reach E")
 PYEOF
 finish "RECALIBRATION DONE"

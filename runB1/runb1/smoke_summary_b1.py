@@ -86,7 +86,8 @@ def build(R):
     out["hso_base_mass"] = {k: (cal.get("hso_base_mass") or {}).get(k) for k in ("median", "min", "n", "ok", "arm")}
     bins = (cal.get("bins") or {}).get("bins") or {}
     out["null_bins"] = {a: {kk: v.get(kk) for kk in ("target", "estimator", "window", "n_pool", "n_total", "thin",
-                                                    "filled", "overlap_max_cos", "n_filled_raised_cap", "n_tier1")}
+                                                    "filled", "overlap_max_cos", "n_filled_raised_cap", "n_tier1",
+                                                    "n_tier3")}
                         for a, v in bins.items()}
     out["null_bins_run"] = {"run_pool_nulls": ((cal.get("bins") or {}).get("run_pool_nulls")),
                             "n_run": len(((cal.get("bins") or {}).get("run_pool_nulls")) or [])}
@@ -175,7 +176,8 @@ LEAF_WHITELIST = [re.compile(p) for p in (
     r"fc_tokenisation/(AB|12)/ids/(A|B|1|2)/(space|nospace)",
     rf"fc_mass_calibration/{A}/(AB|12)/(mean|min|n|mean_space_share)",
     r"hso_base_mass/(median|min|n|ok|arm)",
-    rf"null_bins/{A}/(target|estimator|window|n_pool|n_total|thin|filled|overlap_max_cos|n_filled_raised_cap|n_tier1)",
+    rf"null_bins/{A}/(target|estimator|window|n_pool|n_total|thin|filled|overlap_max_cos|n_filled_raised_cap|n_tier1|"
+    r"n_tier3)",
     r"null_bins_run/(run_pool_nulls|n_run)",
     r"bin_nulls/bnull\d+/(source|bin|alpha|kl|ok|tier)",
     r"timing/(fc_s_per_prompt|readout_s_per_item|generation_s_per_item|aftercare_s_per_context|swap_s_per_item|n)",

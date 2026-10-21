@@ -4,7 +4,7 @@ Every place where the Run B1 brief, the audit (`runB_plan_audit_2026-10-21.md`) 
 silent, ambiguous or in tension, and what the code does. Run A2's `DECISIONS_A2.md` (D1–D86) and Run A's J1–J10 still
 hold unless a Dn below changes them. Where a choice was open, the conservative option was taken. D46–D73 implement the
 implementation audit `runB1_audit_2026-10-21.md` (B1–B4, M1–M9, m1–m14) with the coordinator's decisions; D74–D86
-implement the re-audit `runB1_reaudit_2026-10-21.md` (N1–N11 and the H-SO addition), before the smoke; D87–D89 are
+implement the re-audit `runB1_reaudit_2026-10-21.md` (N1–N11 and the H-SO addition), before the smoke; D87–D90 are
 post-smoke, pre-freeze amendments (calibration quantities only). An earlier Dn
 that they change is marked "superseded" or "amended" in place.
 
@@ -354,7 +354,7 @@ that they change is marked "superseded" or "amended" in place.
 - **D81. `@poolbin` at ±30 % and a KL-drift gate (N8).** Pool nulls within ±30 % of any smoke target run in s2
   (`BIN_RUN_TOL` 0.30; plan default 50 instead of 40). The analysis reports, per rank-1 bin target, the main-run vs
   smoke KL_full drift and the bin members without FC / P1 rows (`kl_drift`); drift > 5 % adds a decision flag.
-- **D82. Thin-bin remedy, frozen and automatic (N9; *amended by D88: tier-1 scan to 90*).** In `step_bins`: pass 1 within `BIN_FILL_EVAL_CAP` = 150 KL
+- **D82. Thin-bin remedy, frozen and automatic (N9; *amended by D88: tier-1 scan to 90; D90: tier 3*).** In `step_bins`: pass 1 within `BIN_FILL_EVAL_CAP` = 150 KL
   evaluations; if a bin is still thin, the cap is raised ONCE to `BIN_FILL_EVAL_CAP_RAISED` = 300 (total) and pass 2
   continues with untried candidates; if still thin, the A2-rev6 tier-1 scan (`tier1_scan`): J8 candidates that are not
   among the 99 selected pool nulls, in pool order (recorded α = 1 KL reused, a recorded G2 failure skipped; candidates
@@ -413,3 +413,20 @@ computed or seen. Neither amendment touches the decision table, the classes, the
   key of calibration_b1.json equal). Then plan_b1 and smoke_summary_b1 rerun; the
   summary recomputes the artefact shas (calibration_b1.json and b1_dirs.pt change). The pre-amendment summary is kept
   as `smoke/results/smoke_summary_b1.pre_D87_D88.json`. A fresh smoke applies D87 / D88 directly.
+- **D90. Tier 3 for a bin still thin after the α = 1 tier-1 scan (amendment A3; amends D82 / D88).** Post-smoke,
+  pre-freeze; decided after the recalibration at a75f767, on which only bin member counts and KLs were seen (no
+  confirmatory read-out). Why: the h_off bin stayed at n_total 14 (5 pool + 9 tier-1) after D88's α = 1 scan to 90
+  evaluations found nothing more (h_off's KL 0.0986 is at the top of the pool's range, so few candidates reach it at
+  α = 1). MIN_BIN stays 15. Rule (`calibrate_b1.tier3_fill`): for each bin still thin (in order of target KL), J8
+  candidates outside the 99 selected pool nulls whose recorded (or tier-1-scanned) α = 1 KL lies ABOVE the bin's
+  window, in pool order, are used at α < 1 bisected into the window by D16's tier-2 rule (`kl_match_common`: α = 1
+  first, then J9-style bisection, never α > 1), after the overlap screen (D55; candidates already rejected by it in
+  tier 1 are skipped), with the format checks (G2 + G-FC mass on the calibration pairs; a recorded G2 failure at α = 1
+  does not exclude a candidate, G2 is re-run at the final α); until the bin reaches 15 or 40 further KL evaluations
+  (`BIN_FILL_TIER3_CAP`) are spent in all; then it stops and the bin is reported thin if short. Members are tagged
+  `tier` 3 (records in bin_nulls; directions in `b1_dirs.pt['bin_fill_tier1']`, the store of every J8-candidate
+  direction used by a bin fill; pinned by D80); `null_bins.*.n_tier3` counts them. A fresh smoke applies tier 3 after
+  tier 1; on the existing tree `RUNB1_RECALIBRATE=bins bash launch/recalibrate.sh` runs it (D89; the tier-1 scan
+  resumes from its recorded state, which at 90 evaluations is a no-op; a tier-3 record also resumes: tried candidates
+  are not retried and its evaluation count carries over); every other calibration record and results file is
+  unchanged (tested). The rerun is recorded as `amendments.A3_bins`.

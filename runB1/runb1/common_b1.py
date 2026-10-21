@@ -81,6 +81,8 @@ MIN_BIN = 15                # audit B4: minimum valid nulls per bin / z-rule fam
 BIN_TOL = 0.15              # a pool null is in an arm's bin if its alpha-1 KL is within +-15 % of the arm's KL
 BIN_FILL_SCAN_CAP = 30      # re-audit N9 step 2: extra alpha-1 scans of J8 candidates the J8 search never reached
 BIN_FILL_SCAN_CAP_EXT = 90  # D88 (post-smoke amendment A2): a bin still thin after 30 scans continues up to 90 in total
+BIN_FILL_TIER3_CAP = 40     # D90 (post-smoke amendment A3): KL evaluations for tier 3 (J8 candidates outside the pool at
+                            # alpha < 1, bisected into a still-thin bin's window)
 BIN_FILL_EVAL_CAP = 150     # KL evaluations for all alpha < 1 bin-fill searches together (audit B4: bins of 15)
 BIN_FILL_EVAL_CAP_RAISED = 300  # re-audit N9 step 1: the cap raised ONCE when a bin is still thin after the first pass
 BIN_RUN_TOL = 0.30          # re-audit N8 (was 0.20): pool nulls within +-30 % of any rank-1 smoke target run in s2

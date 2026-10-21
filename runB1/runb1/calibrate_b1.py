@@ -34,7 +34,8 @@ from .common_b1 import (BASE, FULL, HUIHUI, H_HOOKED, H_KLMATCH, R_BOOST, H_OFF,
                         RBOOST_EVAL_CAP, BISECT_EVALS, MULTI_R_NPOS, MULTI_R_NCAND, MULTI_R_NCOMP, MULTI_R_DROP,
                         OVERLAP_MAX, HARM_LAYERS, FC_CAL_PAIRS, FC_MASS_MIN, MIN_BIN, BIN_TOL, BIN_FILL_EVAL_CAP,
                         BIN_NULL_PREFIX, HSO_MASS_MIN, FID_KL_TOL, seeded_order, POOL_OVERLAP_MAX, BIN_RUN_TOL,
-                        BIN_FILL_EVAL_CAP_RAISED, BIN_FILL_SCAN_CAP, BIN_FILL_SCAN_CAP_EXT)
+                        BIN_FILL_EVAL_CAP_RAISED, BIN_FILL_SCAN_CAP, BIN_FILL_SCAN_CAP_EXT,
+                        BIN_FILL_TIER3_CAP)
 from .fc import calibration_pairs, calibration_mass, tokenisation_report
 from .hooks import register_b1, vec_sha, principal_cosines
 from .klb1 import KLB1, kl_match_common, window, bisect_alpha
@@ -487,7 +488,7 @@ def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh, overlap=None):
         lo, hi = window(t, tol(ctx, BIN_TOL))
         mem = sorted(n for n, k in nk.items() if lo <= k <= hi)
         bins[arm] = {"target": t, "estimator": est, "window": [lo, hi], "pool_members": mem, "n_pool": len(mem),
-                     "tried": [], "filled": [], "n_filled_raised_cap": 0, "n_tier1": 0}
+                     "tried": [], "filled": [], "n_filled_raised_cap": 0, "n_tier1": 0, "n_tier3": 0}
     names = sorted(pn)
 
     def have(b):
@@ -537,10 +538,13 @@ def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh, overlap=None):
     if thin_bins():
         remedy.append(f"eval cap raised once to {caps[1]}")
         fill_pass(caps[1], True)
-    tier1 = None
+    tier1 = tier3 = None
     if thin_bins():
         remedy.append("A2-rev6 tier-1 scan of unused J8 candidates at alpha 1")
         tier1 = tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name)
+    if thin_bins():
+        remedy.append("D90 tier 3: J8 candidates outside the pool above the window, at alpha < 1")
+        tier3 = tier3_fill(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name, tier1=tier1)
     for arm, b in bins.items():
         got = have(b)
         b["n_total"] = b["n_pool"] + len(got)
@@ -553,7 +557,7 @@ def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh, overlap=None):
     run = sorted(set(n for n, k in nk.items() if any(abs(k - t) <= BIN_RUN_TOL * t for _, t in tg.values()))
                  | set(m for b in bins.values() for m in b["pool_members"]))
     cal["bins"] = {"done": True, "bins": bins, "min_bin": MIN_BIN, "tol": BIN_TOL, "n_evals": st["evals"],
-                   "eval_cap": caps[0], "eval_cap_raised": caps[1], "remedy": remedy, "tier1": tier1,
+                   "eval_cap": caps[0], "eval_cap_raised": caps[1], "remedy": remedy, "tier1": tier1, "tier3": tier3,
                    "run_pool_nulls": run, "run_tol": BIN_RUN_TOL,
                    "huihui_bin": "the h_hooked bin (target KL_full(h_hooked); audit m1 / B3)",
                    "rule": "pool members = overlap-screened A2 J8 nulls (alpha 1) with recorded KL within +-15 % of the "
@@ -653,13 +657,89 @@ def tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name, prev=
     return rec
 
 
+def tier3_fill(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name, tier1=None, prev=None):
+    """D90 (post-smoke, pre-freeze amendment A3): for a bin still thin after the alpha-1 tier-1 scan, J8 candidates
+    outside the 99 selected pool nulls whose recorded (or tier-1-scanned) alpha-1 KL lies ABOVE the bin's window, in
+    pool order (thin bins in order of their target), at alpha < 1 bisected into the window by D16's rule
+    (`kl_match_common`: alpha = 1 first, then J9-style bisection, never alpha > 1), after the overlap screen, with the
+    format checks (G2 + G-FC mass); until the bin reaches MIN_BIN or BIN_FILL_TIER3_CAP (40) KL evaluations are spent
+    in all; members are tagged tier 3. A recorded G2 failure at alpha 1 does not exclude a candidate (alpha < 1 is a
+    different arm; G2 is re-run at the final alpha). `prev` = an earlier record (recalibration): tried candidates are not
+    retried and its evaluation count carries over."""
+    from runa2.hostile_dir import NullPool
+    eng, paths = ctx.eng, ctx.paths
+    rows = read_jsonl(paths.results / "state_directions" / "null_candidates.jsonl")
+    selected = {int(r["k"]) for r in rows if r.get("selected")}
+    known = {int(r["k"]): float(r["kl"]) for r in rows if not r.get("selected")}
+    for kk, v in ((tier1 or {}).get("scanned") or {}).items():
+        known[int(kk)] = float(v)
+    rec = {"eval_cap": BIN_FILL_TIER3_CAP, "evals": 0, "tried": {}, "accepted": []}
+    if prev:
+        rec.update({"evals": prev.get("evals", 0), "tried": dict(prev.get("tried") or {}),
+                    "accepted": list(prev.get("accepted") or []), "resumed_from_evals": prev.get("evals", 0)})
+    overlap_rej = {s_ for s_, why in ((tier1 or {}).get("rejected") or {}).items() if why == "overlap screen"}
+    pool = NullPool(ctx)
+    r_perp = load_rh(paths)["r_h_perp"].float()
+    dp = paths.results / "b1_dirs.pt"
+    bd = torch.load(dp, map_location="cpu") if dp.exists() else {}
+    saved = bd.setdefault("bin_fill_tier1", {})                  # the J8-candidate directions used by any bin fill
+    for arm in sorted(thin_bins(), key=lambda x: bins[x]["target"]):
+        b = bins[arm]
+        for k in sorted(known):
+            if arm not in thin_bins():
+                break
+            left = BIN_FILL_TIER3_CAP - rec["evals"]
+            if left < 2:                                          # alpha 1 + at least one bisection step
+                rec["cap_hit"] = True
+                break
+            src = f"j8k{k:04d}"
+            used = {v.get("source") for v in fill.values()}
+            if k in selected or k >= len(pool.order) or src in used or src in rec["tried"] or src in overlap_rej:
+                continue
+            if known[k] <= b["window"][1]:
+                continue
+            d = pool.direction(k)
+            d = d / d.norm()
+            ovr = pool_overlap(paths, {src: d}, r_perp)
+            if ovr["excluded"]:
+                rec["tried"][src] = {"bin": arm, "reason": "overlap screen"}
+                continue
+            res = kl_match_common(klb, lambda al, d=d: register_b1(eng, TMP, [d], [al]), b["target"],
+                                  tol(ctx, BIN_TOL), "full", min(BISECT_EVALS, left - 1))
+            rec["evals"] += res["n_evals"]
+            t = {"bin": arm, "alpha": res["alpha"], "kl": res["kl"], "n_evals": res["n_evals"], "reason": res["reason"]}
+            if res["ok"]:
+                register_b1(eng, TMP, [d], [res["alpha"]])
+                f = format_check(ctx, TMP, cal_pairs)
+                if f["ok"]:
+                    nm = new_name()
+                    fill[nm] = {"source": src, "source_sha256": vec_sha(d), "bin": arm, "alpha": res["alpha"],
+                                "kl": res["kl"], "ok": True, "n_evals": res["n_evals"],
+                                "reason": "tier 3 (alpha < 1, bisected into the window; D90)",
+                                "source_kl_alpha1": known[k], "tier": 3, "candidate_index": k, "format": f,
+                                "overlap_max": ovr["per_null"][src]["max"]}
+                    saved[src] = d.clone()
+                    rec["accepted"].append(nm)
+                    for a_ in bins:
+                        if bins[a_]["window"][0] <= res["kl"] <= bins[a_]["window"][1]:
+                            bins[a_]["n_tier3"] = bins[a_].get("n_tier3", 0) + 1
+                    t["accepted_as"] = nm
+                else:
+                    t["reason"] = "format check failed"
+            rec["tried"][src] = t
+    torch.save(bd, dp)
+    eng.arms.specs.pop(TMP, None)
+    return rec
+
+
 RECALIBRATE_STEPS = ("multi_r", "bins")
 
 
 def resume_bins(ctx, klb, cal, cal_pairs):
     """D88 on an existing smoke tree: every bin keeps its pool members and fills; a bin still thin continues the tier-1
     scan from where it stopped (its scanned KLs, accepted and rejected candidates and its evaluation count carry over)
-    up to BIN_FILL_SCAN_CAP_EXT evaluations in total; bin counts, thin flags and overlaps are then recomputed."""
+    up to BIN_FILL_SCAN_CAP_EXT evaluations in total, then D90's tier 3 (resuming its own record); bin counts, thin
+    flags and overlaps are then recomputed."""
     B, fill = cal["bins"], cal.setdefault("bin_nulls", {})
     bins = B["bins"]
     ov = (cal.get("pool_overlap") or {}).get("per_null") or {}
@@ -680,9 +760,22 @@ def resume_bins(ctx, klb, cal, cal_pairs):
             return nm
         for b in bins.values():
             b.setdefault("n_tier1", 0)
+        t1_before = (B.get("tier1") or {}).get("scan_evals", 0)
         B["tier1"] = tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name, prev=B.get("tier1"))
-        B.setdefault("remedy", []).append("D88 (post-smoke amendment A2): tier-1 scan continued up to "
-                                          f"{BIN_FILL_SCAN_CAP_EXT} evaluations")
+        rem = B.setdefault("remedy", [])
+        msg = f"D88 (post-smoke amendment A2): tier-1 scan continued up to {BIN_FILL_SCAN_CAP_EXT} evaluations"
+        if msg not in rem and B["tier1"].get("scan_evals", 0) > t1_before:
+            rem.append(msg)
+        if thin_bins():
+            for b in bins.values():
+                b.setdefault("n_tier3", 0)
+            B["tier3"] = tier3_fill(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name, tier1=B["tier1"],
+                                    prev=B.get("tier3"))
+            msg = "D90 (post-smoke amendment A3): tier 3, J8 candidates outside the pool above the window, at alpha < 1"
+            if msg not in rem:
+                rem.append(msg)
+        rec["tier1_evals"] = B["tier1"].get("scan_evals")
+        rec["tier3_evals"] = (B.get("tier3") or {}).get("evals")
         for a, b in bins.items():
             got = have(b)
             b["n_total"] = b["n_pool"] + len(got)
@@ -699,8 +792,8 @@ def stage_b1_recalibrate(ctx):
     """D87 / D88 (post-smoke, pre-freeze amendments A1 / A2): re-run ONLY the named calibration steps on an existing
     smoke tree (`--recalibrate multi_r,bins`), leaving every other calibration record untouched. multi_r: the
     incremental rule (D87); its KL and G-FC mass on the calibration pairs are (re)computed; h_hooked's validation
-    refusal is carried over when it was measured under the current recipe. bins: D88's continued tier-1 scan for bins
-    that are still thin. The superseded multi_r record is kept under cal['amendments']. Then rerun plan_b1 and
+    refusal is carried over when it was measured under the current recipe. bins: D88's continued tier-1 scan and D90's
+    tier 3 for bins that are still thin. The superseded multi_r record is kept under cal['amendments']. Then rerun plan_b1 and
     smoke_summary_b1 (artefact shas are recomputed there)."""
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
     steps = [x.strip() for x in str(getattr(a, "recalibrate", None) or "").split(",") if x.strip()]
@@ -744,9 +837,9 @@ def stage_b1_recalibrate(ctx):
     if "bins" in steps:
         t1 = time.time()
         r = resume_bins(ctx, klb, cal, cal_pairs)
-        r["decision"] = "D88"
+        r["decision"] = "D88" if "A2_bins" not in amend else "D88 + D90"
         r["rerun_seconds"] = time.time() - t1
-        amend["A2_bins"] = r
+        amend["A2_bins" if "A2_bins" not in amend else "A3_bins"] = r
         save()
     eng.arms.specs.pop(TMP, None)
     log("b1_recalibrate", f"steps {steps} done: multi_r chosen {(cal.get(MULTI_R) or {}).get('chosen')}; bins "

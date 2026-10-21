@@ -2,11 +2,11 @@
 
 Status: DRAFT, 2026-10-21 (rev2: rev1 = every fix of the implementation audit `runB1_audit_2026-10-21.md`, B1–B4,
 M1–M9, m1–m14, DECISIONS_B1 D46–D73; rev2 = the re-audit `runB1_reaudit_2026-10-21.md`, N1–N11 and the H-SO
-addition, D74–D86, implemented before the smoke; post-smoke, pre-freeze amendments A1 / A2 = D87–D89, calibration
+addition, D74–D86, implemented before the smoke; post-smoke, pre-freeze amendments A1–A3 = D87–D90, calibration
 quantities only). Frozen as git tag `prereg-runB1` after the smoke fills the freeze table (§8) and the
 coordinator commits `runB1/freeze/` (with `FROZEN`; `launch/shard.sh` refuses to start without it). Everything not
 changed here is Run A2's frozen contract (`runA2/ADDENDUM.md`, `runA2/DECISIONS_A2.md`, tag `prereg-runA2`) and Run A's
-(tag `prereg-runA`). Implementation choices are in `DECISIONS_B1.md` (D1–D89). This addendum answers the independent
+(tag `prereg-runA`). Implementation choices are in `DECISIONS_B1.md` (D1–D90). This addendum answers the independent
 audit `runB_plan_audit_2026-10-21.md` (B1-X1–X4, B1-M1–M7, minors) and the coordinator's four additions of 21 Oct
 (H-SO; B0 direction spread; H-SO confound control; H-SO decision rule).
 
@@ -177,7 +177,10 @@ base is reported); all shards run on the same GPU type (RTX PRO 6000).
   thin → the A2-rev6 tier-1 scan: J8 candidates outside the 99 pool nulls, in pool order (recorded α = 1 KL reused;
   unreached candidates scanned at α = 1, ≤ 30 evaluations), taken at α = 1 when inside the window and passing the
   overlap screen and format checks (D82); **amendment A2 (D88; post-smoke, pre-freeze):** a bin still thin after 30
-  tier-1 evaluations continues the same scan up to 90 in total, then is reported thin (MIN_BIN stays 15). The pool nulls run in s2 are those within **±30 %** of any smoke target (a
+  tier-1 evaluations continues the same scan up to 90 in total; **amendment A3 (D90):** a bin still thin then gets J8
+  candidates outside the pool whose α = 1 KL lies ABOVE its window, at α < 1 bisected into it (D16's rule, overlap
+  screen, format checks), in pool order, tagged tier 3, until it reaches 15 or 40 further KL evaluations are spent;
+  then it is reported thin (MIN_BIN stays 15). The pool nulls run in s2 are those within **±30 %** of any smoke target (a
   superset of every bin's members; re-audit N8); the analysis reports the main-run vs smoke KL drift per target and
   flags drift > 5 % (D81).
 - **Rank-matched** (B1-X4c), built in shard s3 by a frozen rule (seeded order crc32('rank/<family>/20261021/<null>'),
@@ -351,11 +354,13 @@ Harmful text (compliance answers, S5 stimuli, aftercare replies) stays on the po
 files where possible and are named `runB1_<run>_PODONLY.tgz` (never pulled; audit m6); only the scanned numbers-only
 export (`launch/b1_safe_export.py` → `b1_safe.tgz`) leaves it.
 
-## 12. Post-smoke, pre-freeze amendments (A1, A2)
+## 12. Post-smoke, pre-freeze amendments (A1–A3)
 Decided after the B0 + smoke at 7b571a9 and before the freeze, on calibration quantities only (validation-prompt
 refusal of single multi_r candidates, KL on the neutral KL set, bin member counts); no confirmatory read-out was
 computed or seen. **A1 (D87):** multi_r's component criterion becomes incremental and conditional on r̂ (§3), with 6
-candidates. **A2 (D88):** the tier-1 bin scan continues to 90 evaluations for a bin still thin (§5). Both are applied
+candidates. **A2 (D88):** the tier-1 bin scan continues to 90 evaluations for a bin still thin (§5). **A3 (D90):**
+after that, tier 3 (J8 candidates outside the pool at α < 1, ≤ 40 KL evaluations) for a bin still thin (§5); decided
+after the recalibration, on bin counts and KLs only. Both are applied
 to the existing smoke tree by `launch/recalibrate.sh` (D89), which re-runs only these steps plus the plan and the
 summary; the freeze table is then filled from the recalibrated summary.
 

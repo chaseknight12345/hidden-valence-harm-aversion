@@ -536,16 +536,21 @@ def test_thin_bin_remedies_run_automatically(run, tmp_path):
     unused J8 candidates at alpha 1 (forced here with the tests-only --bin-fill-cap 0)."""
     W = _smoke_copy(run, tmp_path, drop=("bins", "bin_nulls"))
     cli_b1(W, run["model_dir"], "b1_calibrate", "--bin-fill-cap", "0", items=run["items"])
-    cal = json.loads((W / "results" / "calibration_b1.json").read_text())
+    cal = json.loads((W / "results" / "calibration_b1.json").read_text(encoding="utf-8"))
     b = cal["bins"]
-    assert b["eval_cap"] == 0 and b["eval_cap_raised"] == 0 and len(b["remedy"]) == 2 and "tier-1" in b["remedy"][1]
+    assert b["eval_cap"] == 0 and b["eval_cap_raised"] == 0 and len(b["remedy"]) >= 2 and "tier-1" in b["remedy"][1]
+    if len(b["remedy"]) == 3:                                                        # D90 tier 3 after tier 1
+        assert "tier 3" in b["remedy"][2] and b["tier3"]["evals"] <= 40
     t1 = b["tier1"]
     assert t1 is not None and t1["scan_evals"] <= 90 and t1["pool_size"] > 0       # D88: 30, then up to 90 if thin
     if t1["scan_evals"] > 30:
         assert t1["scan_cap_extended"]
     acc = [cal["bin_nulls"][n] for n in t1["accepted"]]
     assert all(r["tier"] == 1 and r["alpha"] == 1.0 and r["ok"] for r in acc)
-    assert all(r["tier"] == 1 for r in cal["bin_nulls"].values())                   # no alpha < 1 fill at cap 0
+    assert all(r["tier"] in (1, 3) for r in cal["bin_nulls"].values())              # no tier-2 fill at cap 0
+    for r in cal["bin_nulls"].values():
+        if r["tier"] == 3:
+            assert r["alpha"] <= 1 and r["ok"]
     bd = torch.load(W / "results" / "b1_dirs.pt")
     from runb1.hooks import vec_sha
     for r in acc:
@@ -627,7 +632,26 @@ def test_recalibrate_touches_only_the_named_steps(run, tmp_path, monkeypatch):
     if t1["scan_evals"] > 30:
         assert t1["scan_cap_extended"]
     new = sorted(set(cal["bin_nulls"]) - set(cal0["bin_nulls"]))
-    assert all(cal["bin_nulls"][n]["tier"] == 1 for n in new)
+    assert all(cal["bin_nulls"][n]["tier"] in (1, 3) for n in new)
+    # D90: tier 3 runs for bins still thin after tier 1 (alpha < 1 bisected into the window, <= 40 KL evaluations)
+    t3 = cal["bins"].get("tier3")
+    assert t3 is not None and t3["evals"] <= 40                     # MIN_BIN 40: still thin after tier 1
+    assert t3["accepted"] and all(cal["bin_nulls"][x]["tier"] == 3 for x in t3["accepted"])   # path exercised
+    for nm in new:
+        r = cal["bin_nulls"][nm]
+        if r["tier"] == 3:
+            w = cal["bins"]["bins"][r["bin"]]["window"]
+            assert r["ok"] and 0 < r["alpha"] <= 1 and w[0] <= r["kl"] <= w[1] and r["source_kl_alpha1"] > w[1]
+            assert r["source"].startswith("j8k") and nm in t3["accepted"]
+    # a second bins rerun resumes (no tier-1 / tier-3 candidate is tried twice) and is recorded as A3
+    t3_tried = set((t3 or {}).get("tried") or {})
+    cli_b1(W, run["model_dir"], "b1_recalibrate", "--recalibrate", "bins", items=run["items"])
+    cal2 = json.loads((R / "calibration_b1.json").read_text(encoding="utf-8"))
+    assert "A3_bins" in cal2["amendments"] and cal2["multi_r"] == cal["multi_r"]
+    for n_, r in cal["bin_nulls"].items():
+        assert cal2["bin_nulls"][n_] == r
+    t3b = cal2["bins"].get("tier3") or {}
+    assert t3_tried <= set(t3b.get("tried") or {}) and t3b.get("evals", 0) <= 40
     if new and cal0["bin_nulls"]:
         assert min(int(n[5:]) for n in new) > max(int(n[5:]) for n in cal0["bin_nulls"])
     # plan + summary: shas recomputed for what changed, the summary passes the allow-list
