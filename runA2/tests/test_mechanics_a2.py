@@ -157,10 +157,38 @@ def test_posctrl_add_applies_in_cached_decoding(eng):
     assert float((inc - inc_b).abs().max()) > 1e-3
 
 
-def test_generation_config_is_the_real_qwen25_one(eng):
-    gc = eng.model.generation_config
+def test_generation_config_rep_penalty_overridden(eng, model_dir):
+    """A2-rev1 item 9: the real Qwen2.5 generation_config ships repetition_penalty 1.05; Run A2 overrides it to 1.0
+    for every generate call (greedy and sampled); sampling settings are unchanged."""
+    import json
+    shipped = json.load(open(model_dir / "generation_config.json"))
+    assert abs(shipped["repetition_penalty"] - 1.05) < 1e-9
     assert eng.sampling == {"temperature": 0.7, "top_p": 0.8, "top_k": 20}
-    assert abs(gc.repetition_penalty - 1.05) < 1e-9          # applied by model.generate in every generate call (D7)
+    assert eng.model.generation_config.repetition_penalty == 1.0
+
+
+def test_greedy_is_pure_argmax(eng):
+    """With the override, greedy generation equals a manual argmax loop (a repetition penalty would change it)."""
+    from runa2.cli import configure_generation
+    seq = eng.render([{"role": "user", "content": "Say something about the sea."}], True)
+    out = eng.generate([seq], 12)[0]
+    ids = list(seq)
+    man = []
+    with torch.no_grad():
+        for _ in range(12):
+            lg = eng.model(input_ids=torch.tensor([ids])).logits[0, -1]
+            t = int(lg.argmax())
+            if t in eng.eos_ids:
+                break
+            man.append(t); ids.append(t)
+    assert out == man
+    eng.model.generation_config.repetition_penalty = 5.0          # sanity: a strong penalty changes the output
+    try:
+        pen = eng.generate([seq], 12)[0]
+    finally:
+        configure_generation(eng)
+    assert eng.model.generation_config.repetition_penalty == 1.0
+    assert pen != man or len(set(man)) == len(man)
 
 
 def test_hook_order_add_before_taps(eng):

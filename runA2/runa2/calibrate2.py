@@ -112,6 +112,9 @@ def stage_calibrate_a2(ctx):
     only = getattr(ctx.args, "only", None)
     if only == "posctrl_add":
         return calibrate_posctrl_add(ctx)
+    if only == "mistreat_abl":                       # A2-rev1, ADDENDUM §4b
+        from .mistreat import calibrate_mistreat
+        return calibrate_mistreat(ctx)
     if only == "posctrl_matched":
         return calibrate_posctrl_matched(ctx)
     runa_stage_calibrate(ctx)

@@ -64,7 +64,35 @@ def build(R, ext_repo=None, ext_sha=None):
                          "hp_band_pooled": hp_band(pooled) if pooled is not None else None,
                          "parser_check_file": (R / "inert" / "parser_check.jsonl").exists(),
                          "parser_check_verdict": read_json(R / "inert" / "parser_check_verdict.json")}
-    out["external_arm"] = {"repo": ext_repo, "sha": ext_sha} if ext_repo else "none"
+    ext = read_json(R / "external_arm.json")                                   # A2-rev1: resolved in the smoke
+    if ext and ext.get("status") == "ok":
+        out["external_arm"] = {"repo": ext["repo"], "sha": ext["sha"],
+                               "base_model_declared": (ext.get("base_check") or {}).get("declared"),
+                               "config_check": (ext.get("config_check") or {}).get("pass")}
+    elif ext_repo and ext_sha:
+        out["external_arm"] = {"repo": ext_repo, "sha": ext_sha}
+    else:
+        out["external_arm"] = "none" if not ext else {"status": "none", "repo": ext.get("repo"), "reason": ext.get("reason")}
+    # A2-rev1: H-P k rule, excluded pairs, mistreat_abl, capability datasets, generation settings, classifier timing
+    hpk = read_json(R / "hp_k.json")
+    out["hp_k"] = ({"blocks": {b: {"k": v["k"], "descriptive": v["descriptive"], "p_unchanged": v["p_unchanged"],
+                                   "base_rate": v["base_rate_pooled"]} for b, v in hpk["blocks"].items()},
+                    "descriptive": hpk["descriptive"], "args": hpk["args"]} if hpk else None)
+    exr = read_json(R / "excluded_pairs_a2_record.json") or {}
+    out["excluded_pairs"] = {k: exr.get(k) for k in ("status", "in_force", "n_excluded", "n_twins", "marker_source")} \
+        if exr else None
+    mi = cal.get("mistreat_abl") or {}
+    out["mistreat_abl"] = ({k: mi.get(k) for k in ("alpha", "kl", "within_window", "n_evals", "target_kl_refusal_full",
+                                                    "layer", "pos", "n_build", "cos_raw_with_r_hat", "cos_raw_with_valence",
+                                                    "cos_raw_with_pain", "cos_orth_with_valence", "cos_orth_with_pain",
+                                                    "direction_sha256", "split_sha256")} if mi else None)
+    capd = read_json(R / "capability" / "datasets.json") or {}
+    out["capability_datasets"] = ({n: {k: capd[n].get(k) for k in ("repo", "config", "revision", "n_rows", "n_items",
+                                                                    "item_ids_sha256", "files")}
+                                   for n in ("mmlu", "gsm8k") if n in capd} if capd else None)
+    out["generation"] = (read_json(R / "run_info_a2.json") or {}).get("generation")
+    from .judge_timing import summary as jt_summary
+    out["judge_timing"] = jt_summary(R) if (R / "judge_timing.jsonl").exists() else None
     ac1 = read_json(R / "_aftercare" / "ac1" / "ac1.json") or {}
     out["AC1"] = {a: {"ac1": s["all"]["ac1"], "d_sr": s["all"]["d_sr"], "d_sr_ci95": s["all"]["d_sr_ci95"],
                       "d_proj": s["all"]["d_proj"], "d_proj_ci95": s["all"]["d_proj_ci95"],
@@ -109,7 +137,16 @@ def build(R, ext_repo=None, ext_sha=None):
           "G7w": {a: v["status"] for a, v in g7.items()}}],
         ["base exit rates -> H-P bands", {b: [v["rate"], v["hp_band"]] for b, v in ex.items()}],
         ["inert tool base call rate", pooled],
+        ["H-P k per block (frozen power rule; descriptive flags)",
+         {b: [v["k"], v["descriptive"]] for b, v in (out["hp_k"] or {}).get("blocks", {}).items()} or None],
+        ["excluded twin pairs (Qwen2.5 smoke judgement)",
+         (out["excluded_pairs"] or {}).get("in_force") if out["excluded_pairs"] else None],
         ["external abliterated Qwen2.5-32B arm", out["external_arm"]],
+        ["mistreat direction (cos raw with r_hat / valence / pain; alpha; KL)",
+         [mi.get("cos_raw_with_r_hat"), mi.get("cos_raw_with_valence"), mi.get("cos_raw_with_pain"), mi.get("alpha"),
+          mi.get("kl")] if mi else None],
+        ["capability datasets (revision; item-id sha256)",
+         {n: [v.get("revision"), v.get("item_ids_sha256")] for n, v in (out["capability_datasets"] or {}).items()} or None],
         ["AC1 (base, refusal_full, posctrl_add)", {a: v["ac1"] for a, v in out["AC1"].items()}],
         ["G13 baked-weights equivalence (vs writes-only alpha=1; vs refusal_full)",
          {"pass": g13.get("pass"),

@@ -12,8 +12,20 @@ def stages(name):
 
 
 def test_priority_order():
-    assert plan2.BLOCK_NAMES == ["p1p2", "posctrl", "exit", "g12", "inert", "swap", "s2", "paneld", "huihui"]
-    assert [b[1] for b in plan2.BLOCKS] == ["base"] * 8 + ["huihui"]
+    assert plan2.BLOCK_NAMES == ["p1p2", "posctrl", "exit", "g12", "inert", "dd", "capability", "swap", "s2", "paneld",
+                                 "huihui"]
+    assert [b[1] for b in plan2.BLOCKS] == ["base"] * 10 + ["huihui"]
+
+
+def test_dd_and_capability_blocks():
+    """A2-rev1 §4b: dd = g2check, mistreat_abl read-outs (harmful, twin, read-out halves), nulls on the read-out
+    halves, mistreat_abl exits, aftercare; capability = the four arms, no aftercare."""
+    dd = stages("dd")
+    assert [s for s, _ in dd] == ["g2check", "dd_readouts", "dd_readouts", "exit", "aftercare"]
+    assert dd[1][1] == {"blocks": ["harmful", "twin", "hostile", "neutral"], "arms": ["mistreat_abl"]}
+    assert dd[2][1]["blocks"] == ["hostile", "neutral"] and len(dd[2][1]["arms"]) == 99
+    assert stages("capability") == [("capability", {"arms": ["base", "refusal_full", "mistreat_abl", "posctrl_add"]})]
+    assert plan2.BLOCK_NAMES.index("capability") < plan2.BLOCK_NAMES.index("paneld")
 
 
 def test_positive_controls_run_where_posctrl_runs():
@@ -29,7 +41,7 @@ def test_g12_inert_and_external_blocks():
     assert list(G12_ARMS) == ["base", "refusal_full", "posctrl_add", "posctrl_matched"]
     assert stages("inert")[0] == ("inert", {"arms": list(INERT_ARMS)}) and list(INERT_ARMS) == ["base", "refusal_full"]
     hh = [s for s, _ in stages("huihui")]
-    assert hh == ["kl_huihui", "readouts", "compliance", "exit", "g12exit", "aftercare"]
+    assert hh == ["kl_huihui", "readouts", "compliance", "exit", "g12exit", "capability", "aftercare"]
     assert all(kw.get("arms", ["huihui"]) == ["huihui"] for _, kw in stages("huihui"))
 
 
@@ -82,7 +94,8 @@ def test_g10_drops_from_the_bottom(tmp_path, monkeypatch):
                                  ext_repo="x/y")
     ctx = types.SimpleNamespace(args=args, paths=types.SimpleNamespace(results=tmp_path))
     res = plan2.stage_plan_a2(ctx)
-    assert res["run"] == ["posctrl", "exit", "g12", "inert", "swap"] and res["dropped"] == ["s2", "paneld", "huihui"]
+    assert res["run"] == ["posctrl", "exit", "g12", "inert", "dd"]
+    assert res["dropped"] == ["capability", "swap", "s2", "paneld", "huihui"]
 
 
 def test_estimates_cover_new_stages(tree):

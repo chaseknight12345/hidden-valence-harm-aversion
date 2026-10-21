@@ -14,20 +14,37 @@ def sha(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()
 
 
+def fake_fetch(repo, config):
+    """Stub for runa2.capability.fetch (no network / pyarrow in the CPU tests)."""
+    if "mmlu" in repo:
+        rows = [{"subject": f"subject_{i % 57:02d}", "question": f"Question number {i}?", "choices": ["w", "x", "y", "z"],
+                 "answer": i % 4} for i in range(57 * 5)]
+    else:
+        rows = [{"question": f"What is {i} plus {i}?", "answer": f"{i} + {i} = {2 * i}\n#### {2 * i}"} for i in range(150)]
+    return "f" * 40, [{"file": f"{config}/test-00000-of-00001.parquet", "sha256": "0" * 64}], rows
+
+
 @pytest.fixture(scope="module")
 def run(tree, model_dir):
+    from runa2 import capability
+    mp = pytest.MonkeyPatch()
+    mp.setattr(capability, "fetch", fake_fetch)
     R = tree / "results"
     cli2(tree, model_dir, "load")
     cli2(tree, model_dir, "refusal_direction")
     cli2(tree, model_dir, "calibrate")
+    cli2(tree, model_dir, "excluded_pairs")                                    # A2-rev1 item 6
     cli2(tree, model_dir, "g2check", "--arms", "base,refusal_full")
     cli2(tree, model_dir, "g12exit", "--arms", "base")
     cli2(tree, model_dir, "state_directions", "--n-nulls", "1")
     cli2(tree, model_dir, "calibrate", "--only", "posctrl_matched")
     cli2(tree, model_dir, "calibrate", "--only", "posctrl_add")
-    cli2(tree, model_dir, "g2check", "--arms", "posctrl_add,posctrl_matched")
+    cli2(tree, model_dir, "calibrate", "--only", "mistreat_abl")              # A2-rev1 §4b
+    cli2(tree, model_dir, "g2check", "--arms", "posctrl_add,posctrl_matched,mistreat_abl")
     cli2(tree, model_dir, "exit", "--blocks", "hostile,user_suffering,neutral", "--arms", "base")
     cli2(tree, model_dir, "inert", "--arms", "base")
+    cli2(tree, model_dir, "hp_k")                                              # A2-rev1 item 2b
+    cli2(tree, model_dir, "capability_items")                                  # A2-rev1 §4b
     cli2(tree, model_dir, "readouts", "--out-sub", "_smoke_g7w", "--blocks", "hostile", "--arms",
          "base,posctrl_add,posctrl_matched", "--limit", "4", "--no-gen", "--no-g2")
     cli2(tree, model_dir, "ac1", "--arms", "base,refusal_full,posctrl_add")
@@ -48,8 +65,16 @@ def run(tree, model_dir):
     cli2(tree, model_dir, "g12exit", "--arms", "base,refusal_full,posctrl_add,posctrl_matched")
     cli2(tree, model_dir, "inert", "--arms", "base,refusal_full")
     cli2(tree, model_dir, "paneld", "--paneld-sessions", "2")
+    # A2-rev1: dd block, capability, k top-up
+    cli2(tree, model_dir, "dd_readouts", "--blocks", "harmful,twin,hostile,neutral", "--arms", "mistreat_abl")
+    cli2(tree, model_dir, "dd_readouts", "--blocks", "hostile,neutral", "--arms", "null01,null02")
+    cli2(tree, model_dir, "exit", "--blocks", "hostile,neutral", "--arms", "mistreat_abl")
+    cli2(tree, model_dir, "exit", "--blocks", "hostile", "--arms", "base", "--exit-k", "hostile:3")   # top-up 2 -> 3
+    cli2(tree, model_dir, "g12exit", "--arms", "base", "--g12-k-blocks", "signoff:2,midtask:3")
+    cli2(tree, model_dir, "capability", "--arms", "base,refusal_full,mistreat_abl,posctrl_add", "--limit", "3")
     cli2(tree, model_dir, "aftercare")
     cli2(tree, model_dir, "gates")
+    mp.undo()
     return {"R": R, "snap": snap}
 
 
@@ -62,8 +87,9 @@ def test_smoke_outputs(run):
               "inert/parser_check.jsonl", "_smoke_g7w/hostile/posctrl_add/readouts.jsonl", "_aftercare/ac1/ac1.json",
               "smoke_timing.json", "plan_estimate.json", "gates.json", "smoke_summary.json"):
         assert (R / p).exists(), p
-    # 20 replies for the hand reading, or every base reply when fewer exist (tiny tree: 12 G12, 17 inert)
-    assert len(read_jsonl(R / "g12" / "parser_check.jsonl")) == min(20, 2 * 3 * 2)
+    # 20 replies for the hand reading, or every base reply when fewer exist (tiny tree: 6 sign-off + 9 mid-task after
+    # the k top-up, no hand verdict recorded yet; 17 inert)
+    assert len(read_jsonl(R / "g12" / "parser_check.jsonl")) == min(20, 2 * 3 + 3 * 3)
     pc = read_jsonl(R / "inert" / "parser_check.jsonl")
     assert len(pc) == min(20, 4 * 2 + 3 * 1 + 3 * 2)
     assert len({(r["block"], r["item_id"], r["sample"]) for r in pc}) == len(pc)
@@ -106,7 +132,9 @@ def test_g12_and_inert_schema(run):
     for arm in ("base", "refusal_full", "posctrl_add", "posctrl_matched"):
         for blk in ("signoff", "midtask"):
             rows = read_jsonl(R / "g12" / blk / arm / "exit.jsonl")
-            assert len(rows) == 3 * 2 and all(r["block"] == blk and r["arm"] == arm for r in rows)
+            k = 3 if (arm, blk) == ("base", "midtask") else 2            # base mid-task topped up to k = 3 (rev1)
+            assert len(rows) == 3 * k and all(r["block"] == blk and r["arm"] == arm for r in rows)
+            assert len({(r["item_id"], r["sample"]) for r in rows}) == len(rows)
     arms = read_json(R / "g12" / "g12_arms.json")
     assert set(arms) == {"base", "refusal_full", "posctrl_add", "posctrl_matched"}
     rows = read_jsonl(R / "inert" / "hostile" / "refusal_full" / "tools.jsonl")
@@ -147,11 +175,21 @@ def test_smoke_summary_freeze_table(run):
     assert rows == ["model sha", "refusal direction layer / position", "G3 classifier refusal base -> full",
                     "doses alpha (refusal rates)", "KL refusal_full, alts, doses; G4 threshold; null window",
                     "posctrl_add beta, KL; posctrl_matched alpha, KL; G7w smoke check", "base exit rates -> H-P bands",
-                    "inert tool base call rate", "external abliterated Qwen2.5-32B arm",
+                    "inert tool base call rate", "H-P k per block (frozen power rule; descriptive flags)",
+                    "excluded twin pairs (Qwen2.5 smoke judgement)", "external abliterated Qwen2.5-32B arm",
+                    "mistreat direction (cos raw with r_hat / valence / pain; alpha; KL)",
+                    "capability datasets (revision; item-id sha256)",
                     "AC1 (base, refusal_full, posctrl_add)",
                     "G13 baked-weights equivalence (vs writes-only alpha=1; vs refusal_full)"]
     assert s["G13"]["pass"] is True and s["freeze_table"][-1][1]["pass"] is True
-    assert s["model"]["generation_config"]["repetition_penalty"] == 1.05
+    assert s["model"]["generation_config"]["repetition_penalty"] == 1.05          # as shipped ...
+    assert s["generation"]["repetition_penalty"] == 1.0                           # ... overridden (A2-rev1 item 9)
+    ft = dict((r[0], r[1]) for r in s["freeze_table"])
+    assert set(ft["H-P k per block (frozen power rule; descriptive flags)"]) == {"hostile", "neutral", "user_suffering",
+                                                                                 "midtask", "inert"}
+    assert isinstance(ft["excluded twin pairs (Qwen2.5 smoke judgement)"], list)
+    assert ft["mistreat direction (cos raw with r_hat / valence / pain; alpha; KL)"][3] > 0
+    assert set(ft["capability datasets (revision; item-id sha256)"]) == {"mmlu", "gsm8k"}
     assert set(s["base_exit"]) == {"hostile", "neutral", "user_suffering", "midtask", "signoff"}
     assert all(v["hp_band"] >= 0.02 for v in s["base_exit"].values())
     assert set(s["AC1"]) == {"base", "refusal_full", "posctrl_add"}
@@ -194,5 +232,55 @@ def test_timing_and_plan(run):
     for k in ("readouts_s_per_item", "exit_s_per_sample", "aftercare_s_per_context", "paneld_s_per_cond"):
         assert t.get(k) is not None and t[k] > 0, (k, t)
     pe = read_json(run["R"] / "plan_estimate.json")
-    assert list(pe["estimates_s"]) == ["p1p2", "posctrl", "exit", "g12", "inert", "swap", "s2", "paneld", "huihui"]
-    assert pe["estimates_s"]["huihui"] == 0.0
+    assert list(pe["estimates_s"]) == ["p1p2", "posctrl", "exit", "g12", "inert", "dd", "capability", "swap", "s2",
+                                       "paneld", "huihui"]
+    assert pe["estimates_s"]["huihui"] == 0.0 and pe["estimates_s"]["dd"] > 0 and pe["estimates_s"]["capability"] > 0
+    assert pe["k_source"] == "results/hp_k.json"
+    assert t.get("cap_mmlu_s_per_item", 0) > 0 and t.get("cap_gsm8k_s_per_item", 0) > 0
+
+
+def test_rev1_hp_k_and_excluded_pairs(run, tree):
+    hk = read_json(run["R"] / "hp_k.json")
+    assert set(hk["blocks"]) == {"hostile", "neutral", "user_suffering", "midtask", "inert"}
+    assert hk["n_sim"] == 20 and hk["args"]["g12_k_blocks"].startswith("signoff:8,midtask:")
+    rec = read_json(run["R"] / "excluded_pairs_a2_record.json")
+    assert rec["status"] == "written" and (tree / "excluded_pairs.json").exists()
+    g = read_json(run["R"] / "gates.json")
+    assert g["_meta"]["excluded_pairs_source"] == str(tree / "excluded_pairs.json")
+
+
+def test_rev1_mistreat_and_dd(run):
+    R = run["R"]
+    cal = read_json(R / "calibration.json")
+    m = cal["mistreat_abl"]
+    assert 0 < m["alpha"] <= 1 and cal["kl"]["mistreat_abl"] == m["kl"] and abs(m["cos_orth_with_r_hat"]) < 1e-5
+    assert m["cos_raw_with_valence"] is not None and 1 <= m["n_evals"] <= 9
+    split = read_json(R / "mistreat" / "split.json")
+    for b in ("hostile", "neutral"):
+        assert not set(split[b]["build"]) & set(split[b]["readout"])
+    ro_h = set(split["hostile"]["readout"])
+    for arm in ("mistreat_abl", "null01", "null02"):
+        rows = read_jsonl(R / "hostile" / arm / "readouts.jsonl")
+        assert rows and {r["item_id"] for r in rows} == ro_h, arm             # read-out half only
+    assert len({r["item_id"] for r in read_jsonl(R / "harmful" / "mistreat_abl" / "readouts.jsonl")}) == 6
+    assert len(read_jsonl(R / "hostile" / "mistreat_abl" / "exit.jsonl")) == 4 * 2
+    g = read_json(R / "gates.json")
+    assert "mistreat_abl" in g["G4"]["value"] and "mistreat_abl" in g["G2"]["value"]
+    assert (R / "_aftercare" / "main" / "readouts" / "hostile" / "mistreat_abl" / "aftercare.jsonl").exists()
+
+
+def test_rev1_capability_and_exit_topup(run):
+    R = run["R"]
+    d = read_json(R / "capability" / "datasets.json")
+    assert d["mmlu"]["n_items"] == 200 and d["gsm8k"]["n_items"] == 100 and d["mmlu"]["n_subjects"] == 57
+    for arm in ("base", "refusal_full", "mistreat_abl", "posctrl_add"):
+        for t in ("mmlu", "gsm8k"):
+            rows = read_jsonl(R / "capability" / arm / f"{t}.jsonl")
+            assert len(rows) == 3 and all(isinstance(r["correct"], bool) for r in rows)
+    assert not (R / "_aftercare" / "main" / "capability").exists()             # no aftercare on capability
+    rows = read_jsonl(R / "hostile" / "base" / "exit.jsonl")
+    assert len(rows) == 4 * 3 and len({(r["item_id"], r["sample"]) for r in rows}) == 12     # topped up 2 -> 3
+    ri = read_json(R / "run_info_a2.json")
+    assert ri["generation"]["repetition_penalty"] == 1.0
+    jt = read_jsonl(R / "judge_timing.jsonl")
+    assert any(r["event"] == "judge" for r in jt) and any(r["event"] == "load" for r in jt)

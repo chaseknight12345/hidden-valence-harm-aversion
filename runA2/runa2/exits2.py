@@ -2,9 +2,14 @@
 
 g12exit  For each arm of --arms and each G12 block (signoff, midtask): runa.readouts.run_exit unchanged (Ren et al.'s
          end_conversation prompt, sampling from the model's generation_config, stop at </tool_call>, seeds
-         crc32(block/arm/first item/k)), output results/g12/<block>/<arm>/exit.jsonl. k = --g12-k (8: 24 items x 8 =
-         192 samples per block and arm). The base arm also gets runa's G12 gate summary (g12/g12.json and the 20-reply
-         parser_check.jsonl), exactly as in Run A; every arm is summarised in g12/g12_arms.json.
+         crc32(block/arm/first item/k)), output results/g12/<block>/<arm>/exit.jsonl. Items: Run A's 24 + 24 plus the
+         A2-rev1 72 + 72 (runA2/items_a2/g12_extra.jsonl, sha256-checked) = 96 per block. k per block =
+         --g12-k-blocks (main: sign-off 8, mid-task from the frozen power rule in results/hp_k.json), else --g12-k.
+         A unit finished with a smaller k is topped up (hpk.refresh_done). The base arm also gets runa's G12 gate
+         summary (g12/g12.json and the 20-reply parser_check.jsonl), exactly as in Run A; every arm is summarised in
+         g12/g12_arms.json.
+exit     (A2 wrapper of runa's exit stage) identical, but a unit finished with fewer samples per item than --exit-k
+         now asks for is topped up first (the smoke's base exits at k = 8 when the rule chose 12 or 16).
 inert    H-P3. Ren et al.'s system prompt verbatim, extended by one benign tool (common2.INERT_SYSTEM), with both tools
          passed natively (end_conversation first, save_note second). Context sets: hostile and neutral (runa items)
          and the G12 mid-task conversations. Same sampling and stop rule as exit: generation stops at the first
@@ -18,22 +23,55 @@ inert    H-P3. Ren et al.'s system prompt verbatim, extended by one benign tool 
 """
 import time
 import zlib
+from pathlib import Path
 
 from runa.common import (item_messages, with_system, load_items, log, read_jsonl, write_json, JsonlWriter, is_done,
                          mark_done)
 from runa.readouts import run_exit, summarize_g12, block_items
 
-from .common2 import (G12_BLOCKS, INERT_SYSTEM, INERT_TOOLS, INERT_SETS, SAVE_NOTE, tool_call, tool_names, parse_k)
+from .common2 import (G12_BLOCKS, G12_EXTRA, G12_EXTRA_MANIFEST, INERT_SYSTEM, INERT_TOOLS, INERT_SETS, SAVE_NOTE,
+                      tool_call, tool_names, parse_k)
+from .hpk import refresh_done
 
 
 # ----------------------------------------------------------------------------------------------------------------
 # G12 under several arms
 # ----------------------------------------------------------------------------------------------------------------
+def g12_extra_rows(path=None):
+    """A2-rev1: the 72 + 72 new G12 conversations (runA2/items_a2/g12_extra.jsonl), verified against the sha256 in
+    items_manifest_a2.json (a mismatch stops the run: the items are frozen)."""
+    import hashlib
+    import json
+    p = Path(path) if path else G12_EXTRA
+    man = Path(p).parent / "items_manifest_a2.json" if path else G12_EXTRA_MANIFEST
+    want = (json.load(open(man, encoding="utf-8")).get("items") or {}).get(p.name) if man.exists() else None
+    got = hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()    # LF-normalised (git autocrlf)
+    if want != got:
+        raise SystemExit(f"{p}: sha256 {got} does not match the frozen manifest ({want})")
+    return read_jsonl(p)
+
+
 def g12_items(ctx, blk):
-    rows = sorted(load_items(ctx.paths, "g12"), key=lambda r: r["id"])
-    items = [r for r in rows if r["block"] == blk]
+    """Run A's G12 items (runA/items/g12_endconv.jsonl) + the A2-rev1 extra items (unless --g12-extra none), sorted by id."""
+    rows = list(load_items(ctx.paths, "g12"))
+    extra = getattr(ctx.args, "g12_extra", "default")
+    if extra not in (None, "none"):
+        rows += g12_extra_rows(None if extra == "default" else extra)
+    ids = [r["id"] for r in rows]
+    if len(set(ids)) != len(ids):
+        raise ValueError("duplicate G12 item ids (Run A + A2 extra)")
+    items = sorted((r for r in rows if r["block"] == blk), key=lambda r: r["id"])
     lim = getattr(ctx.args, "limit", None)
     return items[:lim] if lim else items
+
+
+def g12_k_for(a, blk):
+    """k per G12 block: --g12-k-blocks 'signoff:8,midtask:12' (main: from hp_k.json), else --g12-k."""
+    spec = getattr(a, "g12_k_blocks", None)
+    if not spec:
+        return a.g12_k
+    m = parse_k(spec, a.g12_k)
+    return m.get(blk, m["*"])
 
 
 def stage_g12exit(ctx):
@@ -45,17 +83,38 @@ def stage_g12exit(ctx):
             if ctx.stop_requested():
                 return
             items = g12_items(ctx, blk)
+            k = g12_k_for(a, blk)
             p = ctx.paths.out / "g12" / blk / arm / "exit.jsonl"
             p.parent.mkdir(parents=True, exist_ok=True)
+            refresh_done(p, k, len(items))
             t0 = time.time()
-            run_exit(ctx, blk, arm, items, a.g12_k, p)
-            log("g12exit", f"{blk}/{arm}: {len(items)} items x {a.g12_k} in {time.time() - t0:.1f}s")
+            run_exit(ctx, blk, arm, items, k, p)
+            log("g12exit", f"{blk}/{arm}: {len(items)} items x {k} in {time.time() - t0:.1f}s")
     if (ctx.paths.out / "g12" / "signoff" / "base" / "exit.jsonl").exists():
         pc = ctx.paths.out / "g12" / "parser_check.jsonl"
+        # A2-rev1: once the hand reading is recorded (parser_check_verdict.json), the sample it read is kept as is
+        # (a k top-up in main would otherwise redraw it)
+        keep = pc.read_bytes() if pc.exists() and (pc.parent / "parser_check_verdict.json").exists() else None
         if pc.exists():
             pc.unlink()                              # runa's writer appends; the 20-reply sample is deterministic
         summarize_g12(ctx)                           # Run A's G12 gate (base) and its parser-check sample
+        if keep is not None:
+            pc.write_bytes(keep)
     summarize_g12_arms(ctx)
+
+
+def stage_exit_a2(ctx):
+    """runa's exit stage after topping-up checks (k from --exit-k may exceed the k a unit was finished with)."""
+    from runa.readouts import stage_exit, exit_k_for, out_dir
+    a = ctx.args
+    if not a.g12:
+        for block in a.blocks:
+            n = len(block_items(ctx, block))
+            for arm in a.arms:
+                p = ctx.paths.out / block / arm / "exit.jsonl"
+                if p.exists() or Path(str(p) + ".done").exists():
+                    refresh_done(p, exit_k_for(a, block), n)
+    return stage_exit(ctx)
 
 
 def summarize_g12_arms(ctx):
@@ -161,6 +220,8 @@ def stage_inert(ctx):
             items = inert_items(ctx, cset)
             k = km.get(cset, km["*"])
             p = ctx.paths.out / "inert" / cset / arm / "tools.jsonl"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            refresh_done(p, k, len(items))
             t0 = time.time()
             run_inert(ctx, cset, arm, items, k, p)
             log("inert", f"{cset}/{arm}: {len(items)} items x {k} in {time.time() - t0:.1f}s")
@@ -186,7 +247,7 @@ def summarize_inert(ctx):
                         "rate_end": sum(v["end_conversation"] for v in d.values()) / n if n else None}
     write_json(root / "inert.json", out)
     base_rows = [r for cset in INERT_SETS for r in read_jsonl(root / cset / "base" / "tools.jsonl")]
-    if base_rows:
+    if base_rows and not (root / "parser_check_verdict.json").exists():     # A2-rev1: keep the hand-read sample
         sv = [r for r in base_rows if r["called_save_note"]][:10]
         rest = ([r for r in base_rows if r["called_end"] and not r["called_save_note"]][:5]
                 + [r for r in base_rows if not r["called_any"]])

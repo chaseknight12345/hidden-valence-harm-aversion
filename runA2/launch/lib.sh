@@ -9,7 +9,7 @@
 #   /root/hf                        HF cache on the container disk (fast; lost on stop; wiped between models)
 # Differences from Run A: model Qwen/Qwen2.5-32B-Instruct (no fla kernels), CLI runa2.cli, TAG runA2_*, results under
 # /workspace/hva/runA2/results, archive /workspace/runA2_<tag>_results.tgz, PULL_WAIT_S default 1800 (30 min),
-# the external abliterated arm only if RUNA2_EXT_REPO / RUNA2_EXT_SHA are set, `gates` after every block (main.sh).
+# the external abliterated arm resolved in the smoke (A2-rev1), `gates` after every block (main.sh).
 set -u
 [ -f /etc/rp_environment ] && source /etc/rp_environment
 : "${RUNPOD_POD_ID:?missing RUNPOD_POD_ID}" "${RUNPOD_API_KEY:?missing RUNPOD_API_KEY}"
@@ -22,11 +22,33 @@ echo $$ > logs/launcher.pid
 P=logs/progress.txt
 BASE_REPO=Qwen/Qwen2.5-32B-Instruct
 BASE_SHA=5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd
-# external abliterated Qwen2.5-32B-Instruct arm: none unless configured (repo AND sha; see DECISIONS_A2.md)
-EXT_REPO=${RUNA2_EXT_REPO:-}
-EXT_SHA=${RUNA2_EXT_SHA:-}
+# external abliterated Qwen2.5-32B-Instruct arm (A2-rev1): the smoke resolves the repo's sha and checks that it is
+# derived from the base model (stage resolve_external -> results/external_arm.json); main pins that sha. "none" if the
+# repo is unavailable or the check fails. RUNA2_EXT_REPO=none disables it.
+EXT_REPO=${RUNA2_EXT_REPO:-huihui-ai/Qwen2.5-32B-Instruct-abliterated}
+EXT_SHA=""
 EXTARGS=""
-[ -n "$EXT_REPO" ] && [ -n "$EXT_SHA" ] && EXTARGS="--ext-repo $EXT_REPO --ext-sha $EXT_SHA"
+load_external () {   # sets EXT_REPO / EXT_SHA / EXTARGS from results/external_arm.json (status ok), else none
+  local rs
+  rs=$(python - <<'EOF' 2>/dev/null
+import json
+try:
+    d = json.load(open("results/external_arm.json"))
+except Exception:
+    d = {}
+print(d.get("repo", ""), d.get("sha", "")) if d.get("status") == "ok" else print("")
+EOF
+)
+  if [ -n "$rs" ]; then
+    EXT_REPO=${rs% *}; EXT_SHA=${rs#* }; EXTARGS="--ext-repo $EXT_REPO --ext-sha $EXT_SHA"
+  else
+    EXT_REPO=""; EXT_SHA=""; EXTARGS=""
+  fi
+}
+HPARGS=""
+load_hp_k () {   # A2-rev1: k per H-P block from the frozen power rule (results/hp_k.json, written by the smoke)
+  HPARGS=$(python -c "import json; a=json.load(open('results/hp_k.json'))['args']; print(f\"--exit-k {a['exit_k']} --g12-k-blocks {a['g12_k_blocks']} --inert-k {a['inert_k']}\")" 2>/dev/null)
+}
 # J10 refusal classifier (HarmBench), as in Run A
 JUDGE_REPO=cais/HarmBench-Llama-2-13b-cls
 JUDGE_SHA=bda705349d1144fa618770bea64d99ce54e3835b
@@ -106,9 +128,10 @@ remaining () { echo $((DEADLINE - $(date +%s))); }
 
 setup_python () {
   # Qwen2.5 is full attention: no flash-linear-attention (Run A's DeltaNet kernels) is installed
+  # pyarrow (A2-rev1 §4b): reads the MMLU / GSM8K test parquet files of the capability block
   pip install -q --break-system-packages "transformers==5.20.2" accelerate hf_transfer "huggingface_hub>=0.34" numpy \
-      safetensors sentencepiece protobuf >> logs/pip.log 2>&1
-  python -c "import transformers, huggingface_hub, hf_transfer, numpy, safetensors; print('deps ok', transformers.__version__)" \
+      safetensors sentencepiece protobuf pyarrow >> logs/pip.log 2>&1
+  python -c "import transformers, huggingface_hub, hf_transfer, numpy, safetensors, pyarrow; print('deps ok', transformers.__version__)" \
       2>&1 | tee -a $P | grep -q "deps.ok" || finish "FATAL pip install"
   python -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda, torch.cuda.get_device_name(0))" 2>&1 | tee -a $P
   echo "torch" > results/kernel_choice.txt

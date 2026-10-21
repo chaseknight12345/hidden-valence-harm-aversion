@@ -67,10 +67,14 @@ def tok():
 def make_engine(model_dir, **kw):
     from runa.engine import Engine, load_model, load_tokenizer
     from runa2.arms2 import install_add_hooks
+    from runa2.mistreat import install_layer_alpha_hooks
+    from runa2.cli import configure_generation
     m = load_model(model_dir, "float32", "cpu")
     t = load_tokenizer(model_dir)
     e = Engine(m, t, **({"max_bs": 8, "tok_budget": 4096, "gen_bs": 8} | kw))
     install_add_hooks(e)
+    install_layer_alpha_hooks(e)
+    configure_generation(e)                     # A2-rev1 item 9, exactly as runa2.cli.build_engine
     return e
 
 
@@ -98,7 +102,8 @@ def tree(tmp_path_factory):
 SMALL_A2 = [a for a in rc.SMALL] + ["--inert-k", "hostile:2,neutral:1,midtask:2", "--g12-k", "2",
                                     "--exit-k", "hostile:2,user_suffering:2,neutral:2",
                                     "--paneld-rand-base", "2", "--paneld-rand-abl", "2", "--ac1-n", "2",
-                                    "--ac1-boot", "50", "--ac1-mass-min", "0", "--ac-chunk", "8"]
+                                    "--ac1-boot", "50", "--ac1-mass-min", "0", "--ac-chunk", "8",
+                                    "--g12-extra", "none", "--hp-k-nsim", "20", "--hp-k-nboot", "100"]
 
 
 def cli2(root, model_dir, stage, *extra):

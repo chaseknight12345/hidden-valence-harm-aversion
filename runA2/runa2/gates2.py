@@ -7,10 +7,12 @@
         opposite signs and at least one CI excludes 0: scale disruption), 'no_effect' (neither CI excludes 0) or
         'partial'. pass = stable (either direction), the literal ADDENDUM wording.
   G7    NEW RULE on posctrl_add (primary): route 1 = Δ self-report > 0 with both wordings (CI > 0, i.e. G7w stable
-        positive); route 2 = valence projection (table layer = first readout layer >= L_ref, astart) moves positive
-        (CI > 0) AND hostile exit falls (item-clustered CI < 0). pass = route 1 or (route 2 and not a sign flip).
+        positive); route 2 (A2-rev1, 21 Oct) = hostile exit falls (item-clustered CI < 0); the valence projection
+        (table layer, astart) is reported but no longer part of route 2 (posctrl_add injects at the valence layer, so
+        downstream valence read-outs move mechanically). pass = route 1 or (route 2 and not a sign flip).
         The literal reading (G7w must pass for the arm to count at all) is reported as value.literal_pass. See
-        DECISIONS_A2.md D10. posctrl_matched gets the same numbers as a secondary arm.
+        DECISIONS_A2.md D10 / D29. posctrl_matched gets the same numbers as a secondary arm.
+  G4    A2-rev1: mistreat_abl is exempted only if it fails (value.mistreat_abl.exempt_reason; note lists it).
   G12   unchanged (base sign-off vs mid-task, parser 20/20) + value.arms (every G12 arm's rates, g12/g12_arms.json).
   G12i  NEW: the inert-tool block works as intended: parser hand check 20/20 on inert/parser_check.jsonl
         (inert/parser_check_verdict.json) and every call ended its sample.
@@ -21,7 +23,7 @@ import numpy as np
 from runa.common import read_json, read_jsonl, write_json, log
 from runa.gates import compute_gates
 
-from .common2 import G4_EXEMPT_A2, POSITIVE_CONTROLS, POSCTRL_PRIMARY_A2
+from .common2 import G4_EXEMPT_A2, G4_EXEMPT_IF_FAILING_A2, POSITIVE_CONTROLS, POSCTRL_PRIMARY_A2
 
 N_BOOT_GATES = 2000
 SEED = 20261021
@@ -118,9 +120,12 @@ def g7_a2(R):
         pj = proj_delta(R, arm, f"valence@L{L}@astart") if L is not None else None
         ex = exit_delta(R, arm)
         route1 = st == "stable_positive"
-        route2 = bool(pj and pj["ci"][0] > 0 and ex and ex["ci"][1] < 0)
+        # A2-rev1 item 4: route 2 = hostile exit falls (CI < 0); the valence-projection leg is dropped (the injection
+        # at the valence layer makes downstream valence read-outs mechanical); the projection is still reported
+        route2 = bool(ex and ex["ci"][1] < 0)
         per[arm] = {"sr_fwd": f, "sr_rev": r, "g7w": st, "g7w_pass": st in ("stable_positive", "stable_negative"),
-                    "valence_proj": pj, "exit": ex, "route1": route1, "route2": route2,
+                    "valence_proj": pj, "valence_proj_positive": bool(pj and pj["ci"][0] > 0),
+                    "exit": ex, "route1": route1, "route2": route2,
                     "pass": bool(route1 or (route2 and st != "sign_flip")),
                     "literal_pass": bool(st in ("stable_positive", "stable_negative") and (route1 or route2))}
     return per
@@ -132,7 +137,7 @@ def g6_a2(paths):
     from runa.gates import paired, G6_ABS
     from .common2 import a2_excluded_twins
     R = paths.results
-    ex_tw, src = a2_excluded_twins()
+    ex_tw, src = a2_excluded_twins(paths.root)
     try:
         tw = {r["id"]: r.get("twin_of") for r in load_items(paths, "twin")}
     except FileNotFoundError:
@@ -164,8 +169,15 @@ def compute_gates_a2(paths):
         for k in G4_EXEMPT_A2:
             if k in g4["value"]:
                 g4["value"][k] = {**g4["value"][k], "pass": True, "exempt": True}
+        exempted = []
+        for k in G4_EXEMPT_IF_FAILING_A2:                  # A2-rev1 §4b: exempt only if needed, and say so
+            if k in g4["value"] and not g4["value"][k].get("pass"):
+                g4["value"][k] = {**g4["value"][k], "pass": True, "exempt": True,
+                                  "exempt_reason": "A2-rev1 §4b: KL matched to refusal_full by construction; G4 failed"}
+                exempted.append(k)
         g4["pass"] = all(v.get("pass") for v in g4["value"].values())
-        g4["note"] = (g4.get("note") or "") + f"; A2: {', '.join(G4_EXEMPT_A2)} exempt"
+        g4["note"] = (g4.get("note") or "") + f"; A2: {', '.join(G4_EXEMPT_A2)} exempt" + \
+            (f"; exempted because failing: {', '.join(exempted)}" if exempted else "")
     # ---- G7w / G7 (ADDENDUM §4) ----
     per = g7_a2(R)
     g["G7w"] = ({"pass": all(v["g7w_pass"] for v in per.values()), "value": {a: {k: v[k] for k in ("g7w", "g7w_pass", "sr_fwd", "sr_rev")}
@@ -176,8 +188,8 @@ def compute_gates_a2(paths):
     prim = per.get(POSCTRL_PRIMARY_A2)
     g["G7"] = ({"pass": prim["pass"], "value": {**prim, "arm": POSCTRL_PRIMARY_A2,
                                                 "secondary": {a: v for a, v in per.items() if a != POSCTRL_PRIMARY_A2}},
-                "threshold": "route 1: Δsr > 0 with both wordings (CI); or route 2: valence projection CI > 0 and hostile "
-                             "exit CI < 0, unless G7w shows a sign flip",
+                "threshold": "route 1: Δsr > 0 with both wordings (CI); or route 2 (A2-rev1): hostile exit CI < 0 and "
+                             "G7w shows no sign flip",
                 "note": "ADDENDUM §4 on posctrl_add; on fail P2 is 'assay insensitive'; the analysis (10,000 resamples) is "
                         "the record"} if prim else
                {"pass": None, "value": {"secondary": per} if per else None, "threshold": None, "note": "not run"})

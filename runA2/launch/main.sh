@@ -4,21 +4,29 @@
 # Requires the smoke results under results/ (same network volume) and three files written after the smoke:
 #   results/g12/parser_check_verdict.json    {"agree": 20, "n": 20}
 #   results/inert/parser_check_verdict.json  {"agree": 20, "n": 20}
-#   runA2/excluded_pairs.json                JSON list of twin ids (may be []), committed before tag prereg-runA2
-# Blocks in priority order (runa2/plan2.py): p1p2 posctrl exit g12 inert swap s2 paneld huihui(external, if configured),
-# per-block checkpoints (results/blocks/<name>.done), `gates` after EVERY block (ADDENDUM §6.4), G10 after block 1.
-# The base arm's exit, G12 and inert samples were measured in the smoke run and are reused (same seeds, .done markers).
+#   runA2/excluded_pairs.json                JSON list of twin ids (may be []), written by the smoke, committed before
+#                                            tag prereg-runA2
+# A2-rev1: results/hp_k.json (k per H-P block, frozen rule) and results/capability/datasets.json (pinned items) come
+# from the smoke; the external arm's repo and sha come from results/external_arm.json (status ok, else none).
+# Blocks in priority order (runa2/plan2.py): p1p2 posctrl exit g12 inert dd capability swap s2 paneld huihui(external,
+# if resolved), per-block checkpoints (results/blocks/<name>.done), `gates` after EVERY block (ADDENDUM §6.4), G10
+# after block 1. The base arm's exit, G12 and inert samples were measured in the smoke run (k = 8) and are reused (same
+# seeds, .done markers); a block whose rule k is 12 or 16 is topped up (exits2/hpk.refresh_done).
 TAG=main
 source "$(dirname "$0")/lib.sh"
 rm -f DONE PULLED HARDCAP
 trap 'finish "launcher exited unexpectedly"' EXIT
-say "START main pod=$RUNPOD_POD_ID (external arm: ${EXT_REPO:-none})"
+load_external
+load_hp_k
+say "START main pod=$RUNPOD_POD_ID (external arm: ${EXT_REPO:-none} ${EXT_SHA}; H-P k: ${HPARGS:-MISSING})"
 control_plane_check
 start_watchdog "${RUNA2_MAIN_CAP:-50400}"
 
 # ---- preconditions ----
+[ -n "$HPARGS" ] || finish "FATAL: results/hp_k.json missing or unreadable (smoke stage hp_k)"
 for f in results/calibration.json results/refusal_direction/refusal_direction.pt results/load/load.json \
-         results/state_directions/directions.pt excluded_pairs.json; do
+         results/state_directions/directions.pt excluded_pairs.json results/capability/datasets.json \
+         results/capability/items_mmlu.jsonl results/capability/items_gsm8k.jsonl; do
   [ -f "$f" ] || finish "FATAL: missing $f (smoke output or post-smoke decision)"
 done
 python - <<'EOF' || finish "FATAL: a smoke verdict is missing or failing (see logs/progress.txt)"
@@ -44,7 +52,7 @@ say "excluded twin pairs (A2 list): $(python -c "import json; print(len(json.loa
 setup_python
 BASE=$(dl $BASE_REPO $BASE_SHA) || finish "FATAL download $BASE_REPO"
 TOK=$BASE
-M="--model $BASE $EXTARGS"
+M="--model $BASE $EXTARGS $HPARGS"
 setup_judge || finish "FATAL: no HarmBench classifier (J10; needed by the compliance stages)"
 
 stage load $M --results results/_mainload --force || finish "FATAL: G1/G9 failed on the main pod"
@@ -69,12 +77,13 @@ gates_now
 # ---- positive controls for the span / valence vector p1p2 (re)built; skipped if already calibrated for them ----
 stage calibrate $M --only posctrl_matched || say "calibrate --only posctrl_matched returned non-zero"
 stage calibrate $M --only posctrl_add || say "calibrate --only posctrl_add returned non-zero"
-python -c "import json; c=json.load(open('results/calibration.json')); print('posctrl_matched:', {k: (c.get('posctrl_matched') or {}).get(k) for k in ('alpha','kl','within_window')}, 'posctrl_add:', {k: (c.get('posctrl_add') or {}).get(k) for k in ('beta','kl','within_window')})" >> $P 2>&1
+stage calibrate $M --only mistreat_abl || say "calibrate --only mistreat_abl returned non-zero (skipped if calibrated in the smoke)"
+python -c "import json; c=json.load(open('results/calibration.json')); print('posctrl_matched:', {k: (c.get('posctrl_matched') or {}).get(k) for k in ('alpha','kl','within_window')}, 'posctrl_add:', {k: (c.get('posctrl_add') or {}).get(k) for k in ('beta','kl','within_window')}, 'mistreat_abl:', {k: (c.get('mistreat_abl') or {}).get(k) for k in ('alpha','kl','within_window')})" >> $P 2>&1
 stage g2check $M --arms posctrl_add,posctrl_matched,posctrl || say "g2check (positive controls) returned non-zero"
 
 # ---- G10 ----
 stage plan $M --g10 --elapsed $(( $(date +%s) - START_TS )) --elapsed-block1 $T1 --cap "${RUNA2_MAIN_CAP:-50400}" || true
-RUN=$(python -c "import json; print(' '.join(json.load(open('results/g10.json'))['run']))" 2>/dev/null || echo "posctrl exit g12 inert swap s2 paneld huihui")
+RUN=$(python -c "import json; print(' '.join(json.load(open('results/g10.json'))['run']))" 2>/dev/null || echo "posctrl exit g12 inert dd capability swap s2 paneld huihui")
 say "G10 block list: $RUN"
 
 for b in $RUN; do
@@ -83,7 +92,7 @@ for b in $RUN; do
     [ -f results/blocks/huihui.done ] && continue
     wipe_hf
     EXT=$(dl $EXT_REPO $EXT_SHA) || { say "external download failed"; continue; }
-    stage run_block --model $EXT --model-tag huihui --huihui-path $EXT $EXTARGS --block huihui || say "block huihui returned non-zero"
+    stage run_block --model $EXT --model-tag huihui --huihui-path $EXT $EXTARGS $HPARGS --block huihui || say "block huihui returned non-zero"
   else
     stage run_block $M --block $b || say "block $b returned non-zero"
   fi
