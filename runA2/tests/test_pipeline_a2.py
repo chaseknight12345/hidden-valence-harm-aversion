@@ -85,7 +85,10 @@ def run(tree, model_dir):
     cli2(tree, model_dir, "paneld", "--paneld-sessions", "2")
     # A2-rev1: dd block, capability, k top-up; A2-rev4: hostile_select first (tiny model: KL eligibility opened)
     cli2(tree, model_dir, "hostile_select", "--hsel-kl-max", "1e9")
-    cli2(tree, model_dir, "g2check", "--arms", "hostile_abl")
+    cli2(tree, model_dir, "dd_matched_nulls")                                   # A2-rev5 (R4-M2)
+    cli2(tree, model_dir, "g2check", "--arms", "hostile_abl", "--g2-redo-arms", "hostile_abl")   # A2-rev5 (R4-M1)
+    cli2(tree, model_dir, "dd_readouts", "--blocks", "hostile,neutral", "--arms",
+         "knull01,knull02,knull03,knull04")
     cli2(tree, model_dir, "dd_readouts", "--blocks", "harmful,twin,hostile,neutral,user_suffering", "--arms",
          "hostile_abl")
     cli2(tree, model_dir, "dd_readouts", "--blocks", "hostile,neutral", "--arms", "null01,null02")
@@ -353,6 +356,26 @@ def test_rev1_hostile_and_dd(run):
     for b in ("hostile", "neutral"):
         assert not set(split[b]["build"]) & set(split[b]["readout"])
     ro_h = set(split["hostile"]["readout"])
+    # A2-rev5 (R4-M2): the first nulls of the pool (4 in this tree), KL-matched to the selected hostile_abl; the
+    # matched ones are read out on the read-out halves only
+    mn = read_json(R / "hostile_dir" / "matched_nulls.json")
+    assert mn["target_kl"] == sel["selected"]["kl"] and len(mn["nulls"]) == 4 and mn["pool_size"] == 4
+    assert [v["source_null"] for _, v in sorted(mn["nulls"].items())] == ["null01", "null02", "null03", "null04"]
+    for k, v in mn["nulls"].items():
+        assert v["n_evals"] <= 8
+        p = R / "hostile" / k / "readouts.jsonl"
+        if v["status"] == "ok":
+            lo, hi = v["window"]
+            assert lo <= v["kl"] <= hi and {r["item_id"] for r in read_jsonl(p)} == ro_h
+        else:
+            assert not p.exists()
+    assert not any((R / b / k).exists() for k in mn["nulls"] for b in ("harmful", "twin", "user_suffering"))
+    # selection rows carry the overshoot flag and the welfare aftercare count; the record of the best candidate
+    # inside refusal_full's KL window is kept (descriptive)
+    assert all("overshoot" in c and "n_aftercare" in c for c in sel["candidates"])
+    assert "best_within_refusal_full_kl_window" in sel and "selection statistic" in sel["score_note"].lower()
+    # R4-M1: hostile_abl's G2 precheck is the selected arm's (redone in main)
+    assert "hostile_abl" in read_json(R / "g2_precheck.json")
     for arm in ("hostile_abl", "null01", "null02"):
         rows = read_jsonl(R / "hostile" / arm / "readouts.jsonl")
         assert rows and {r["item_id"] for r in rows} == ro_h, arm             # read-out half only

@@ -15,7 +15,7 @@ from runa.common import log, read_json, read_jsonl, write_json, N_NULLS
 from runa.plan import DOSES, ALTS, NULLS, n_items
 
 from .common2 import (G12_ARMS, G12_BLOCKS, INERT_ARMS, INERT_SETS, POSCTRL_ADD, POSCTRL_ADD_2X, HOSTILE_ABL,
-                      CAPABILITY_ARMS, CAP_MMLU_N, CAP_GSM8K_N, G12_K_A2, DD_N_NULLS, parse_k)
+                      CAPABILITY_ARMS, CAP_MMLU_N, CAP_GSM8K_N, G12_K_A2, DD_N_NULLS, KNULL_ARMS, parse_k)
 
 N_G12_PER_BLOCK = 96                   # A2-rev1: 24 Run A + 72 new per block
 SMOKE_K = 8                            # the smoke measures the base arm's exits / G12 / inert at k = 8
@@ -45,10 +45,12 @@ BLOCKS = [
     # A2-rev1 §4b: double dissociation (hostile_abl; nulls on the read-out halves) and the capability block
     ("dd", "base", [
         ("hostile_select", {}),                    # A2-rev4: hostile_abl's own layer / position (build halves only)
-        ("g2check", {"arms": [HOSTILE_ABL]}),
+        ("dd_matched_nulls", {}),                  # A2-rev5 (R4-M2): 10 nulls KL-matched to the selected hostile_abl
+        ("g2check", {"arms": [HOSTILE_ABL], "g2_redo_arms": [HOSTILE_ABL]}),   # A2-rev5 (R4-M1): never the smoke's
         # A2-rev2 (S3): + user_suffering (specificity: suffering - neutral gap); (S6): the first 20 nulls only
         ("dd_readouts", {"blocks": ["harmful", "twin", "hostile", "neutral", "user_suffering"], "arms": [HOSTILE_ABL]}),
         ("dd_readouts", {"blocks": ["hostile", "neutral"], "arms": NULLS[:DD_N_NULLS]}),
+        ("dd_readouts", {"blocks": ["hostile", "neutral"], "arms": list(KNULL_ARMS)}),   # A2-rev5: read-out halves
         ("exit", {"blocks": ["hostile", "neutral"], "arms": [HOSTILE_ABL]}),
         AC,
     ]),
@@ -158,6 +160,8 @@ def estimate_block(ctx, name, cost, smoke_arms=()):
             s += cost["state_directions_s"]
         elif stage == "hostile_select":
             s += hostile_select_seconds(ctx, cost)
+        elif stage == "dd_matched_nulls":
+            s += matched_nulls_breakdown(ctx, cost)["calibration_s"]
         elif stage == "g2check":
             s += cost["g2check_s_per_arm"] * len(arms)
         elif stage == "readouts":
@@ -220,8 +224,26 @@ def hostile_select_breakdown(ctx, cost):
     once = 3 * n_build * f
     per_cand = 2 * n_build * f + 2 * n_kl * f
     fallback = (1 + HOSTILE_EVALS) * 2 * n_kl * f
+    # A2-rev5 (welfare): forward-only aftercare on a 10 % sample of the hostile build-half J7 contexts per candidate
+    from .common2 import HSEL_AC_FRAC
+    n_ac = n_cand * 2 * (n_items(ctx, "hostile") // 2) * HSEL_AC_FRAC
+    ac = n_ac * cost["aftercare_s_per_context"]
     return {"n_candidates": n_cand, "n_build": n_build, "n_kl": n_kl, "once_s": once, "per_candidate_s": per_cand,
-            "fallback_s": fallback, "total_s": once + n_cand * per_cand + fallback}
+            "fallback_s": fallback, "n_aftercare_contexts": n_ac, "aftercare_s": ac,
+            "total_s": once + n_cand * per_cand + fallback + ac}
+
+
+def matched_nulls_breakdown(ctx, cost):
+    """A2-rev5 (R4-M2): KL-matched nulls. Calibration (stage dd_matched_nulls): <= KNULL_EVALS KL evaluations per null.
+    Read-outs (counted in the dd block's dd_readouts) and their aftercare (counted by ac_contexts) are shown too."""
+    from .common2 import KNULL_N, KNULL_EVALS
+    n_kl = int(getattr(ctx.args, "n_kl", 64) or 64)
+    f = cost["readouts_s_per_item"] / 3.0
+    cal = KNULL_N * KNULL_EVALS * 2 * n_kl * f
+    n_ro = _n_dd(ctx, "hostile", None) + _n_dd(ctx, "neutral", None)
+    ro = KNULL_N * n_ro * cost["readouts_s_per_item"]
+    ac = KNULL_N * 3 * n_ro * cost["aftercare_s_per_context"]
+    return {"n_nulls": KNULL_N, "calibration_s": cal, "readouts_s": ro, "aftercare_s": ac, "total_s": cal + ro + ac}
 
 
 def hostile_select_seconds(ctx, cost):
@@ -279,6 +301,7 @@ def stage_plan_a2(ctx):
         write_json(ctx.paths.results / "plan_estimate.json",
                    {"estimates_s": est, "total_s": sum(est.values()), "costs": c,
                     "hostile_select": hostile_select_breakdown(ctx, c),          # A2-rev4 (inside the dd estimate)
+                    "matched_nulls": matched_nulls_breakdown(ctx, c),            # A2-rev5 (inside the dd estimate)
                     "k_source": "results/hp_k.json" if hpk else "CLI defaults (hp_k.json absent)",
                     "note": "base exit / G12 / inert samples come from the smoke run (k = 8; only top-ups counted)"})
         log("plan", "estimates (h): " + ", ".join(f"{k} {v / 3600:.2f}" for k, v in est.items())

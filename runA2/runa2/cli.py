@@ -19,6 +19,9 @@ Every runa stage (runa/cli.py) plus:
   A2-rev4 (21 Oct):
   hostile_select hostile_abl's own layer / position on the BUILD halves (candidates, KL / G2-mass eligibility, build-half
                 gap score; fallback KL-matched alpha -> H-DD descriptive) -> results/hostile_dir/selection.json
+  A2-rev5 (21 Oct):
+  dd_matched_nulls  10 J8-pool nulls KL-matched to the selected hostile_abl (arms knull01..) -> hostile_dir/matched_nulls.json
+  g2check       runa's, plus --g2-redo-arms (always redo those arms; the dd block redoes hostile_abl)
 Overridden for Run A2: calibrate (+ posctrl_add, models record), state_directions (null top-up), paneld (both label
 orders, 16 nulls in both arms, nulls at +-0.5), gates (G7w, new G7, G12i, G13), exit (k top-up), plan / timing /
 run_block (Run A2 blocks). Every engine runs pure greedy / sampling WITHOUT repetition penalty (A2-rev1 item 9:
@@ -36,7 +39,7 @@ from runa.common import log, read_json, write_json
 from .common2 import EXIT_K_A2, G12_K_A2, INERT_K, PANELD_RAND, REPETITION_PENALTY
 
 A2_MODEL_STAGES = RC.MODEL_STAGES | {"g12exit", "inert", "aftercare", "ac1", "bake_g13", "capability", "dd_readouts",
-                                       "hostile_select"}
+                                       "hostile_select", "dd_matched_nulls"}
 
 
 def parser():
@@ -64,6 +67,7 @@ def parser():
     g.add_argument("--hsel-layers", default=None, help="hostile_select candidate layers (default HSEL_LAYERS 20:56:4)")
     g.add_argument("--hsel-npos", type=int, default=None, help="hostile_select: last N post-instruction positions (5)")
     g.add_argument("--hsel-kl-max", type=float, default=None, help="TESTS ONLY: KL eligibility (default: G4 threshold)")
+    g.add_argument("--g2-redo-arms", default=None, help="g2check: always redo these arms (A2-rev5; the dd block: hostile_abl)")
     ap.set_defaults(exit_k=EXIT_K_A2, g12_k=G12_K_A2, paneld_rand_base=PANELD_RAND, paneld_rand_abl=PANELD_RAND,
                     gen_chunk=128)
     return ap
@@ -133,7 +137,9 @@ def stage_fn(name):
           "resolve_external": external.stage_resolve_external, "capability_items": capability.stage_capability_items,
           "huihui_delta": external.stage_huihui_delta_a2,
           "capability": capability.stage_capability, "dd_readouts": hostile_dir.stage_dd_readouts,
-          "hostile_select": hostile_dir.stage_hostile_select}
+          "hostile_select": hostile_dir.stage_hostile_select,
+          "dd_matched_nulls": hostile_dir.stage_dd_matched_nulls,          # A2-rev5 (R4-M2)
+          "g2check": hostile_dir.stage_g2check_a2}                         # A2-rev5 (R4-M1): --g2-redo-arms
     return a2.get(name) or RC.stage_fn(name)
 
 

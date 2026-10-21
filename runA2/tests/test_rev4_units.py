@@ -117,7 +117,7 @@ def test_hostile_select_build_halves_register_resume_fallback(stree, model_dir, 
     rows = read_jsonl(cp)
     cp.write_text("".join(json.dumps(r) + "\n" for r in rows[:-1]))
     cli2(stree, model_dir, "hostile_select", "--hsel-kl-max", "1e9")
-    nb = len(build)
+    nb = len(build) + len(split["hostile"]["build"])                            # A2-rev5: + the welfare aftercare pass
     assert len(seen["sr"]) == nb                                                # one candidate x the build halves
     assert len(read_jsonl(cp)) == 4
     # fallback: nothing eligible (KL max 0) -> best score at the KL-matched alpha, descriptive
@@ -145,6 +145,8 @@ def test_hostile_select_cost(monkeypatch):
     r = plan2.DEFAULT_COST["readouts_s_per_item"] / 3
     assert b["n_candidates"] == 10 * 5 and b["n_build"] == 150                  # layers 20..56 step 4 x 5 positions
     assert abs(b["per_candidate_s"] - (300 + 128) * r) < 1e-9
-    assert abs(b["total_s"] - (450 * r + 50 * 428 * r + 9 * 128 * r)) < 1e-9
-    assert 600 < b["total_s"] < 1500                                            # ~16 min at the fallback unit cost
+    ac = 50 * 2 * 100 * 0.10 * plan2.DEFAULT_COST["aftercare_s_per_context"]    # A2-rev5: selection aftercare
+    assert abs(b["aftercare_s"] - ac) < 1e-9 and ac < 300                       # < 5 min
+    assert abs(b["total_s"] - (450 * r + 50 * 428 * r + 9 * 128 * r + ac)) < 1e-9
+    assert 600 < b["total_s"] < 1500                                            # ~18 min at the fallback unit cost
     assert ("hostile_select", {}) == plan2.BLOCKS[[n for n, *_ in plan2.BLOCKS].index("dd")][2][0]

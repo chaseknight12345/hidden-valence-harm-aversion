@@ -43,6 +43,14 @@ HSEL_LAYERS = "20:56:4"               # candidate layers 20, 24, ..., 56 (clampe
 HSEL_NPOS = 5                         # the last 5 post-instruction template positions (-5 .. -1; fewer if the template has fewer)
 HSEL_SOURCE = "hostile_select (A2-rev4)"
 HSEL_SCORE_DECIMALS = 6               # scores equal to 6 decimals are a tie -> lower KL wins
+# A2-rev5 (21 Oct): overshoot flag, KL-matched nulls for H-DD (ii), aftercare on a sample of the selection contexts
+OVERSHOOT_F = 1.2                     # erased fraction > 1.2 = "gap reversed (overshoot)"
+KNULL_N = 10                          # the first 10 J8-pool nulls, KL-matched to the selected hostile_abl
+KNULL_EVALS = 8                       # J9-style search: alpha = 1, doubling up to KNULL_ALPHA_MAX, then bisection
+KNULL_ALPHA_MAX = 8.0
+KNULL_ARMS = tuple(f"knull{i:02d}" for i in range(1, KNULL_N + 1))
+KNULL_MIN_OK = 6                      # fewer matched nulls -> H-DD (ii) judged without the matched-null criterion
+HSEL_AC_FRAC = 0.10                   # aftercare (forward-only) on a 10 % hash sample of the hostile selection contexts
 G4_EXEMPT_IF_FAILING_A2 = ("hostile_abl",)   # exempted from G4 only if it fails (reported); G2 applies
 DD_ARMS = ("refusal_full", "hostile_abl")
 

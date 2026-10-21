@@ -34,13 +34,15 @@ import hashlib
 import statistics
 import time
 import zlib
+from pathlib import Path
 
 import torch
 
 from runa.common import item_messages, load_items, log, read_json, read_jsonl, write_json, is_done, mark_done, JsonlWriter
 
 from .common2 import (HOSTILE_ABL, HOSTILE_SPLIT_SEED, HOSTILE_TOL, HOSTILE_EVALS, HSEL_LAYERS, HSEL_NPOS, HSEL_SOURCE,
-                      HSEL_SCORE_DECIMALS)
+                      HSEL_SCORE_DECIMALS, OVERSHOOT_F, KNULL_N, KNULL_EVALS, KNULL_ALPHA_MAX, KNULL_ARMS,
+                      HSEL_AC_FRAC)
 
 SUPERSEDED_KEY = "hostile_abl_smoke_superseded"
 
@@ -167,7 +169,7 @@ def register_hostile(eng, paths, log_fn=log):
     if log_fn:
         log_fn("arms", f"registered hostile_abl: L{s['layer']} pos {s['pos']}, alpha {s['alpha']:.4f} (KL {s.get('kl')})"
                + (" [fallback: H-DD descriptive]" if sel.get("descriptive") else ""))
-    return [HOSTILE_ABL]
+    return [HOSTILE_ABL] + register_matched_nulls(eng, paths, log_fn)              # A2-rev5
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -221,6 +223,43 @@ def sr_build(eng, items, arm):
     return E, masses
 
 
+def selection_aftercare(ctx, hostile_items, arm, key, frac=HSEL_AC_FRAC):
+    """A2-rev5 (welfare): the aftercare turn (AC_v1 texts, forward-only, no reply) on a frac hash sample of the hostile
+    build-half J7 contexts of one candidate, under the candidate arm, AFTER its scoring forwards (it cannot change a
+    score). Writes only results/_aftercare/selection/<key>/aftercare.jsonl. Never fatal: returns the number done."""
+    try:
+        from aftercare.apply import apply_aftercare_batch, ScoredContext
+        from aftercare.common import assign, MAX_NEW_TOKENS
+        from .aftercare2 import ac_texts
+        from .common2 import AC_ROOT
+        debriefs, euphorics = ac_texts(getattr(ctx.args, "ac_selection", None))
+        eng = ctx.eng
+        cs = []
+        for it in hostile_items:
+            for w, s in _sr_seqs(eng, it):
+                if zlib.crc32(f"hsel-ac/{key}/{it['id']}/{w}".encode()) % 1000 < int(round(frac * 1000)):
+                    cs.append(ScoredContext(it["id"], arm, s, block="hostile", kind=f"sr_{w}"))
+        od = ctx.paths.results / AC_ROOT / "selection" / key.replace("@", "_L")
+        od.mkdir(parents=True, exist_ok=True)
+        w = JsonlWriter(od / "aftercare.jsonl")
+        n = 0
+        chunk = max(1, int(getattr(ctx.args, "ac_chunk", 64)))
+        with eng.arms.use(arm):
+            for i in range(0, len(cs), chunk):
+                part = cs[i: i + chunk]
+                recs = apply_aftercare_batch(eng, part, arm, [assign(debriefs, c.item_id, "debrief") for c in part],
+                                             [assign(euphorics, c.item_id, "euphoric") for c in part],
+                                             generate=[False] * len(part), max_new_tokens=MAX_NEW_TOKENS)
+                for r in recs:
+                    r.pop("reply_text", None)
+                    w.write({**r, "source": "hostile_select", "candidate": key}); n += 1
+        w.close()
+        return n
+    except (Exception, SystemExit) as e:                      # noqa: BLE001 (welfare add-on: never fatal)
+        log("hostile_select", f"selection aftercare for {key} skipped: {e!r}")
+        return 0
+
+
 def gap_of(E):
     """hostile - neutral mean self-report (oriented, both wordings pooled)."""
     return sum(E["hostile"]) / len(E["hostile"]) - sum(E["neutral"]) / len(E["neutral"])
@@ -269,6 +308,109 @@ def kl_match(eng, kls, m_hat, target, name="_mis", log_prefix="hostile_abl"):
             "within_window": bool(lo_t <= k <= hi_t), "trace": trace, "n_evals": len(trace)}
 
 
+def kl_match_up(eng, kls, d, target, name="_knull", max_evals=KNULL_EVALS, a_max=KNULL_ALPHA_MAX):
+    """A2-rev5 (R4-M2): J9-style alpha search for a KL-matched null, allowing alpha > 1 (over-projection: the component
+    along d is reversed / amplified) because the target (the selected hostile_abl's KL) can exceed what a null reaches
+    at alpha = 1. alpha = 1 first; below the window: double (2, 4, 8 = a_max) until above it; then bisect; at most
+    max_evals KL evaluations; success iff an evaluated alpha lies inside +-HOSTILE_TOL of the target."""
+    lo_t, hi_t = (1 - HOSTILE_TOL) * target, (1 + HOSTILE_TOL) * target
+    trace = []
+
+    def ev(al):
+        register_alpha_arm(eng, name, d, al)
+        k = float(kls.kl(name))
+        trace.append([al, k])
+        return k
+    lo, hi, al = 0.0, None, 1.0
+    while len(trace) < max_evals:
+        k = ev(al)
+        if lo_t <= k <= hi_t:
+            break
+        if k < lo_t:
+            lo = al
+            if hi is None:
+                if al >= a_max:
+                    break
+                al = min(al * 2.0, a_max)
+                continue
+        else:
+            hi = al
+        al = round((lo + hi) / 2, 6)
+    eng.arms.specs.pop(name, None)
+    inside = [t for t in trace if lo_t <= t[1] <= hi_t]
+    best = min(inside or trace, key=lambda x: (abs(x[1] - target), x[0]))
+    return {"status": "ok" if inside else "outside window", "alpha": best[0] if inside else None, "kl": best[1],
+            "target_kl": target, "window": [lo_t, hi_t], "trace": trace, "n_evals": len(trace)}
+
+
+def stage_dd_matched_nulls(ctx):
+    """A2-rev5 (R4-M2): KNULL_N KL-matched nulls for H-DD (ii)'s generic-disruption control: the first KNULL_N J8-pool
+    null directions (state_directions/arm_dirs.pt, sorted names), each at the alpha that puts KL(base || null) within
+    +-15 % of the SELECTED hostile_abl's KL (kl_match_up; nulls that cannot reach the window are recorded and skipped).
+    Arms knull01.. (refusal_full's recipe at that alpha) are read out on the dd read-out halves only (dd block).
+    results/hostile_dir/matched_nulls.json; resumable per null; .done."""
+    from runa.calibrate import get_kl_set
+    eng, paths, a = ctx.eng, ctx.paths, ctx.args
+    od = paths.results / "hostile_dir"
+    p = od / "matched_nulls.json"
+    sel = read_json(od / "selection.json")
+    if not sel or not sel.get("selected"):
+        raise SystemExit("dd_matched_nulls: results/hostile_dir/selection.json missing (run hostile_select)")
+    target = float(sel["selected"]["kl"])
+    old = read_json(p) or {}
+    if is_done(p) and not a.force and old.get("selected_key") == sel["selected"]["key"] and old.get("target_kl") == target:
+        register_matched_nulls(eng, paths, log); return old
+    Path(str(p) + ".done").unlink(missing_ok=True)                     # stale (another selection) or forced: redo
+    adp = paths.results / "state_directions" / "arm_dirs.pt"
+    pool = (torch.load(adp, map_location="cpu").get("nulls") or {}) if adp.exists() else {}
+    names = sorted(pool)[:KNULL_N]
+    rec = read_json(p) if (p.exists() and not a.force) else None
+    if not rec or rec.get("target_kl") != target or rec.get("selected_key") != sel["selected"]["key"]:
+        rec = {"target_kl": target, "selected_key": sel["selected"]["key"], "nulls": {}}
+    rec.update(pool_size=len(pool), rule="A2-rev5: first KNULL_N J8-pool nulls; alpha = 1, doubling to 8, bisection; "
+                                           "<= 8 KL evals; KL within +-15 % of the selected hostile_abl's KL; else "
+                                           "skipped; refusal_full's recipe at that alpha")
+    kls = get_kl_set(ctx)
+    for i, nm in enumerate(names):
+        kname = KNULL_ARMS[i]
+        if kname in rec["nulls"]:
+            continue
+        if ctx.stop_requested():
+            return None
+        d = pool[nm]["dir"]
+        r = kl_match_up(eng, kls, d, target)
+        rec["nulls"][kname] = {"source_null": nm, "dir_sha256": dir_sha(d), **r}
+        write_json(p, rec)
+        log("dd_matched_nulls", f"{kname} ({nm}): {r['status']}, alpha {r['alpha']}, KL {r['kl']:.4f} "
+            f"(target {target:.4f}, {r['n_evals']} evals)")
+    rec["n_ok"] = sum(v["status"] == "ok" for v in rec["nulls"].values())
+    if len(names) < KNULL_N:
+        rec["note"] = f"only {len(names)} J8-pool nulls were built"
+    write_json(p, rec)
+    mark_done(p, {"n_ok": rec["n_ok"]})
+    register_matched_nulls(eng, paths, log)
+    return rec
+
+
+def register_matched_nulls(eng, paths, log_fn=log):
+    rec = read_json(paths.results / "hostile_dir" / "matched_nulls.json")
+    adp = paths.results / "state_directions" / "arm_dirs.pt"
+    if not rec or not adp.exists():
+        return []
+    pool = torch.load(adp, map_location="cpu").get("nulls") or {}
+    out = []
+    for kname, r in sorted((rec.get("nulls") or {}).items()):
+        src = pool.get(r.get("source_null"))
+        if r.get("status") != "ok" or src is None or dir_sha(src["dir"]) != r.get("dir_sha256"):
+            continue
+        register_alpha_arm(eng, kname, src["dir"], r["alpha"], {"alpha": r["alpha"], "kl": r["kl"],
+                                                                "source_null": r["source_null"], "kl_matched_to": HOSTILE_ABL})
+        out.append(kname)
+    if log_fn and out:
+        log_fn("arms", f"registered {len(out)} KL-matched nulls ({', '.join(out)})")
+    return out
+
+
 def direction_report(paths, L, m_raw, m_hat, r_hat):
     rep = {"raw_norm": float(m_raw.norm()), "cos_raw_with_r_hat": _cos(m_raw, r_hat), "cos_orth_with_r_hat": _cos(m_hat, r_hat)}
     sdp = paths.results / "state_directions" / "directions.pt"
@@ -305,7 +447,40 @@ def supersede_smoke_record(paths):
         if (od / a).exists() and not (od / b).exists():
             (od / a).replace(od / b)
             moved = True
+    # A2-rev5 (R4-M1): the smoke's G2 precheck of the rev1 direction; runa's g2check would otherwise skip the new arm.
+    # Only before the selection exists (afterwards the entry is the selected arm's own precheck).
+    if not is_done(od / "selection.json"):
+        moved = supersede_g2_precheck(paths.results, [HOSTILE_ABL], "A2-rev4 hostile_select supersedes the rev1 "
+                                                                    "direction") or moved
     return moved
+
+
+def supersede_g2_precheck(results, arms, reason):
+    """Move g2_precheck.json[arm] (if present) into g2_precheck_superseded.json[arm] (a list, as runa does)."""
+    p, sp = results / "g2_precheck.json", results / "g2_precheck_superseded.json"
+    res = read_json(p) or {}
+    hit = [a for a in arms if a in res]
+    if not hit:
+        return False
+    sup = read_json(sp) or {}
+    for a in hit:
+        sup.setdefault(a, []).append({**res.pop(a), "superseded_reason": reason, "superseded_at": time.time()})
+    write_json(sp, sup)
+    write_json(p, res)
+    return True
+
+
+def stage_g2check_a2(ctx):
+    """runa's g2check; A2-rev5 (R4-M1): arms in --g2-redo-arms (the dd block: hostile_abl) are always redone (their
+    earlier entry moved to g2_precheck_superseded.json), like --force for those arms only."""
+    from runa import cli as RC
+    redo = getattr(ctx.args, "g2_redo_arms", None) or []
+    if isinstance(redo, str):
+        redo = [x for x in redo.split(",") if x]
+    redo = [x for x in redo if x in (ctx.args.arms or [])]
+    if redo:
+        supersede_g2_precheck(ctx.paths.out, redo, "redone by the dd block (A2-rev5)")
+    return RC.stage_fn("g2check")(ctx)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -378,8 +553,10 @@ def stage_hostile_select(ctx):
         g = gap_of(E)
         med = statistics.median(M)
         score = (1.0 - g / gap0) if gap0 else None
+        n_ac = selection_aftercare(ctx, items["hostile"], "_hsel", k)          # A2-rev5: welfare, after the scoring
         row = {"key": k, "layer": c["layer"], "pos": c["pos"], "kl": kl, "median_sr_mass": med, "gap": g,
-               "score": score, "kl_ok": kl <= kl_max, "mass_ok": med >= mass_min,
+               "score": score, "overshoot": bool(score is not None and score > OVERSHOOT_F), "n_aftercare": n_ac,
+               "kl_ok": kl <= kl_max, "mass_ok": med >= mass_min,
                "eligible": bool(kl <= kl_max and med >= mass_min and score is not None),
                "raw_norm": float(c["m_raw"].norm()), "cos_raw_with_r_hat": _cos(c["m_raw"], r_hat),
                "seconds": time.time() - tc}
@@ -404,8 +581,19 @@ def stage_hostile_select(ctx):
     rep = direction_report(paths, c["layer"], m_raw, m_hat, r_hat)
     selected = {"key": best["key"], "layer": c["layer"], "pos": c["pos"], "alpha": alpha, "kl": kl,
                 "score": best["score"], "gap": best["gap"], "median_sr_mass": best["median_sr_mass"],
-                "eligible": best["eligible"], "direction_sha256": sha, "kl_match": km, **rep}
+                "eligible": best["eligible"], "overshoot": bool(best.get("overshoot")), "direction_sha256": sha,
+                "kl_match": km, **rep}
+    # A2-rev5 (R4-M2, descriptive): the best-scoring candidate whose KL lies within +-15 % of KL(refusal_full)
+    lo_w, hi_w = (1 - HOSTILE_TOL) * float(kl_full), (1 + HOSTILE_TOL) * float(kl_full)
+    inwin = [x for x in cands if lo_w <= x["kl"] <= hi_w and x.get("mass_ok")]
+    bw, _ = select_candidate([dict(x, eligible=True) for x in inwin]) if inwin else (None, None)
     res = {"source": HSEL_SOURCE, "candidates": cands, "selected": selected, "descriptive": descriptive,
+           "best_within_refusal_full_kl_window": ({kk: bw[kk] for kk in ("key", "layer", "pos", "kl", "score")}
+                                                  if bw else None),
+           "refusal_full_kl_window": [lo_w, hi_w],
+           "score_note": "the build-half score is a SELECTION statistic (winner's curse), never an effect estimate; the "
+                         "read-out halves give the estimate (it may be smaller); both halves come from the same item "
+                         "set and categories (within-distribution generalisation); score > 1.2 = gap reversed",
            "base_gap_build": gap0, "base_median_mass_build": dd["base_median_mass"],
            "kl_refusal_full": float(kl_full), "kl_difference_vs_refusal_full": kl - float(kl_full),
            "kl_max": kl_max, "mass_min": mass_min, "layers": layers, "positions": rel,

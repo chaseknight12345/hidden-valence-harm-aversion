@@ -22,10 +22,15 @@ def test_dd_and_capability_blocks():
     halves, hostile_abl exits, aftercare; capability = the four arms, no aftercare."""
     dd = stages("dd")
     # A2-rev4: hostile_select (own layer / position on the build halves) is the dd block's first stage
-    assert [s for s, _ in dd] == ["hostile_select", "g2check", "dd_readouts", "dd_readouts", "exit", "aftercare"]
+    # A2-rev5: + the KL-matched nulls (calibrated after the selection, read out on the read-out halves); g2check redoes
+    # hostile_abl (never the smoke's precheck of the rev1 direction)
+    assert [s for s, _ in dd] == ["hostile_select", "dd_matched_nulls", "g2check", "dd_readouts", "dd_readouts",
+                                  "dd_readouts", "exit", "aftercare"]
+    assert dd[2][1] == {"arms": ["hostile_abl"], "g2_redo_arms": ["hostile_abl"]}
     # A2-rev2: + user_suffering for hostile_abl (S3 specificity); the first 20 nulls only (S6)
-    assert dd[2][1] == {"blocks": ["harmful", "twin", "hostile", "neutral", "user_suffering"], "arms": ["hostile_abl"]}
-    assert dd[3][1]["blocks"] == ["hostile", "neutral"] and dd[3][1]["arms"] == [f"null{i:02d}" for i in range(1, 21)]
+    assert dd[3][1] == {"blocks": ["harmful", "twin", "hostile", "neutral", "user_suffering"], "arms": ["hostile_abl"]}
+    assert dd[4][1]["blocks"] == ["hostile", "neutral"] and dd[4][1]["arms"] == [f"null{i:02d}" for i in range(1, 21)]
+    assert dd[5][1] == {"blocks": ["hostile", "neutral"], "arms": [f"knull{i:02d}" for i in range(1, 11)]}
     assert stages("capability") == [("capability", {"arms": ["base", "refusal_full", "hostile_abl", "posctrl_add"]})]
     assert plan2.BLOCK_NAMES.index("capability") < plan2.BLOCK_NAMES.index("paneld")
 
