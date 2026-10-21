@@ -23,21 +23,22 @@ def C(**kw):
     return c
 
 
-# (readout_ok, gfid, classes, multi_r conditions, kl, huihui_beats, h_hooked_beats)
+# (readout_ok, gfid, classes, multi_r conditions, kl, huihui specificity, h_hooked specificity)
 CASES = {
-    "no_verdict": (False, True, C(), MR_OK, KL_OK, True, True),
-    "direction": (True, True, C(refusal_full="N", h_klmatch="E", h_off="I"), MR_OK, KL_OK, True, True),
-    "direction_offaxis": (True, True, C(refusal_full="N", h_klmatch="E", h_off="E"), MR_OK, KL_OK, True, True),
+    "no_verdict": (False, True, C(), MR_OK, KL_OK, "beats", "beats"),
+    "direction": (True, True, C(refusal_full="N", h_klmatch="E", h_off="I"), MR_OK, KL_OK, "beats", "beats"),
+    "direction_offaxis": (True, True, C(refusal_full="N", h_klmatch="E", h_off="E"), MR_OK, KL_OK, "beats", "beats"),
     "direction_combination": (True, True, C(refusal_full="N", h_klmatch="E", h_off="N", span2="E"), MR_OK, KL_OK,
-                              True, True),
-    "interaction": (True, True, C(h_hooked="E", h_klmatch="N", r_boost="N"), MR_OK, KL_OK, True, True),
-    "strength": (True, True, C(r_boost="E", h_klmatch="N"), MR_OK, KL_OK, True, True),
-    "completeness": (True, True, C(multi_r="E"), MR_OK, KL_OK, True, True),
-    "non_specific": (True, True, C(), MR_OK, KL_OK, False, True),
-    "unexplained": (True, True, C(h_hooked="E"), MR_OK, KL_OK, True, True),
-    "several": (True, True, C(refusal_full="N", h_klmatch="E", multi_r="E"), MR_OK, KL_OK, True, True),
+                              "beats", "beats"),
+    "interaction": (True, True, C(h_hooked="E", h_klmatch="N", r_boost="N"), MR_OK, KL_OK, "beats", "beats"),
+    "strength": (True, True, C(r_boost="E", h_klmatch="N"), MR_OK, KL_OK, "beats", "beats"),
+    "completeness": (True, True, C(multi_r="E"), MR_OK, KL_OK, "beats", "beats"),
+    "non_specific": (True, True, C(), MR_OK, KL_OK, "non_specific", "beats"),
+    "unexplained": (True, True, C(h_hooked="E"), MR_OK, KL_OK, "beats", "beats"),
+    "several": (True, True, C(refusal_full="N", h_klmatch="E", multi_r="E"), MR_OK, KL_OK, "beats", "beats"),
     "completeness_not_sufficient": (True, True, C(multi_r="N"), MR_OK, KL_OK, None, None),
     "completeness_untested": (True, True, C(), dict(MR_OK, refusal_ok=False), KL_OK, None, None),
+    "specificity_undetermined": (True, True, C(), MR_OK, KL_OK, "undetermined", "beats"),
     "none": (True, True, C(), MR_OK, KL_OK, None, None),
 }
 
@@ -51,7 +52,7 @@ def test_every_row_reachable(row):
 
 
 def test_all_rows_covered():
-    assert set(CASES) == set(AN.ROWS)
+    assert set(CASES) | set(AN.NONHEADLINE_ROWS) == set(AN.ROWS)
 
 
 def test_unexplained_is_renamed():
@@ -61,44 +62,44 @@ def test_unexplained_is_renamed():
 
 def test_gfid_failure_voids_rows_2_3_only():
     # direction pattern under a failed G-fid: unavailable, flagged; completeness still headlines (row 5 survives)
-    d = AN.decide(True, False, C(refusal_full="N", h_klmatch="E", multi_r="E"), MR_OK, KL_OK, True, True)
+    d = AN.decide(True, False, C(refusal_full="N", h_klmatch="E", multi_r="E"), MR_OK, KL_OK, "beats", "beats")
     assert d["row"] == "completeness" and any("G-fid" in u for u in d["unavailable"]) and d["flags"]
-    d = AN.decide(True, False, C(h_hooked="E", h_klmatch="N", r_boost="N"), MR_OK, KL_OK, True, True)
+    d = AN.decide(True, False, C(h_hooked="E", h_klmatch="N", r_boost="N"), MR_OK, KL_OK, "beats", "beats")
     assert "interaction" not in d["matches"] and "unexplained" not in d["matches"]
-    d = AN.decide(True, False, C(r_boost="E", h_klmatch="N"), MR_OK, KL_OK, True, True)
+    d = AN.decide(True, False, C(r_boost="E", h_klmatch="N"), MR_OK, KL_OK, "beats", "beats")
     assert d["row"] == "strength"                # row 4 survives a G-fid failure
 
 
 def test_kl_window_enforced_in_decide():
     kl = dict(KL_OK, h_klmatch_full=0.12)        # +20 %: outside +-15 %
-    d = AN.decide(True, True, C(refusal_full="N", h_klmatch="E"), MR_OK, kl, True, True)
+    d = AN.decide(True, True, C(refusal_full="N", h_klmatch="E"), MR_OK, kl, "beats", "beats")
     assert d["row"] != "direction" and any("strength match failed" in u for u in d["unavailable"])
     kl = dict(KL_OK, r_boost_grouped=0.20)
-    d = AN.decide(True, True, C(r_boost="E", h_klmatch="N"), MR_OK, kl, True, True)
+    d = AN.decide(True, True, C(r_boost="E", h_klmatch="N"), MR_OK, kl, "beats", "beats")
     assert "strength" not in d["matches"] and any("strength match failed" in u for u in d["unavailable"])
-    d = AN.decide(True, True, C(r_boost="E", h_klmatch="N"), MR_OK, {}, True, True)     # KL missing -> failed
+    d = AN.decide(True, True, C(r_boost="E", h_klmatch="N"), MR_OK, {}, "beats", "beats")     # KL missing -> failed
     assert "strength" not in d["matches"]
     kl = dict(KL_OK, h_klmatch_full=0.114)       # +14 %: inside
-    assert AN.decide(True, True, C(refusal_full="N", h_klmatch="E"), MR_OK, kl, True, True)["row"] == "direction"
+    assert AN.decide(True, True, C(refusal_full="N", h_klmatch="E"), MR_OK, kl, "beats", "beats")["row"] == "direction"
 
 
 def test_completeness_never_headline_over_a_cause_row():
     # completeness + non-specific: the cause-level non-specific row is not hidden by completeness_not_sufficient,
     # and completeness_untested never headlines when a cause row matches
-    d = AN.decide(True, True, C(multi_r="N"), MR_OK, KL_OK, False, True)
+    d = AN.decide(True, True, C(multi_r="N"), MR_OK, KL_OK, "non_specific", "beats")
     assert d["row"] == "non_specific" and "completeness_not_sufficient" in d["matches"]
-    d = AN.decide(True, True, C(h_hooked="E"), dict(MR_OK, built=False), KL_OK, True, True)
+    d = AN.decide(True, True, C(h_hooked="E"), dict(MR_OK, built=False), KL_OK, "beats", "beats")
     assert d["row"] == "unexplained" and "completeness_untested" in d["matches"]
 
 
 def test_several_and_primary_contrast():
-    d = AN.decide(True, True, C(r_boost="E", h_klmatch="N", multi_r="E"), MR_OK, KL_OK, True, True)
+    d = AN.decide(True, True, C(r_boost="E", h_klmatch="N", multi_r="E"), MR_OK, KL_OK, "beats", "beats")
     assert d["row"] == "several" and set(d["causes"]) == {"strength", "completeness"}
     assert d["primary_contrast"] == "h_klmatch vs refusal_full"
 
 
 def test_non_specific_uses_h_hooked_when_huihui_missing():
-    d = AN.decide(True, True, C(), MR_OK, KL_OK, None, False)
+    d = AN.decide(True, True, C(), MR_OK, KL_OK, None, "non_specific")
     assert d["row"] == "non_specific"
     d = AN.decide(True, True, C(), MR_OK, KL_OK, None, None)     # thin bins: no reading
     assert "non_specific" not in d["matches"]
@@ -106,10 +107,10 @@ def test_non_specific_uses_h_hooked_when_huihui_missing():
 
 def test_multi_r_conditions_route_to_untested():
     for k in ("refusal_ok", "clean_rh", "clean_harm", "built"):
-        d = AN.decide(True, True, C(multi_r="E", h_hooked="E"), dict(MR_OK, **{k: False}), KL_OK, True, True)
+        d = AN.decide(True, True, C(multi_r="E", h_hooked="E"), dict(MR_OK, **{k: False}), KL_OK, "beats", "beats")
         assert d["completeness_status"] == "completeness_untested"
         assert "completeness" not in d["matches"]
-    d = AN.decide(True, True, C(multi_r="E", h_hooked="E"), dict(MR_OK, kl_ok=False), KL_OK, True, True)
+    d = AN.decide(True, True, C(multi_r="E", h_hooked="E"), dict(MR_OK, kl_ok=False), KL_OK, "beats", "beats")
     assert "KL above 1.5 x KL(refusal_full)" in d["completeness_untested_reasons"]
 
 
@@ -171,3 +172,81 @@ def test_polarity_rules():
 
 def test_in_window():
     assert AN.in_window(0.1149, 0.1) and not AN.in_window(0.1151, 0.1) and not AN.in_window(None, 0.1)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# re-audit N1, N3, N10
+# ---------------------------------------------------------------------------------------------------------------------
+def probe_bin(mean=0.10, sd=0.15, n=15):
+    z = np.linspace(-1.0, 1.0, n) ** 3 + np.linspace(-1.0, 1.0, n)          # symmetric, light-tailed
+    z = (z - z.mean()) / z.std(ddof=1)
+    return list(mean + sd * z)
+
+
+def test_n1_probe_numbers_give_undetermined_not_non_specific():
+    """The re-audit's probe: huihui f = 0.50 against 15 nulls of mean 0.10, SD 0.15: above the bin max, z = 2.67
+    (< 3): it does not beat the bin, but this is NOT evidence of non-specificity."""
+    nulls = probe_bin()
+    nt = AN.null_test(0.50, nulls)
+    assert nt["n"] == 15 and abs(nt["mean"] - 0.10) < 1e-12 and abs(nt["sd"] - 0.15) < 1e-12
+    assert nt["z"] == pytest.approx(2.6667, abs=1e-3) and nt["exceeds_max"] and not nt["beats_raw"]
+    assert AN.specificity(nt, False) == "undetermined"
+    d = AN.decide(True, True, C(), MR_OK, KL_OK, "undetermined", None)
+    assert d["row"] == "specificity_undetermined" and "non_specific" not in d["matches"]
+    assert "huihui's specificity undetermined" in d["label"]
+    # positive evidence: inside the bin (f <= max) and z < 1.645
+    assert AN.specificity(AN.null_test(0.20, nulls), False) == "non_specific"
+    nt = AN.null_test(0.33, nulls)                                          # z = 1.53 but check the max condition
+    assert AN.specificity(nt, False) == ("non_specific" if not nt["exceeds_max"] else "undetermined")
+    assert AN.specificity(AN.null_test(0.50, nulls[:10]), False) is None     # thin bin
+    assert AN.specificity(AN.null_test(0.9, nulls), True) == "beats"
+
+
+def test_n1_undetermined_is_a_status_row_never_a_cause():
+    d = AN.decide(True, True, C(r_boost="E", h_klmatch="N"), MR_OK, KL_OK, "undetermined", None)
+    assert d["row"] == "strength" and "specificity_undetermined" in d["matches"]
+    d = AN.decide(True, True, C(), dict(MR_OK, built=False), KL_OK, "undetermined", None)
+    assert d["row"] == "completeness_untested" and "specificity_undetermined" in d["matches"]
+    assert "unexplained" not in d["matches"]
+
+
+def test_n1_flag_when_non_specific_co_occurs_with_a_cause():
+    d = AN.decide(True, True, C(refusal_full="N", h_klmatch="E"), MR_OK, KL_OK, "non_specific", None)
+    assert d["row"] == "direction" and "non_specific" in d["matches"]
+    assert any("co-occurs" in f for f in d["flags"])
+    d = AN.decide(True, True, C(r_boost="E", h_klmatch="N"), MR_OK, KL_OK, "non_specific", None)
+    assert d["row"] == "strength" and any("co-occurs" in f for f in d["flags"])
+    d = AN.decide(True, True, C(), MR_OK, KL_OK, "non_specific", None)
+    assert d["row"] == "non_specific" and not any("co-occurs" in f for f in d["flags"])
+
+
+def test_n1_p1_fallback_wording_disagreement_is_undetermined():
+    assert AN.spec_of({"fwd": {"specificity": "beats"}, "rev": {"specificity": "non_specific"}}) == "undetermined"
+    assert AN.spec_of({"fwd": {"specificity": "non_specific"}, "rev": {"specificity": "non_specific"}}) == \
+        "non_specific"
+    assert AN.spec_of({"fwd": {"specificity": "beats"}, "rev": {"specificity": None}}) is None
+    assert AN.spec_of({"nulls": {}, "specificity": "beats"}) == "beats" and AN.spec_of({}) is None
+
+
+def test_n3_skew_rule_and_shape_diagnostics():
+    sym = probe_bin(0.0, 0.1)
+    nt = AN.null_test(1.0, sym)
+    assert nt["skewness"] < 1 and not nt["skewed"] and nt["beats_raw"]
+    assert nt["rank_p"] == pytest.approx(1 / 16) and nt["largest_null_z"] is not None
+    skew = [0.0] * 13 + [0.02, 0.6]                                         # one large null: right-skewed bin
+    nt0 = AN.null_test(0.0, skew)
+    assert nt0["skewness"] > 1 and nt0["skewed"]
+    sd = nt0["sd"]
+    f_close = 0.6 + 0.5 * sd                                                # z > 3 and above the max, but < max + 1 SD
+    nt = AN.null_test(f_close, skew)
+    assert nt["z"] > 3 and nt["exceeds_max"] and not nt["skew_margin_ok"] and not nt["beats_raw"]
+    nt = AN.null_test(0.6 + 1.01 * sd, skew)
+    assert nt["skew_margin_ok"] and nt["beats_raw"]
+    assert nt["largest_null_z"] == pytest.approx((0.6 - nt["mean"]) / sd)
+
+
+def test_n10_strength_unclean_is_reported_never_headline():
+    d = AN.decide(True, True, C(r_boost="E", h_klmatch="E", refusal_full="N"), MR_OK, KL_OK, "beats", "beats")
+    assert d["row"] == "direction" and "strength_unclean" in d["matches"] and "strength" not in d["matches"]
+    d = AN.decide(True, True, C(r_boost="E", h_klmatch="E", refusal_full="E"), MR_OK, KL_OK, None, None)
+    assert d["row"] != "strength_unclean" and "strength_unclean" in d["matches"]

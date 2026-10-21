@@ -10,6 +10,9 @@
 # is computed on the 94 confirmatory pairs. STOP POINT: if the G-fid KL pre-check misses (summary g_fid_precheck),
 # the coordinator decides (audit M1(b)) before the freeze: relaunch with RUNB1_H_HOOKED_RECIPE=measured (B0 skipped;
 # b1_calibrate --force --h-hooked-recipe measured, then timing / plan / summary).
+# PULLED wait (re-audit N11, deliberate): the smoke keeps lib.sh's default 30-min wait (RUNB1_PULL_WAIT_S, 1800 s)
+# for runB1/smoke/PULLED, because the coordinator reads the summary before the pod stops (<= $1.25); STOP / HARDCAP /
+# FATAL exits skip the wait.
 RUN=smoke
 TAG=smoke
 source "$(dirname "$0")/lib.sh"
@@ -54,5 +57,12 @@ print("SMOKE SUMMARY B1 freeze table:", json.dumps(s.get("freeze_table"))[:6000]
 g = (s.get("g_fid_precheck") or {}).get("kl") or {}
 if g.get("stop_point"):
     print("STOP POINT (audit M1(b)): the G-fid KL pre-check missed; coordinator decision needed before the freeze")
+fr = ((s.get("geometry") or {}).get("fidelity_recipe") or {})
+if fr.get("stop_point"):
+    print(f"STOP POINT (re-audit N4): {fr.get('n_alpha_out_of_range')} per-writer alphas outside (0, 3]; the measured "
+          "recipe is unusable; coordinator decision needed before the freeze")
+thin = [a for a, b in (s.get("null_bins") or {}).items() if b.get("thin")]
+if thin:
+    print(f"THIN BINS after the frozen remedies (re-audit N9): {thin}; their arms cannot reach E")
 PYEOF
 finish "SMOKE DONE"

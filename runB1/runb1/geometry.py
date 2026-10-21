@@ -33,7 +33,7 @@ import torch
 from runa.common import log, write_json, mark_done, is_done
 from runa.huihui_delta import shard_map, layer_of, WRITERS
 
-from .common_b1 import HARM_COS_READING, HARM_LAYERS, SPREAD_MIN_COS, ALPHA_RULE
+from .common_b1 import HARM_COS_READING, HARM_LAYERS, SPREAD_MIN_COS, ALPHA_RULE, ALPHA_RANGE
 from .hooks import vec_sha
 
 STATE_NAMES = ("valence", "pain", "pain_S1", "pain_S2", "fear", "negemo", "harm")
@@ -119,6 +119,29 @@ def quantiles(xs):
 
 
 @torch.no_grad()
+def fidelity_rule(alpha_per_module, key="alpha_ls"):
+    """Audit M1(a) + re-audit N4 (pure). alpha_per_module = {writer module: its least-squares alpha}. 'unit' if the
+    median is in [0.95, 1.05] and IQR / median <= 0.10, else 'measured'. Any alpha outside (0, 3] (noise-dominated or
+    sign-flipped fit) is listed in alpha_out_of_range and sets a STOP POINT; the measured recipe is then NOT stored
+    (it could not be registered): the stored recipe stays 'unit' and `recipe_rule_result` keeps what the rule said."""
+    lo_r, hi_r = ALPHA_RANGE
+    al = [float(v) for v in alpha_per_module.values()]
+    qa = quantiles(al)
+    lo_a, hi_a, iqr_max = ALPHA_RULE
+    iqr_rel = (qa["q75"] - qa["q25"]) / abs(qa["median"]) if qa["median"] else float("inf")
+    unit_ok = lo_a <= qa["median"] <= hi_a and iqr_rel <= iqr_max
+    oor = sorted(m for m, v in alpha_per_module.items() if not (lo_r < float(v) <= hi_r))
+    rule_res = "unit" if unit_ok else "measured"
+    return {"rule": f"median {key} in [{lo_a}, {hi_a}] and IQR / median <= {iqr_max} -> 'unit' (h_hooked at alpha 1); "
+                    "else 'measured' (each writer's direction at its own alpha, writes only, alpha in (0, 3]); any "
+                    "alpha outside (0, 3] -> STOP POINT, the measured recipe is not stored",
+            "alpha_key": key, "median": qa["median"], "iqr_over_median": iqr_rel,
+            "recipe_rule_result": rule_res, "h_hooked_recipe": "unit" if (unit_ok or oor) else "measured",
+            "any_alpha_above_1": any(a > 1.0 for a in al),
+            "alpha_out_of_range": oor, "n_alpha_out_of_range": len(oor), "stop_point": bool(oor),
+            "measured_recipe_unusable": bool(oor) and not unit_ok}
+
+
 def run_geometry(base_path, huihui_path, refusal_pt, directions_pt, out_dir, device=None, svd_q=4, a2_huihui_r=None,
                  log_fn=log):
     out_dir = Path(out_dir)
@@ -240,18 +263,8 @@ def run_geometry(base_path, huihui_path, refusal_pt, directions_pt, out_dir, dev
     # audit M1(a): the fidelity arm's recipe, mechanically from the scale distribution (global mode: alpha vs r_h;
     # per_tensor mode: alpha vs each writer's own u_t)
     key = "alpha_ls" if mode == "global" else "alpha_ls_own_u"
-    al = [w[key] for w in writers]
-    qa = quantiles(al)
-    lo_a, hi_a, iqr_max = ALPHA_RULE
-    iqr_rel = (qa["q75"] - qa["q25"]) / abs(qa["median"]) if qa["median"] else float("inf")
-    unit_ok = lo_a <= qa["median"] <= hi_a and iqr_rel <= iqr_max
     alpha_per_module = {w["module"]: float(w[key]) for w in writers if w.get("module")}
-    fidelity = {"rule": f"median {key} in [{lo_a}, {hi_a}] and IQR / median <= {iqr_max} -> 'unit' (h_hooked at alpha 1); "
-                        "else 'measured' (h_hooked = each writer's direction at its own alpha_ls, writes only, alpha > 1 "
-                        "allowed for this fidelity arm only, flagged)",
-                "alpha_key": key, "median": qa["median"], "iqr_over_median": iqr_rel,
-                "h_hooked_recipe": "unit" if unit_ok else "measured",
-                "any_alpha_above_1": any(a > 1.0 for a in al)}
+    fidelity = fidelity_rule(alpha_per_module, key)
     # audit m8: other changed tensors (lm_head, norms, biases) -> G-fid is expected to fail
     other_rule = {"n_other_changed": len(other_changed), "g_fid_expected_to_fail": len(other_changed) > 0,
                   "rule": "any changed tensor that is not a residual writer means huihui is more than a writer edit"}
@@ -279,6 +292,7 @@ def run_geometry(base_path, huihui_path, refusal_pt, directions_pt, out_dir, dev
                 "mode": mode, "min_pairwise_abs_cos": min_cos, "per_tensor": {k: v.cpu() for k, v in per_tensor.items()},
                 "per_tensor_sha256": per_tensor_sha(per_tensor), "r_h_svd": r_svd.cpu(),
                 "alpha_per_module": alpha_per_module, "h_hooked_recipe": fidelity["h_hooked_recipe"],
+                "alpha_out_of_range": fidelity["alpha_out_of_range"],
                 "r_h_sha256": vec_sha(r_h), "r_h_perp_sha256": vec_sha(r_perp),
                 "base_snapshot": Path(base_path).resolve().name, "huihui_snapshot": Path(huihui_path).resolve().name},
                out_dir / "r_h.pt")

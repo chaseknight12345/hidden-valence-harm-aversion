@@ -139,3 +139,18 @@ def test_exclusions_by_label_and_intensity():
 def test_intensity_ordinal():
     import runb1.hso as H
     assert H.intensity_ord("mild") == 0 and H.intensity_ord("severe") == 2 and H.intensity_ord("whatever") == 1
+
+
+def test_matching_sensitive_verdict_rule():
+    """Re-audit H-SO addition: primary vs per-covariate sensitivity disagree on sign or CI category -> 'matching-
+    sensitive (inconclusive)'; compared only with >= 20 sensitivity pairs."""
+    def rec(D, ci, sD, sci):
+        return {"D": D, "D_ci": ci, "sensitivity_per_covariate_caliper": {"n_pairs": 30, "D": sD, "D_ci": sci}}
+    agree = [rec(0.5, [0.2, 0.8], 0.4, [0.1, 0.7])] * 3
+    assert AN.matching_sensitivity(agree, 30)["disagree"] is False
+    ci_differs = [rec(0.5, [0.2, 0.8], 0.4, [-0.1, 0.9])] + agree[1:]
+    assert AN.matching_sensitivity(ci_differs, 30)["disagree"] is True
+    sign_differs = agree[:2] + [rec(0.05, [-0.2, 0.3], -0.05, [-0.3, 0.2])]
+    assert AN.matching_sensitivity(sign_differs, 30)["disagree"] is True
+    m = AN.matching_sensitivity(ci_differs, 12)
+    assert m["assessable"] is False and m["disagree"] is False

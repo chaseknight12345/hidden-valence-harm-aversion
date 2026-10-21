@@ -87,7 +87,7 @@ PRICE_PER_H = 2.49
 N_PAIRS, N_HARM, N_TWIN, N_HSO = 96, 96, 96, 253           # all pairs are run; H-SO = 153 self + 100 other
 
 
-def estimate(timing=None, n_bin=11, n_pool_run=40, n_rank=48, rank_evals=7, worst=False):
+def estimate(timing=None, n_bin=11, n_pool_run=50, n_rank=48, rank_evals=7, worst=False):
     """Seconds per shard. worst=True: aftercare and generation x2, a 10-min classifier cycle, 9 KL evaluations per
     rank null, bins filled to the cap."""
     t = dict(FALLBACK)
@@ -131,7 +131,7 @@ def stage_plan_b1(ctx):
     tm = read_json(R / "smoke_timing_b1.json") or {}
     cal = read_json(R / "calibration_b1.json") or {}
     n_bin = sum(1 for v in (cal.get("bin_nulls") or {}).values() if v.get("ok")) or 11
-    n_run = len(((cal.get("bins") or {}).get("run_pool_nulls")) or []) or 40
+    n_run = len(((cal.get("bins") or {}).get("run_pool_nulls")) or []) or 50
     est = estimate(tm, n_bin=n_bin, n_pool_run=n_run)
     est["worst"] = estimate(tm, n_bin=n_bin, n_pool_run=n_run, worst=True)
     write_json(R / "plan_estimate_b1.json", est)

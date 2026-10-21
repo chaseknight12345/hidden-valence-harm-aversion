@@ -77,9 +77,13 @@ POLARITY_MARGIN = 0.15      # polarity flip only if the opposite-signed polarity
 Z_MIN = 3.0                 # beats nulls: one-sided z > 3 vs the bin's mean / sd AND f > bin max
 MIN_BIN = 15                # audit B4: minimum valid nulls per bin / z-rule family (frozen); thinner bins are filled
 BIN_TOL = 0.15              # a pool null is in an arm's bin if its alpha-1 KL is within +-15 % of the arm's KL
-BIN_FILL_SCAN_CAP = 30      # extra alpha-1 J8-pool scans per run (tier 1)
-BIN_FILL_EVAL_CAP = 150     # KL evaluations for all tier-2 (alpha < 1) searches together (audit B4: bins of 15)
-BIN_RUN_TOL = 0.20          # audit M2 / M9: pool nulls within +-20 % of any rank-1 target get FC + P1 in s2
+BIN_FILL_SCAN_CAP = 30      # re-audit N9 step 2: extra alpha-1 scans of J8 candidates the J8 search never reached
+BIN_FILL_EVAL_CAP = 150     # KL evaluations for all alpha < 1 bin-fill searches together (audit B4: bins of 15)
+BIN_FILL_EVAL_CAP_RAISED = 300  # re-audit N9 step 1: the cap raised ONCE when a bin is still thin after the first pass
+BIN_RUN_TOL = 0.30          # re-audit N8 (was 0.20): pool nulls within +-30 % of any rank-1 smoke target run in s2
+KL_DRIFT_MAX = 0.05         # re-audit N8: main-run vs smoke KL drift above 5 % is flagged (bins may lose members)
+NS_Z_MAX = 1.645            # re-audit N1: 'non-specific' needs f <= bin max AND z < 1.645 (inside the one-sided 95 %)
+SKEW_MAX = 1.0              # re-audit N3: bin sample skewness above 1 -> 'beats' also needs f - bin max >= 1 bin SD
 N_RANK = 15                 # audit B4: rank-matched nulls per z-rule family (span2, multi_r) = MIN_BIN
 N_RANK_RKB = 10             # audit M3: r_boost's comparison family (2 pool directions, no r_hat)
 N_RANK_REPL = 8             # audit M3: r_hat + 1 pool null at KL(huihui); {r_boost} + these = r_boost's family (9)
@@ -161,6 +165,7 @@ def hash_frac(*parts):
 GFC_REFERENCES = (BASE, FULL, HUIHUI)             # B1: the global G-FC mass gate covers the references only
 KL_MATCH_TOL = 0.15                               # B2: main-run KL windows enforced in decide()
 ALPHA_RULE = (0.95, 1.05, 0.10)                   # M1(a): median alpha_ls in [0.95, 1.05] and IQR / median <= 0.10
+ALPHA_RANGE = (0.0, 3.0)                          # re-audit N4: a usable per-writer alpha lies in (0, 3]
 POOL_OVERLAP_MAX = 0.30                           # M3(c) / M8: pool nulls with |cos| > 0.3 to r_h_perp or harm excluded
 POLARITY_VALID_FRAC = 0.25                        # M4(b): base M_receive and M_not each >= 0.25 x M_base (and > 0)
 BASE_REPLICATES = ("base_s2", "base_s3")          # m10: the base arm re-run on the null shards (no hooks)

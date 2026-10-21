@@ -119,10 +119,16 @@ def stage_seed_shard(ctx):
         if not frozen:
             raise SystemExit(f"{ff} holds no artefact_sha256 (copy the reviewed smoke_summary_b1.json there)")
         diff = sorted(f for f, h in frozen.items() if not (src / f).exists() or sha256_file(src / f) != h)
-        if diff:
-            raise SystemExit(f"seed_shard: smoke artefacts differ from the freeze: {diff}")
+        # re-audit N7: every seeded ingredient must be pinned (nothing reaches a shard unhashed)
+        unpinned = sorted(rel for rel in SHARD_INGREDIENTS if (src / rel).exists() and rel not in frozen)
+        if diff or unpinned:
+            raise SystemExit(f"seed_shard: smoke artefacts differ from the freeze: {diff}; not pinned: {unpinned}")
     man = _copy(src, paths.results, SHARD_INGREDIENTS, ("a2_import.json", "calibration_b1.json") + B0_FILES +
                 A2_REQUIRED)
+    if ff:                                    # re-audit N7: the copies themselves re-hashed against the freeze
+        bad = sorted(rel for rel, h in man.items() if frozen.get(rel) != h)
+        if bad:
+            raise SystemExit(f"seed_shard: copied ingredients differ from the freeze: {bad}")
     prev = read_json(paths.results / "seed_manifest.json")
     if prev and prev.get("files") != man:
         raise SystemExit("seed_shard: the smoke's ingredients changed since this shard was seeded (refusing to mix)")

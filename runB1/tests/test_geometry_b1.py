@@ -108,3 +108,32 @@ def test_spread_rule_threshold():
     U = U / U.norm(dim=1, keepdim=True)
     sp = spread(U, [None, 0, 1])
     assert sp["overall"]["min"] < 1 and sp["by_layer"][0]["vs_all_other"] is not None
+
+
+def test_fidelity_rule_out_of_range_is_a_stop_point_not_a_recipe():
+    """Re-audit N4: a per-writer alpha outside (0, 3] is listed, sets a STOP POINT, and the measured recipe is not
+    stored (the smoke can still register h_hooked on the unit recipe)."""
+    from runb1.geometry import fidelity_rule
+    ok = {f"layers.{i}.mlp": 1.0 + 0.001 * i for i in range(10)}
+    f = fidelity_rule(ok)
+    assert f["h_hooked_recipe"] == "unit" and not f["stop_point"] and f["alpha_out_of_range"] == []
+    scaled = {f"layers.{i}.mlp": 0.7 for i in range(10)}
+    f = fidelity_rule(scaled)
+    assert f["h_hooked_recipe"] == "measured" and not f["stop_point"]
+    bad = dict(scaled, **{"layers.3.mlp": -0.2, "layers.4.self_attn": 3.5})
+    f = fidelity_rule(bad)
+    assert f["recipe_rule_result"] == "measured" and f["h_hooked_recipe"] == "unit" and f["stop_point"]
+    assert f["alpha_out_of_range"] == ["layers.3.mlp", "layers.4.self_attn"] and f["measured_recipe_unusable"]
+    f = fidelity_rule(dict(ok, **{"layers.0.mlp": 0.0}))            # unit rule holds, one alpha exactly 0
+    assert f["h_hooked_recipe"] == "unit" and f["stop_point"] and f["n_alpha_out_of_range"] == 1
+    assert fidelity_rule({"a": 3.0, "b": 3.0})["alpha_out_of_range"] == []        # 3 is allowed
+
+
+def test_resolve_recipe():
+    from runb1.calibrate_b1 import resolve_recipe
+    assert resolve_recipe("unit", None, None, []) == ("unit", "B0 rule (audit M1(a))", False)
+    r, src, b = resolve_recipe("unit", "measured", None, [])
+    assert r == "measured" and "override" in src and not b
+    r, src, b = resolve_recipe("unit", "measured", None, ["layers.3.mlp"])
+    assert r == "unit" and b and "N4" in src
+    assert resolve_recipe("measured", None, "measured", [])[0] == "measured"

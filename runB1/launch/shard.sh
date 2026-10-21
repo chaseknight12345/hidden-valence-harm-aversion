@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run B1 main shard (one of s1, s2, s3 in parallel pods on the same network volume, all RTX PRO 6000; hard cap
-# RUNB1_SHARD_CAP, default 10800 s for s1 and 9000 s for s2 / s3; PULLED wait 120 s; audit M9). On each pod:
+# RUNB1_SHARD_CAP, default 14400 s for s1 (re-audit N2) and 9000 s for s2 / s3; PULLED wait 120 s; audit M9). On each pod:
 #   cd /workspace/hva/runB1 && SHARD=s1 nohup bash launch/shard.sh > shard_s1_nohup.out 2>&1 &
 # Requires the finished smoke (smoke/results/smoke_summary_b1.json) and the freeze (runB1/freeze/FROZEN and
 # runB1/freeze/smoke_summary_b1_reviewed.json, committed with tag prereg-runB1 after the smoke review); seed_shard refuses
@@ -16,7 +16,7 @@ rm -f "$RD/DONE" "$RD/PULLED" "$RD/HARDCAP"
 trap 'finish "launcher exited unexpectedly"' EXIT
 say "START shard $SHARD pod=$RUNPOD_POD_ID"
 control_plane_check
-DEFCAP=9000; [ "$SHARD" = "s1" ] && DEFCAP=10800
+DEFCAP=9000; [ "$SHARD" = "s1" ] && DEFCAP=14400
 start_watchdog "${RUNB1_SHARD_CAP:-$DEFCAP}"
 [ -f "$W/smoke/results/smoke_summary_b1.json" ] || finish "FATAL: the smoke has not finished"
 [ -f "$W/freeze/FROZEN" ] || finish "FATAL: runB1/freeze/FROZEN missing (freeze the smoke summary first)"

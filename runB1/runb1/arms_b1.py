@@ -159,6 +159,9 @@ def register_b1_arms(eng, paths, log_fn=log, only=None):
         if not want(nm) or not rec.get("ok"):
             continue
         d = pn.get(rec["source"])
+        if d is None:                                  # re-audit N9: tier-1 directions (J8 candidates outside the pool)
+            d = (bd.get("bin_fill_tier1") or {}).get(rec["source"])
+            d = d.float() if d is not None else None
         if d is not None and vec_sha(d) == rec["source_sha256"]:
             reg(nm, [d], [float(rec["alpha"])], {"source": rec["source"], "alpha": rec["alpha"], "kl": rec.get("kl"),
                                                  "bin": rec.get("bin")})

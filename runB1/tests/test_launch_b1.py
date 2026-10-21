@@ -144,3 +144,14 @@ def test_dry_runs_in_order(tmp_path):
     p, lines = run_script(tmp_path, ws, w, stub, "merge.sh")
     assert "FINISH runB1_merge: MERGE DONE" in progress(w, "merged"), progress(w, "merged")[-3000:]
     assert stages(lines) == ["merge"]
+
+
+def test_caps_and_pull_waits():
+    """Re-audit N2 / N11: s1 4 h, s2 / s3 2.5 h; shards and merge wait 120 s for PULLED, the smoke keeps 30 min."""
+    sh = (LAUNCH / "shard.sh").read_text()
+    assert 'DEFCAP=9000; [ "$SHARD" = "s1" ] && DEFCAP=14400' in sh and "DEFAULT_PULL_WAIT_S=120" in sh
+    assert "DEFAULT_PULL_WAIT_S=120" in (LAUNCH / "merge.sh").read_text()
+    sm = (LAUNCH / "smoke.sh").read_text()
+    assert "N11" in sm and "DEFAULT_PULL_WAIT_S=" not in sm
+    assert "RUNB1_SMOKE_CAP:-5400" in sm and "${RUNB1_PULL_WAIT_S:-${DEFAULT_PULL_WAIT_S:-1800}}" in \
+        (LAUNCH / "lib.sh").read_text()

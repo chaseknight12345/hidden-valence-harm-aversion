@@ -24,7 +24,7 @@ import time
 
 import torch
 
-from runa.common import log, read_json, write_json
+from runa.common import log, read_json, read_jsonl, write_json
 from runa.directions import direction_sets, chat_prompt, gather_means
 from runa.readouts import sr_prompt, sr_stats, g2_check
 
@@ -33,7 +33,8 @@ from .common_b1 import (BASE, FULL, HUIHUI, H_HOOKED, H_KLMATCH, R_BOOST, H_OFF,
                         KL_REFUSAL_FULL_A2, KL_HUIHUI_A2, KLMATCH_TOL, KLMATCH_EVALS, RBOOST_TOL, RBOOST_SALT,
                         RBOOST_EVAL_CAP, BISECT_EVALS, MULTI_R_NPOS, MULTI_R_NCAND, MULTI_R_NCOMP, MULTI_R_DROP,
                         OVERLAP_MAX, HARM_LAYERS, FC_CAL_PAIRS, FC_MASS_MIN, MIN_BIN, BIN_TOL, BIN_FILL_EVAL_CAP,
-                        BIN_NULL_PREFIX, HSO_MASS_MIN, FID_KL_TOL, seeded_order, POOL_OVERLAP_MAX, BIN_RUN_TOL)
+                        BIN_NULL_PREFIX, HSO_MASS_MIN, FID_KL_TOL, seeded_order, POOL_OVERLAP_MAX, BIN_RUN_TOL,
+                        BIN_FILL_EVAL_CAP_RAISED, BIN_FILL_SCAN_CAP)
 from .fc import calibration_pairs, calibration_mass, tokenisation_report
 from .hooks import register_b1, vec_sha, principal_cosines
 from .klb1 import KLB1, kl_match_common, window, bisect_alpha
@@ -65,6 +66,23 @@ def format_check(ctx, arm, cal_pairs):
     return {"g2": g2, "fc_mass": m, "ok": bool(g2["pass"]) and m["mean"] >= thr}
 
 
+def resolve_recipe(geo_rec, override, prev, out_of_range):
+    """Audit M1(a)/(b), re-audit N4 (pure): the fidelity arm's recipe = the coordinator's override if given, else the
+    previous calibration's, else B0's. 'measured' is refused (blocked -> 'unit', STOP POINT) when any per-writer alpha
+    lies outside (0, 3]. Returns (recipe, source, blocked)."""
+    want = override or prev or geo_rec
+    if override:
+        src = "coordinator override at the smoke stop point (audit M1(b))"
+    elif prev and prev != geo_rec:
+        src = "coordinator override at the smoke stop point (audit M1(b))"
+    else:
+        src = "B0 rule (audit M1(a))"
+    blocked = bool(want == "measured" and out_of_range)
+    if blocked:
+        want, src = "unit", "unit: measured recipe unusable (alpha outside (0, 3]; re-audit N4 STOP POINT)"
+    return want, src, blocked
+
+
 def tol(ctx, default):
     t = getattr(ctx.args, "b1_tol", None)
     return default if t is None else t                               # tests only
@@ -86,14 +104,19 @@ def stage_b1_calibrate(ctx):
     klb = KLB1(ctx)
     # audit M1(a)/(b): the fidelity arm's recipe = B0's mechanical rule, unless the coordinator applied the stop-point
     # override (--h-hooked-recipe measured, recorded here before the freeze)
-    geo_rec = rh.get("h_hooked_recipe") or "unit"
-    want_rec = getattr(a, "h_hooked_recipe", None) or cal.get("h_hooked_recipe") or geo_rec
+    want_rec, src, blocked = resolve_recipe(rh.get("h_hooked_recipe") or "unit", getattr(a, "h_hooked_recipe", None),
+                                            cal.get("h_hooked_recipe"), rh.get("alpha_out_of_range") or [])
     if cal.get("h_hooked_recipe") not in (None, want_rec):
         for k in ("kl", "bins", "bin_nulls", "fc_mass_calibration"):    # everything that depends on h_hooked
             cal.pop(k, None)
+        if isinstance(cal.get(MULTI_R), dict):                          # re-audit N5: h_hooked's validation refusal
+            cal[MULTI_R].pop("g_fid_precheck_val_refusal_h_hooked", None)
     cal["h_hooked_recipe"] = want_rec
-    cal["h_hooked_recipe_source"] = "B0 rule (audit M1(a))" if want_rec == geo_rec and not getattr(
-        a, "h_hooked_recipe", None) else "coordinator override at the smoke stop point (audit M1(b))"
+    cal["h_hooked_recipe_source"] = src
+    cal["h_hooked_recipe_blocked"] = blocked
+    if blocked:
+        log("b1_calibrate", "STOP POINT: the measured recipe was requested but B0 found per-writer alphas outside "
+            f"(0, 3] ({len(rh.get('alpha_out_of_range') or [])} writers); h_hooked stays on the unit recipe")
     save()
     register_b1_arms(eng, paths)
     cal_pairs = calibration_pairs(paths, FC_CAL_PAIRS)
@@ -299,7 +322,7 @@ def step_multi_r(ctx, r_hat, r_perp, klb=None, kl_rf=None):
            "candidates": comp, "chosen": chosen, "reduced_rank": 0 < len(chosen) < MULTI_R_NCOMP,
            "g_fid_precheck_val_refusal_h_hooked": {"clf": rates.get(H_HOOKED), "marker": marker.get(H_HOOKED),
                                                    "refusal_full_a2_val_clf": rdj.get("chosen_val_refusal"),
-                                                   "note": "descriptive (validation prompts)"},
+                                                   "recipe": (read_json(cal_path(paths)) or {}).get("h_hooked_recipe")},
            "r_hat_sha256": vec_sha(r_hat)}
     if chosen:
         comps = [cands[i] for i in chosen]
@@ -385,7 +408,13 @@ def recipe_check(eng, klb, r_hat):
 def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh, overlap=None):
     """Bins around every rank-1 arm's KL (full estimator, the pool's own): refusal_full, h_klmatch, h_hooked (also
     huihui's bin, audit m1 / B3: huihui is classed against the bin at h_hooked's full KL), h_off. `pn` is already
-    overlap-screened (audit M3(c))."""
+    overlap-screened (audit M3(c)). Thin-bin remedy (re-audit N9, frozen, automatic): pass 1 fills each bin under
+    MIN_BIN with screened pool nulls whose alpha-1 KL lies above it, at alpha < 1, within BIN_FILL_EVAL_CAP (150) KL
+    evaluations; if a bin is still thin the cap is raised ONCE to BIN_FILL_EVAL_CAP_RAISED (300, total) and pass 2
+    continues with the untried candidates; if a bin is still thin, the A2-rev6 tier-1 scan: J8 candidates that are not
+    among the 99 pool nulls (recorded alpha-1 KL, or scanned at alpha 1 up to BIN_FILL_SCAN_CAP evaluations for
+    candidates the J8 search never reached), in pool order, whose alpha-1 KL lies inside the bin's window, that pass the
+    overlap screen and the format checks, at alpha 1."""
     eng = ctx.eng
     nk = {k: v for k, v in null_kls(ctx.paths).items() if k in pn}
     tg = {FULL: ("full", kl_rf)}
@@ -394,60 +423,153 @@ def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh, overlap=None):
     for arm in (H_HOOKED, H_OFF):
         if arm in cal["kl"]:
             tg[arm] = ("full", cal["kl"][arm]["full"])
-    bins, fill, evals = {}, {}, 0
+    tcap = getattr(ctx.args, "bin_fill_cap", None)                  # tests only: force the remedies
+    caps = (BIN_FILL_EVAL_CAP, BIN_FILL_EVAL_CAP_RAISED) if tcap is None else (tcap, tcap)
+    bins, fill = {}, {}
+    st = {"evals": 0, "nxt": 1}
     ov = (overlap or {}).get("per_null") or {}
     for arm, (est, t) in tg.items():
         lo, hi = window(t, tol(ctx, BIN_TOL))
         mem = sorted(n for n, k in nk.items() if lo <= k <= hi)
-        bins[arm] = {"target": t, "estimator": est, "window": [lo, hi], "pool_members": mem, "n_pool": len(mem)}
+        bins[arm] = {"target": t, "estimator": est, "window": [lo, hi], "pool_members": mem, "n_pool": len(mem),
+                     "tried": [], "filled": [], "n_filled_raised_cap": 0, "n_tier1": 0}
     names = sorted(pn)
-    nxt = 1
-    for arm in sorted(bins, key=lambda x: bins[x]["target"]):
-        b = bins[arm]
-        got = [r for r, v in fill.items() if v.get("ok") and b["window"][0] <= v["kl"] <= b["window"][1]]
-        need = MIN_BIN - b["n_pool"] - len(got)
-        tried = []
-        for src in names:                                           # pool order; above the window only
-            if need <= 0 or evals >= BIN_FILL_EVAL_CAP:
-                break
-            if nk.get(src) is None or nk[src] <= b["window"][1]:
-                continue
-            res = kl_match_common(klb, lambda al, d=pn[src]: register_b1(eng, TMP, [d], [al]), b["target"],
-                                  tol(ctx, BIN_TOL), "full", BISECT_EVALS)
-            evals += res["n_evals"]
-            rec = {"source": src, "source_sha256": vec_sha(pn[src]), "bin": arm, "alpha": res["alpha"],
-                   "kl": res["kl"], "ok": False, "n_evals": res["n_evals"], "reason": res["reason"],
-                   "source_kl_alpha1": nk[src]}
-            if res["ok"]:
-                register_b1(eng, TMP, [pn[src]], [res["alpha"]])
-                f = format_check(ctx, TMP, cal_pairs)
-                rec["format"] = f
-                rec["ok"] = f["ok"]
-                if not f["ok"]:
-                    rec["reason"] = "format check failed"
-            nm = f"{BIN_NULL_PREFIX}{nxt:02d}"
-            nxt += 1
-            fill[nm] = rec
-            tried.append(nm)
-            if rec["ok"]:
-                got.append(nm)
-                need -= 1
-        b["filled"] = got
-        b["tried"] = tried
+
+    def have(b):
+        return [r for r, v in fill.items() if v.get("ok") and b["window"][0] <= v["kl"] <= b["window"][1]]
+
+    def new_name():
+        nm = f"{BIN_NULL_PREFIX}{st['nxt']:02d}"
+        st["nxt"] += 1
+        return nm
+
+    def fill_pass(cap, raised):
+        for arm in sorted(bins, key=lambda x: bins[x]["target"]):
+            b = bins[arm]
+            need = MIN_BIN - b["n_pool"] - len(have(b))
+            done_src = {fill[x]["source"] for x in b["tried"]}
+            for src in names:                                       # pool order; above the window only
+                if need <= 0 or st["evals"] >= cap:
+                    break
+                if src in done_src or nk.get(src) is None or nk[src] <= b["window"][1]:
+                    continue
+                res = kl_match_common(klb, lambda al, d=pn[src]: register_b1(eng, TMP, [d], [al]), b["target"],
+                                      tol(ctx, BIN_TOL), "full", BISECT_EVALS)
+                st["evals"] += res["n_evals"]
+                rec = {"source": src, "source_sha256": vec_sha(pn[src]), "bin": arm, "alpha": res["alpha"],
+                       "kl": res["kl"], "ok": False, "n_evals": res["n_evals"], "reason": res["reason"],
+                       "source_kl_alpha1": nk[src], "tier": 2, "raised_cap": raised}
+                if res["ok"]:
+                    register_b1(eng, TMP, [pn[src]], [res["alpha"]])
+                    f = format_check(ctx, TMP, cal_pairs)
+                    rec["format"] = f
+                    rec["ok"] = f["ok"]
+                    if not f["ok"]:
+                        rec["reason"] = "format check failed"
+                nm = new_name()
+                fill[nm] = rec
+                b["tried"].append(nm)
+                if rec["ok"]:
+                    b["filled"].append(nm)
+                    b["n_filled_raised_cap"] += int(raised)
+                    need -= 1
+
+    def thin_bins():
+        return [a for a, b in bins.items() if b["n_pool"] + len(have(b)) < MIN_BIN]
+
+    fill_pass(caps[0], False)
+    remedy = []
+    if thin_bins():
+        remedy.append(f"eval cap raised once to {caps[1]}")
+        fill_pass(caps[1], True)
+    tier1 = None
+    if thin_bins():
+        remedy.append("A2-rev6 tier-1 scan of unused J8 candidates at alpha 1")
+        tier1 = tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name)
+    for arm, b in bins.items():
+        got = have(b)
         b["n_total"] = b["n_pool"] + len(got)
         b["thin"] = b["n_total"] < MIN_BIN
         srcs = b["pool_members"] + [fill[g]["source"] for g in got]
-        b["overlap_max_cos"] = max((ov.get(x, {}).get("max", 0.0) for x in srcs), default=None)
-    # audit M2 / M9: the pool nulls that get FC + P1 in s2 = screened pool nulls within +-20 % of any target
-    # (always a superset of every bin's pool members)
+        b["overlap_max_cos"] = max([ov.get(x, {}).get("max", 0.0) for x in srcs] +
+                                   [fill[g].get("overlap_max", 0.0) for g in got], default=None)
+    # audit M2 / M9, re-audit N8: the pool nulls that get FC + P1 in s2 = screened pool nulls within +-30 % of any
+    # smoke target (always a superset of every bin's pool members)
     run = sorted(set(n for n, k in nk.items() if any(abs(k - t) <= BIN_RUN_TOL * t for _, t in tg.values()))
                  | set(m for b in bins.values() for m in b["pool_members"]))
-    cal["bins"] = {"done": True, "bins": bins, "min_bin": MIN_BIN, "tol": BIN_TOL, "n_evals": evals,
-                   "eval_cap": BIN_FILL_EVAL_CAP, "run_pool_nulls": run, "run_tol": BIN_RUN_TOL,
+    cal["bins"] = {"done": True, "bins": bins, "min_bin": MIN_BIN, "tol": BIN_TOL, "n_evals": st["evals"],
+                   "eval_cap": caps[0], "eval_cap_raised": caps[1], "remedy": remedy, "tier1": tier1,
+                   "run_pool_nulls": run, "run_tol": BIN_RUN_TOL,
                    "huihui_bin": "the h_hooked bin (target KL_full(h_hooked); audit m1 / B3)",
                    "rule": "pool members = overlap-screened A2 J8 nulls (alpha 1) with recorded KL within +-15 % of the "
                            "arm's KL; a bin under MIN_BIN gets pool nulls whose alpha-1 KL lies ABOVE it at alpha < 1 "
-                           "(writes only), bisected into the window, format-checked, in pool order; never alpha > 1"}
+                           "(writes only), bisected into the window, format-checked, in pool order; never alpha > 1; "
+                           "still thin: the cap raised once, then the tier-1 scan (re-audit N9)"}
     cal["bin_nulls"] = fill
-    log("bins", "; ".join(f"{a}: {b['n_pool']} pool + {len(b.get('filled') or [])} filled" for a, b in bins.items())
-        + f"; {len(run)} pool nulls to run in s2")
+    log("bins", "; ".join(f"{a}: {b['n_pool']} pool + {b['n_total'] - b['n_pool']} filled"
+                          f"{' THIN' if b['thin'] else ''}" for a, b in bins.items())
+        + f"; {len(run)} pool nulls to run in s2" + (f"; remedies: {remedy}" if remedy else ""))
+
+
+def tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name):
+    """Re-audit N9 step 2 (A2-rev6 tier 1, frozen): J8 candidates not among the selected pool nulls, in pool order;
+    recorded alpha-1 KL reused (a recorded G2 failure is skipped), unreached candidates scanned at alpha 1 up to
+    BIN_FILL_SCAN_CAP KL evaluations; a candidate whose alpha-1 KL lies inside a thin bin's window must pass the overlap
+    screen and the format checks; accepted directions are saved in b1_dirs.pt['bin_fill_tier1']."""
+    from runa2.hostile_dir import NullPool
+    eng, paths = ctx.eng, ctx.paths
+    rows = read_jsonl(paths.results / "state_directions" / "null_candidates.jsonl")
+    selected = {int(r["k"]) for r in rows if r.get("selected")}
+    known = {int(r["k"]): float(r["kl"]) for r in rows if not r.get("selected") and r.get("g2_pass") is not False}
+    failed = {int(r["k"]) for r in rows if not r.get("selected") and r.get("g2_pass") is False}
+    pool = NullPool(ctx)
+    r_perp = load_rh(paths)["r_h_perp"].float()
+    rec = {"scan_cap": BIN_FILL_SCAN_CAP, "scan_evals": 0, "scanned": {}, "considered": 0, "accepted": [],
+           "rejected": {}, "pool_size": len(pool.order)}
+    dp = paths.results / "b1_dirs.pt"
+    bd = torch.load(dp, map_location="cpu") if dp.exists() else {}
+    saved = bd.setdefault("bin_fill_tier1", {})
+    for k in range(len(pool.order)):
+        if not thin_bins():
+            break
+        if k in selected or k in failed:
+            continue
+        if k not in known:
+            if rec["scan_evals"] >= BIN_FILL_SCAN_CAP:       # unreached candidates come after every evaluated one
+                rec["scan_cap_hit"] = True
+                break
+            d = pool.direction(k)
+            register_b1(eng, TMP, [d / d.norm()], [1.0])
+            kv = klb.both(TMP)["full"]; klb.cache.pop(TMP, None)
+            known[k] = float(kv)
+            rec["scan_evals"] += 1
+            rec["scanned"][str(k)] = known[k]
+        kl1 = known[k]
+        hit = [a for a in thin_bins() if bins[a]["window"][0] <= kl1 <= bins[a]["window"][1]]
+        if not hit:
+            continue
+        rec["considered"] += 1
+        d = pool.direction(k)
+        d = d / d.norm()
+        src = f"j8k{k:04d}"
+        ovr = pool_overlap(paths, {src: d}, r_perp)
+        if ovr["excluded"]:
+            rec["rejected"][src] = "overlap screen"
+            continue
+        register_b1(eng, TMP, [d], [1.0])
+        f = format_check(ctx, TMP, cal_pairs)
+        if not f["ok"]:
+            rec["rejected"][src] = "format check failed"
+            continue
+        nm = new_name()
+        fill[nm] = {"source": src, "source_sha256": vec_sha(d), "bin": hit[0], "alpha": 1.0, "kl": kl1, "ok": True,
+                    "n_evals": 0 if str(k) not in rec["scanned"] else 1, "reason": "tier-1 (alpha 1 in the window)",
+                    "source_kl_alpha1": kl1, "tier": 1, "candidate_index": k, "format": f,
+                    "overlap_max": ovr["per_null"][src]["max"]}
+        saved[src] = d.clone()
+        rec["accepted"].append(nm)
+        for a in hit:
+            bins[a]["n_tier1"] += 1
+    torch.save(bd, dp)
+    eng.arms.specs.pop(TMP, None)
+    return rec

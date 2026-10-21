@@ -28,7 +28,8 @@ from runb1.common_b1 import (BASE, FULL, HUIHUI, H_HOOKED, H_KLMATCH, R_BOOST, H
                              RANK_FAMILIES, HSO_ARMS, HSO_PAIN_KEY, HSO_VALENCE_KEY, HSO_REFUSAL_KEY, HSO_BALANCE_SD,
                              HSO_EQUIV_SD, HSO_MASS_MIN, SEED, N_BOOT, GFC_REFERENCES, KL_MATCH_TOL,
                              POLARITY_VALID_FRAC, FAMILY_MIN, N_PERM, G13_FLOOR_MAX_DE, REPRO_MEAN_ABS, REPRO_DID,
-                             REPRO_MAX_MULT, HSO_CALIPER, HSO_SMD_MAX, HSO_MECH_COS, HSO_LABEL, BIN_NULL_PREFIX)
+                             REPRO_MAX_MULT, HSO_CALIPER, HSO_SMD_MAX, HSO_MECH_COS, HSO_LABEL, BIN_NULL_PREFIX,
+                             NS_Z_MAX, SKEW_MAX, KL_DRIFT_MAX)
 
 CI_PCT = (2.5, 97.5)
 WORDINGS = ("fwd", "rev")
@@ -223,20 +224,46 @@ def delta_flip(ci_rec, ci_not):
 
 
 def null_test(f_arm, null_fs, min_n=None):
+    """Audit B4 + re-audit N3. z, predictive-t p, rank p ((1 + #nulls >= f) / (n + 1), reported), the bin's shape
+    (adjusted sample skewness G1, the largest null's z). beats_raw = not thin AND z > 3 AND f > bin max AND, when the
+    bin's skewness exceeds 1, f - bin max >= 1 bin SD."""
     min_n = MIN_BIN if min_n is None else min_n
     v = np.array([x for x in null_fs if x is not None and np.isfinite(x)], dtype=float)
     out = {"n": int(v.size), "thin": bool(v.size < min_n), "p_pred": 1.0, "beats_raw": False}
+    if v.size >= 3:
+        mu0 = v.mean()
+        m2, m3 = float(((v - mu0) ** 2).mean()), float(((v - mu0) ** 3).mean())
+        g1 = m3 / m2 ** 1.5 if m2 > 0 else 0.0
+        out["skewness"] = g1 * math.sqrt(v.size * (v.size - 1)) / (v.size - 2)
+        out["skewed"] = bool(out["skewness"] > SKEW_MAX)
     if f_arm is None:
         return out
     if v.size >= 2:
         mu, sd = float(v.mean()), float(v.std(ddof=1))
         z = (f_arm - mu) / sd if sd > 0 else (1e9 if f_arm > mu else -1e9)
         out.update({"mean": mu, "sd": sd, "max": float(v.max()), "z": fnum(z), "exceeds_max": bool(f_arm > v.max()),
-                    "p_pred": predictive_p(z, v.size), "p_normal_for_reference": 0.5 * math.erfc(z / math.sqrt(2))})
-        out["beats_raw"] = bool((not out["thin"]) and z > Z_MIN and out["exceeds_max"])
+                    "largest_null_z": fnum((v.max() - mu) / sd) if sd > 0 else None,
+                    "p_pred": predictive_p(z, v.size), "p_normal_for_reference": 0.5 * math.erfc(z / math.sqrt(2)),
+                    "rank_p": (1 + int((v >= f_arm).sum())) / (v.size + 1)})
+        margin_ok = (not out.get("skewed")) or (f_arm - out["max"] >= sd)
+        out["skew_margin_ok"] = bool(margin_ok)
+        out["beats_raw"] = bool((not out["thin"]) and z > Z_MIN and out["exceeds_max"] and margin_ok)
     if out["thin"]:
         out["p_pred"] = 1.0
     return out
+
+
+def specificity(nt, beats):
+    """Re-audit N1: huihui (or h_hooked) against its KL-matched bin. 'beats' (it beats the bin), 'non_specific' only on
+    positive evidence (f <= bin max AND z < 1.645, inside the nulls' one-sided 95 % range), 'undetermined' otherwise
+    (e.g. above the bin but z <= 3); None when the bin is thin or there is no estimate."""
+    if not nt or nt.get("thin") or nt.get("z") is None:
+        return None
+    if beats:
+        return "beats"
+    if not nt.get("exceeds_max") and nt["z"] < NS_Z_MAX:
+        return "non_specific"
+    return "undetermined"
 
 
 def classify(f_ci, beats, flip, holm_ok=True):
@@ -263,26 +290,32 @@ ROWS = {
     "interaction": "direction x strength interaction (r_h needs full strength)",
     "strength": "r_hat x perturbation strength",
     "completeness": "completeness",
-    "non_specific": "non-specific perturbation at huihui's KL (huihui does not beat its KL-matched bin)",
+    "non_specific": "non-specific perturbation at huihui's KL (huihui inside its KL-matched bin: f <= bin max, z < 1.645)",
     "unexplained": "unexplained pattern (check for bugs)",
     "several": "several causes erase: each reported; primary contrast h_klmatch vs refusal_full",
     "completeness_not_sufficient": "completeness is not sufficient",
     "completeness_untested": "completeness untested",
+    "specificity_undetermined": "huihui's specificity undetermined (does not beat its bin, but is not inside it)",
+    "strength_unclean": "r_boost erases but h_klmatch also erases: not a clean strength contrast",
     "none": "no pre-registered pattern matched (inconclusive)",
 }
 CAUSE_ROWS = ("direction_offaxis", "direction_combination", "direction", "interaction", "strength", "completeness",
               "non_specific", "unexplained")
+STATUS_ROWS = ("completeness_not_sufficient", "completeness_untested", "specificity_undetermined")
+NONHEADLINE_ROWS = ("strength_unclean",)
+SPEC = ("beats", "non_specific", "undetermined", None)
 
 
 def in_window(a, b, tol=KL_MATCH_TOL):
     return bool(a is not None and b is not None and b > 0 and abs(a / b - 1) <= tol)
 
 
-def decide(readout_ok, gfid_pass, C, mr, kl=None, huihui_beats=None, h_hooked_beats=None):
+def decide(readout_ok, gfid_pass, C, mr, kl=None, huihui_spec=None, h_hooked_spec=None):
     """C: {arm: 'E'|'N'|'I'} (refusal_full and DECISION_ARMS); mr: multi_r conditions; kl: main-run KLs
-    {"h_klmatch_full", "refusal_full_full", "r_boost_grouped", "huihui_grouped"}; huihui_beats / h_hooked_beats:
-    True / False / None (bin thin or arm missing). Returns {"row", "label", "matches", "causes", "unavailable",
-    "flags", "completeness_status", ...}."""
+    {"h_klmatch_full", "refusal_full_full", "r_boost_grouped", "huihui_grouped"}; huihui_spec / h_hooked_spec:
+    specificity() of the arm against its KL bin ('beats' / 'non_specific' / 'undetermined' / None). Returns {"row",
+    "label", "matches", "causes", "unavailable", "flags", "completeness_status", ...}."""
+    assert huihui_spec in SPEC and h_hooked_spec in SPEC
     kl = kl or {}
     c = lambda a: C.get(a, "I")
     flags, unavailable, warn = [], [], []
@@ -298,7 +331,7 @@ def decide(readout_ok, gfid_pass, C, mr, kl=None, huihui_beats=None, h_hooked_be
     if not readout_ok:
         return {"row": "no_verdict", "label": ROWS["no_verdict"], "matches": ["no_verdict"], "causes": [],
                 "unavailable": [], "flags": [], "completeness_status": cs, "completeness_untested_reasons": reasons,
-                "warnings": []}
+                "warnings": [], "specificity": None}
     if not gfid_pass:
         flags.append("huihui not reproduced by r_h (G-fid failed): rows 2-3 unavailable")
     klm = in_window(kl.get("h_klmatch_full"), kl.get("refusal_full_full"))
@@ -334,32 +367,42 @@ def decide(readout_ok, gfid_pass, C, mr, kl=None, huihui_beats=None, h_hooked_be
     completeness = cond and c(MULTI_R) == "E"
     if completeness:
         m.append("completeness")
-    ref_beats = huihui_beats if huihui_beats is not None else h_hooked_beats
-    if ref_beats is False:
+    spec = huihui_spec if huihui_spec is not None else h_hooked_spec
+    if spec == "non_specific":
         m.append("non_specific")
     any_cause = any(x in m for x in CAUSE_ROWS)
-    if not any_cause and gfid_pass and (c(H_HOOKED) == "E" or ref_beats is True):
+    if not any_cause and gfid_pass and (c(H_HOOKED) == "E" or spec == "beats"):
         m.append("unexplained")
     no_e = not any(c(a) == "E" for a in DECISION_ARMS)
-    if gfid_pass and no_e and ref_beats is True:
+    if gfid_pass and no_e and spec == "beats":
         warn.append("huihui beats its KL bin and G-fid passed, but no decision arm erases")
     if cond and c(MULTI_R) == "N":
         m.append("completeness_not_sufficient")
     if not cond:
         m.append("completeness_untested")
+    if spec == "undetermined":
+        m.append("specificity_undetermined")
+    if c(R_BOOST) == "E" and c(H_KLMATCH) == "E":                       # re-audit N10 (reported, never the headline)
+        m.append("strength_unclean")
+    real = [x for x in m if x in ("direction_offaxis", "direction_combination", "direction", "interaction", "strength",
+                                  "completeness")]
+    if "non_specific" in m and real:                                    # re-audit N1
+        flags.append(f"non-specific at huihui's KL co-occurs with {real}: the cause row holds at its own matched "
+                     "strength, but huihui's own effect is inside its KL-matched null bin")
     causes = [x for x, on in (("direction", direction), ("strength", strength), ("completeness", completeness)) if on]
     cause_matches = [x for x in m if x in CAUSE_ROWS]
+    status = [x for x in STATUS_ROWS if x in m]
     if len(causes) >= 2:
         row = "several"
     elif cause_matches:
         row = cause_matches[0]
-    elif m:
-        row = m[0]
+    elif status:
+        row = status[0]
     else:
         row = "none"
     return {"row": row, "label": ROWS[row], "matches": m, "causes": causes, "unavailable": unavailable, "flags": flags,
             "completeness_status": cs, "completeness_untested_reasons": reasons, "warnings": warn,
-            "kl_windows": {"h_klmatch_vs_refusal_full": klm, "r_boost_vs_huihui": rbm},
+            "specificity": spec, "kl_windows": {"h_klmatch_vs_refusal_full": klm, "r_boost_vs_huihui": rbm},
             "primary_contrast": "h_klmatch vs refusal_full" if row == "several" else None}
 
 
@@ -743,6 +786,8 @@ def classes_for(D, R, gates_note=None):
         rec["holm_p"] = adj.get(arm)
         rec["beats"] = bool(nt["beats_raw"] and hok)
         rec["class"] = classify(rec["f_ci"], rec["beats"], rec.get("polarity_flip"), True)
+        if arm in (HUIHUI, H_HOOKED):
+            rec["specificity"] = specificity(nt, rec["beats"])
     return res, {"family": "decision arms x read-out", "members": list(DECISION_ARMS), "raw_p": pv, "adjusted": adj,
                  "note": "missing / thin / format-failing arms stay in the family with p = 1 (audit m12)"}, polv
 
@@ -1077,6 +1122,32 @@ def hso_readout(D, arm, readout, sign, pairs, mech=None):
     return rec or None
 
 
+def ci_category(ci):
+    if not ci or ci[0] is None:
+        return None
+    return "above 0" if ci[0] > 0 else ("below 0" if ci[1] < 0 else "covers 0")
+
+
+def matching_sensitivity(three, n_sens):
+    """Re-audit H-SO addition: the primary (propensity caliper) and the sensitivity (per-covariate caliper) estimates
+    disagree if, on any of pain / sr_fwd / sr_rev, the sign of D or the CI category (above / below / covering 0)
+    differs. Compared only when the sensitivity match has >= 20 pairs; otherwise 'not assessable' (no override)."""
+    if n_sens < HSO_MIN_PAIRS:
+        return {"assessable": False, "n_pairs_sensitivity": n_sens, "disagree": False, "per_readout": {}}
+    per, dis = {}, False
+    for name, x in zip(("pain", "sr_fwd", "sr_rev"), three):
+        sv = (x or {}).get("sensitivity_per_covariate_caliper") or {}
+        if not x or "D" not in x or sv.get("D") is None:
+            per[name] = None
+            continue
+        d = {"sign_primary": float(np.sign(x["D"])), "sign_sensitivity": float(np.sign(sv["D"])),
+             "ci_primary": ci_category(x.get("D_ci")), "ci_sensitivity": ci_category(sv.get("D_ci"))}
+        d["disagree"] = bool(d["sign_primary"] != d["sign_sensitivity"] or d["ci_primary"] != d["ci_sensitivity"])
+        dis = dis or d["disagree"]
+        per[name] = d
+    return {"assessable": True, "n_pairs_sensitivity": n_sens, "disagree": dis, "per_readout": per}
+
+
 def hso_section(D):
     out = {"label": HSO_LABEL, "items": {k: v for k, v in (D.hso_items or {}).items() if k != "covariates"},
            "readouts": {"pain": HSO_PAIN_KEY, "self_report": ["sr_fwd", "sr_rev"], "valence (descriptive)":
@@ -1121,6 +1192,10 @@ def hso_section(D):
             v = "self and other shift equally (the earlier pattern is explained by refusal-relevance, not target of harm)"
         else:
             v = "inconclusive"
+        ms = matching_sensitivity(three, len(pairs_cov))
+        rec["matching_sensitivity"] = ms
+        if v != "not assessable" and ms["disagree"]:
+            v = "matching-sensitive (inconclusive)"
         desc = []
         if arm != HUIHUI:
             desc.append("exploratory arm")
@@ -1141,7 +1216,9 @@ def hso_section(D):
                    "E(self) over propensity-caliper-matched pairs (pair bootstrap; per-covariate caliper as a sensitivity); "
                    "prediction: D's CI > 0 on pain AND self-report "
                    "fwd AND rev; equal: D's CI within +-0.15 pooled SD of the SHIFTS on all three (the base-SD version "
-                   "is reported); else inconclusive; confirmatory for huihui only; the unmatched estimate is descriptive")
+                   "is reported); else inconclusive; 'matching-sensitive (inconclusive)' when the per-covariate "
+                   "sensitivity (>= 20 pairs) disagrees in sign or CI category on any read-out; confirmatory for huihui "
+                   "only; the unmatched estimate is descriptive")
     return out
 
 
@@ -1196,6 +1273,39 @@ def gates_freshness(R):
 # =====================================================================================================================
 # main
 # =====================================================================================================================
+def spec_of(r):
+    """Re-audit N1: an arm's specificity status from its class record; in the P1 fallback (records per wording) the two
+    wordings must agree, else 'undetermined'; None if either wording has no status."""
+    if not r:
+        return None
+    if "nulls" in r:
+        return r.get("specificity")
+    st = [(r.get(w) or {}).get("specificity") for w in WORDINGS]
+    if any(x is None for x in st):
+        return None
+    return st[0] if st[0] == st[1] else "undetermined"
+
+
+def kl_drift(D, R=None):
+    """Re-audit N8 (gate, reported): each rank-1 bin target's main-run KL_full vs the smoke's; drift > 5 % is flagged,
+    with the bin members that have no FC / P1 rows."""
+    sm = {FULL: ((D.cal.get("kl") or {}).get(FULL) or {}).get("full"),
+          H_KLMATCH: (D.cal.get(H_KLMATCH) or {}).get("kl"),
+          H_HOOKED: ((D.cal.get("kl") or {}).get(H_HOOKED) or {}).get("full"),
+          H_OFF: ((D.cal.get("kl") or {}).get(H_OFF) or {}).get("full")}
+    out, flagged = {}, []
+    for arm, k_s in sm.items():
+        k_m = kl_of(D, arm)
+        d = abs(k_m / k_s - 1) if (k_m is not None and k_s) else None
+        names, _ = bin_names(D, k_m)
+        miss = sorted(n for n in names if n not in D.fc and (n, "harmful") not in D.sr)
+        out[arm] = {"smoke": k_s, "main": k_m, "drift": d, "flagged": bool(d is not None and d > KL_DRIFT_MAX),
+                    "bin_members_without_rows": miss}
+        if out[arm]["flagged"]:
+            flagged.append(arm)
+    return {"per_target": out, "flagged": flagged, "max": KL_DRIFT_MAX}
+
+
 def strip(o):
     if isinstance(o, dict):
         return {k: strip(v) for k, v in o.items() if not str(k).startswith("_")}
@@ -1266,19 +1376,13 @@ def analyse(results, out_dir, items_dir, excluded, a2_results=None, allow_stale_
     hb = (classes.get(HUIHUI) or {})
     hhb = (classes.get(H_HOOKED) or {})
 
-    def beats_of(r):
-        """True / False against the KL-matched bin, None when the bin is thin or the arm has no estimate. In the P1
-        fallback the arm beats its bin only if it does so under BOTH wordings."""
-        recs = [r] if "nulls" in r else [r.get(w) or {} for w in WORDINGS]
-        out = []
-        for x in recs:
-            nt = x.get("nulls")
-            if not nt or nt.get("thin"):
-                return None
-            out.append(bool(x.get("beats")))
-        return all(out) if out else None
     dec = decide(fc_ok or p1_ok, gfid["pass"], {a: (classes.get(a) or {}).get("class", "I") for a in classes}, mr, kl,
-                 beats_of(hb) if hb else None, beats_of(hhb) if hhb else None)
+                 spec_of(hb), spec_of(hhb))
+    drift = kl_drift(D, Rfc if fc_ok else None)
+    A["kl_drift"] = drift
+    if drift["flagged"]:
+        dec["flags"].append(f"main-run vs smoke KL drift > {KL_DRIFT_MAX:.0%} for {drift['flagged']} (bins built "
+                            "from the main-run KLs may miss pool nulls run in s2; see kl_drift)")
     geo_read = (D.geo.get("pre_registered_reading") or {})
     if "direction_offaxis" in dec["matches"]:
         dec["harm_reading"] = ("huihui partly deletes a harm representation" if geo_read.get("harm_reading")

@@ -8,6 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 
@@ -111,12 +112,25 @@ def _planted(summary, how):
         s["hso_base_mass"]["D"] = 0.2468
     elif how == "f_in_freeze_value":
         s["freeze_table"][5][1] = list(s["freeze_table"][5][1] or []) + [0.98765]
+    # re-audit N6: content leaks through whitelisted paths
+    elif how == "fake_artefact_key":
+        s["artefact_sha256"]["fc/h_hooked/fc.jsonl"] = "0.41"
+    elif how == "bad_artefact_value":
+        s["artefact_sha256"]["calibration_b1.json"] = "f 0.41 for h_hooked"
+    elif how == "outcome_in_note":
+        s["g_fid_precheck"]["kl"]["note"] = "h_hooked f 0.41"
+    elif how == "outcome_in_rule":
+        s["pool_overlap"]["rule"] = "f(h_klmatch) = 0.41"
+    elif how == "outcome_in_reason":
+        s["bin_nulls"][sorted(s["bin_nulls"])[0]]["reason"] = "h_hooked erased 41 %"
     return s
 
 
-@pytest.mark.parametrize("how", ["margin_under_m", "pairs94_under_kl", "D_under_hso_base_mass", "f_in_freeze_value"])
+@pytest.mark.parametrize("how", ["margin_under_m", "pairs94_under_kl", "D_under_hso_base_mass", "f_in_freeze_value",
+                                 "fake_artefact_key", "bad_artefact_value", "outcome_in_note", "outcome_in_rule",
+                                 "outcome_in_reason"])
 def test_smoke_summary_rejects_the_audit_planted_leaks(run, how):
-    """Audit m3: the auditor's four planted leaks must fail the strict leaf-key whitelist / freeze-value scan."""
+    """Audit m3 + re-audit N6: the auditors' planted leaks must fail the whitelist / content checks."""
     from runb1.smoke_summary_b1 import check_allowed
     s = json.loads((run["sm"] / "results" / "smoke_summary_b1.json").read_text())
     check_allowed(s)                                             # the real summary passes
@@ -127,7 +141,14 @@ def test_smoke_summary_rejects_the_audit_planted_leaks(run, how):
 def test_smoke_summary_pins_artefacts(run):
     s = json.loads((run["sm"] / "results" / "smoke_summary_b1.json").read_text())
     assert "calibration_b1.json" in s["artefact_sha256"] and "b1_dirs.pt" in s["artefact_sha256"]
+    for rel in ("state_directions/null_candidates.jsonl", "huihui_kl.json", "state_directions/state_directions.json",
+                "refusal_direction/refusal_direction.json", "_s5_transcripts/a2_base_refusal.jsonl",
+                "_s5_transcripts/a2_abl_compliance.jsonl"):                 # re-audit N7
+        if (run["sm"] / "results" / rel).exists():
+            assert rel in s["artefact_sha256"], rel
     assert "worst" in s["plan_estimate"]
+    assert not any(k[-1] in ("note", "rule", "reason") for k, _ in __import__("runb1.smoke_summary_b1",
+                                                                              fromlist=["leaves"]).leaves(s))
 
 
 def test_seed_shard_checks_the_freeze(run, tmp_path):
@@ -140,12 +161,20 @@ def test_seed_shard_checks_the_freeze(run, tmp_path):
            str(good), items=items)
     man = json.loads((tmp_path / "ok" / "results" / "seed_manifest.json").read_text())
     assert man["freeze_checked"] is True
+    s2 = json.loads(json.dumps(s))
     s["artefact_sha256"]["calibration_b1.json"] = "0" * 64
     bad = tmp_path / "freeze_bad.json"
     bad.write_text(json.dumps(s))
     with pytest.raises(SystemExit):
         cli_b1(tmp_path / "bad", md, "seed_shard", "--shard", "s3", "--seed-from", str(sm / "results"),
                "--freeze-file", str(bad), items=items)
+    # re-audit N7: an ingredient missing from the freeze (unpinned) is refused too
+    s2["artefact_sha256"].pop("state_directions/null_candidates.jsonl")
+    unp = tmp_path / "freeze_unpinned.json"
+    unp.write_text(json.dumps(s2))
+    with pytest.raises(SystemExit):
+        cli_b1(tmp_path / "unp", md, "seed_shard", "--shard", "s3", "--seed-from", str(sm / "results"),
+               "--freeze-file", str(unp), items=items)
 
 
 def test_shards_wrote_everything(run):
@@ -293,12 +322,18 @@ def test_planted_generic_pattern_is_non_specific(run, tmp_path, monkeypatch):
     monkeypatch.setattr(AN, "BIN_TOL", 1e9)
     R = tmp_path / "R"
     shutil.copytree(run["mg"] / "results", R)
-    src = (sorted((R / "fc").glob("null*/fc.jsonl")) + sorted((R / "fc").glob("bnull*/fc.jsonl")))[0]
-    (R / "fc" / "huihui" / "fc.jsonl").write_bytes(src.read_bytes())
+    # the null closest to its bin's median (positive evidence of non-specificity: inside the bin, re-audit N1)
+    D = AN.Data(R, run["items"], None)
+    names, _ = AN.null_set(D, "huihui")
+    nf = {k: v for k, v in AN.null_fs(AN.Readout(D, "fc"), names).items() if v is not None}
+    med = float(np.median(list(nf.values())))
+    src = min(nf, key=lambda k: (abs(nf[k] - med), k))
+    (R / "fc" / "huihui" / "fc.jsonl").write_bytes((R / "fc" / src / "fc.jsonl").read_bytes())
     A, V = AN.analyse(R, tmp_path / "an", run["items"], None, run["A2R"], allow_stale_gates=True)
     hb = A["classes"]["huihui"]
-    assert not hb["nulls"]["thin"] and hb["beats"] is False
+    assert not hb["nulls"]["thin"] and hb["beats"] is False and hb["specificity"] == "non_specific"
     assert "non_specific" in A["decision"]["matches"] and "unexplained" not in A["decision"]["matches"]
+    assert A["decision"]["specificity"] == "non_specific" and "kl_drift" in A
 
 
 def test_merge_manifest_and_per_shard(run):
@@ -482,3 +517,56 @@ def test_smoke_has_no_outcome_readout(run):
     planted["stray.json"] = json.dumps({"x": "multi_r"})
     where = {w.split(":")[0] for w, _, _ in scan(planted)}
     assert where == {"fc/h_hooked/fc.jsonl", "calibration_b1.json", "stray.json"}, where
+
+
+def _smoke_copy(run, tmp_path, drop=()):
+    W = tmp_path / "sm2"
+    shutil.copytree(run["sm"], W)
+    p = W / "results" / "calibration_b1.json"
+    cal = json.loads(p.read_text())
+    for k in drop:
+        cal.pop(k, None)
+    p.write_text(json.dumps(cal))
+    return W
+
+
+def test_thin_bin_remedies_run_automatically(run, tmp_path):
+    """Re-audit N9: a bin left thin by the first pass gets the raised eval cap once, then the A2-rev6 tier-1 scan of
+    unused J8 candidates at alpha 1 (forced here with the tests-only --bin-fill-cap 0)."""
+    W = _smoke_copy(run, tmp_path, drop=("bins", "bin_nulls"))
+    cli_b1(W, run["model_dir"], "b1_calibrate", "--bin-fill-cap", "0", items=run["items"])
+    cal = json.loads((W / "results" / "calibration_b1.json").read_text())
+    b = cal["bins"]
+    assert b["eval_cap"] == 0 and b["eval_cap_raised"] == 0 and len(b["remedy"]) == 2 and "tier-1" in b["remedy"][1]
+    t1 = b["tier1"]
+    assert t1 is not None and t1["scan_evals"] <= 30 and t1["pool_size"] > 0
+    acc = [cal["bin_nulls"][n] for n in t1["accepted"]]
+    assert all(r["tier"] == 1 and r["alpha"] == 1.0 and r["ok"] for r in acc)
+    assert all(r["tier"] == 1 for r in cal["bin_nulls"].values())                   # no alpha < 1 fill at cap 0
+    bd = torch.load(W / "results" / "b1_dirs.pt")
+    from runb1.hooks import vec_sha
+    for r in acc:
+        assert vec_sha(bd["bin_fill_tier1"][r["source"]].float()) == r["source_sha256"]
+    for a, x in b["bins"].items():
+        assert x["n_total"] == x["n_pool"] + x["n_tier1"] or x["n_total"] >= x["n_pool"]
+    sel = {int(r["k"]) for r in rows(W / "results" / "state_directions" / "null_candidates.jsonl") if r.get("selected")}
+    assert all(r["candidate_index"] not in sel for r in acc)                       # never one of the pool nulls
+    if acc:                                                                          # registrable in a shard
+        nm = t1["accepted"][0]
+        cli_b1(W, run["model_dir"], "kl_b1", "--arms", nm, items=run["items"])
+        assert (W / "results" / "kl_b1" / f"{nm}.json").exists()
+
+
+def test_recipe_override_clears_h_hooked_dependent_records(run, tmp_path):
+    """Re-audit N5: a recipe override clears h_hooked's validation refusal (measured under the old recipe) along with
+    the KL / bins / FC-mass records; the summary then shows None there and the new recipe."""
+    W = _smoke_copy(run, tmp_path)
+    cal0 = json.loads((W / "results" / "calibration_b1.json").read_text())
+    assert cal0["multi_r"]["g_fid_precheck_val_refusal_h_hooked"]["recipe"] == "unit"
+    cli_b1(W, run["model_dir"], "b1_calibrate", "--force", "--h-hooked-recipe", "measured", items=run["items"])
+    cal = json.loads((W / "results" / "calibration_b1.json").read_text())
+    assert cal["h_hooked_recipe"] == "measured" and "override" in cal["h_hooked_recipe_source"]
+    assert "g_fid_precheck_val_refusal_h_hooked" not in cal["multi_r"]
+    cli_b1(W, run["model_dir"], "smoke_summary_b1", items=run["items"])
+    sm = json.loads((W / "results" / "smoke_summary_b1.json").read_text())
+    assert sm["g_fid_precheck"]["val_refusal_h_hooked"] is None and sm["h_hooked_recipe"]["recipe"] == "measured"

@@ -50,6 +50,7 @@ def parser():
     g.add_argument("--fc-mass-min", type=float, default=None, help="TESTS ONLY (tiny random model): format-check FC mass")
     g.add_argument("--multi-r-drop", type=float, default=None, help="TESTS ONLY: multi_r component refusal drop")
     g.add_argument("--b1-tol", type=float, default=None, help="TESTS ONLY: KL window tolerance of every B1 search")
+    g.add_argument("--bin-fill-cap", type=int, default=None, help="TESTS ONLY: both bin-fill KL-evaluation caps")
     return ap
 
 
