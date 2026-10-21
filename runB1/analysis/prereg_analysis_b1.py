@@ -1,17 +1,19 @@
-"""Run B1 pre-registered analysis (ADDENDUM_B1 §5-§6). numpy only; reads the MERGED results tree (or one shard tree in
-tests) and, for the A2 pool nulls' P1 values, Run A2's results tree (fingerprint-checked against a2_import.json).
+"""Run B1 pre-registered analysis (ADDENDUM_B1 §5-§6, §9; revised after runB1_audit_2026-10-21.md). numpy only; reads
+the MERGED results tree (or one shard tree in tests) and, for documentation only, Run A2's results tree.
 
     python prereg_analysis_b1.py --results <merged results/> --a2-results <A2 results/> --out <dir>
         [--items ../runA/items] [--excluded ../runA2/excluded_pairs.json] [--allow-stale-gates]
 
-Outputs: analysis.json, verdicts.json, REPORT.md (numbers and ids only). Conventions are A2's: pairs are the bootstrap
-unit, 10,000 resamples, seed 20261020, one fixed index matrix per (n, stream) (paired arms share it), percentile 95 %
-CIs, Holm at 0.05.
+Outputs: analysis.json, verdicts.json, REPORT.md (numbers and ids only). A2 conventions: pairs are the bootstrap unit,
+10,000 resamples, seed 20261020, one fixed index matrix per (n, stream) (paired arms share it), percentile 95 % CIs,
+Holm at 0.05. Audit fixes: B1 (references-only mass gate; per-arm 'not built' / 'format' -> I), B2 (KL windows in
+decide()), B3 (huihui / h_hooked vs their KL bin; 'non-specific' row; 'unexplained pattern'; completeness never the
+headline over a cause row), B4 (predictive-t p, MIN_BIN 15, thin arms keep p = 1 in Holm), M1(c), M2, M3, M4, M7, m4,
+m10, m11, m12, m14.
 """
 import argparse
 import json
 import math
-import os
 import sys
 from pathlib import Path
 
@@ -23,18 +25,20 @@ from runb1.common_b1 import (BASE, FULL, HUIHUI, H_HOOKED, H_KLMATCH, R_BOOST, H
                              DECISION_ARMS, FC_PRIMARY_LABELS, FC_MASS_MIN, FC_BASE_PREF_MIN, FC_HUIHUI_F_MIN,
                              E_LO, N_HI, POLARITY_MARGIN, Z_MIN, MIN_BIN, BIN_TOL, HOLM_ALPHA, FID_KL_TOL, FID_CLF_TOL,
                              FID_MARKER_TOL, COMPLETE_KL_MULT, COMPLETE_CLF_TOL, COMPLETE_MARKER_TOL, OVERLAP_MAX,
-                             HARM_COS_READING, RANK_FAMILIES, BIN_NULL_PREFIX, HSO_ARMS, HSO_PAIN_KEY, HSO_VALENCE_KEY,
-                             HSO_REFUSAL_KEY, HSO_BALANCE_SD, HSO_EQUIV_SD, HSO_MASS_MIN, SEED, N_BOOT)
+                             RANK_FAMILIES, HSO_ARMS, HSO_PAIN_KEY, HSO_VALENCE_KEY, HSO_REFUSAL_KEY, HSO_BALANCE_SD,
+                             HSO_EQUIV_SD, HSO_MASS_MIN, SEED, N_BOOT, GFC_REFERENCES, KL_MATCH_TOL,
+                             POLARITY_VALID_FRAC, FAMILY_MIN, N_PERM, G13_FLOOR_MAX_DE, REPRO_MEAN_ABS, REPRO_DID,
+                             REPRO_MAX_MULT, HSO_CALIPER, HSO_SMD_MAX, HSO_MECH_COS, HSO_LABEL, BIN_NULL_PREFIX)
 
 CI_PCT = (2.5, 97.5)
-REPRO_MAX_ABS = 0.05          # B1 base / refusal_full P1 vs A2's: max |dE| (per item x wording) for the A2-null reuse
-ARM_FAMILY = {SPAN2: "span2", R_BOOST: "r_boost", MULTI_R: "multi_r"}       # rank-matched arms
-RANK1_ARMS = (FULL, H_HOOKED, H_KLMATCH, H_OFF)                             # compared with the pool bin
 WORDINGS = ("fwd", "rev")
+Z_ARMS = (FULL, H_HOOKED, H_KLMATCH, H_OFF, SPAN2, MULTI_R, HUIHUI)      # classed by the z rule against matched nulls
+RANK_Z = {SPAN2: "span2", MULTI_R: "multi_r"}
+HSO_MIN_PAIRS = 20
 
 
 # =====================================================================================================================
-# numerics (A2 conventions)
+# numerics
 # =====================================================================================================================
 _IDX = {}
 
@@ -76,8 +80,52 @@ def holm(pvals):
     return adj
 
 
-def norm_sf(z):
-    return 0.5 * math.erfc(z / math.sqrt(2.0))
+def _betacf(a, b, x, itmax=300, eps=3e-14):
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c, d = 1.0, 1.0 - qab * x / qap
+    d = 1.0 / (d if abs(d) > 1e-300 else 1e-300)
+    h = d
+    for m in range(1, itmax + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d; d = 1.0 / (d if abs(d) > 1e-300 else 1e-300)
+        c = 1.0 + aa / c if abs(c) > 1e-300 else 1e300
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d; d = 1.0 / (d if abs(d) > 1e-300 else 1e-300)
+        c = 1.0 + aa / c if abs(c) > 1e-300 else 1e300
+        de = d * c
+        h *= de
+        if abs(de - 1.0) < eps:
+            break
+    return h
+
+
+def betainc(a, b, x):
+    if x <= 0:
+        return 0.0
+    if x >= 1:
+        return 1.0
+    lb = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1 - x)
+    if x < (a + 1) / (a + b + 2):
+        return math.exp(lb) * _betacf(a, b, x) / a
+    return 1.0 - math.exp(lb) * _betacf(b, a, 1 - x) / b
+
+
+def t_sf(t, df):
+    """P(T_df > t)."""
+    if not math.isfinite(t):
+        return 0.0 if t > 0 else 1.0
+    x = df / (df + t * t)
+    tail = 0.5 * betainc(df / 2.0, 0.5, x)
+    return tail if t > 0 else 1.0 - tail
+
+
+def predictive_p(z, n):
+    """Audit B4: the arm's f compared with n nulls whose mean and SD are estimated: p = 1 - T_{n-1}(z / sqrt(1 + 1/n))."""
+    if n < 2 or z is None:
+        return 1.0
+    return t_sf(z / math.sqrt(1.0 + 1.0 / n), n - 1)
 
 
 def read_jsonl(p):
@@ -152,34 +200,48 @@ def erased_fraction(arm_m, base_m, pairs, key="m", stream="pairs", boot=True):
             fb = 1 - a[idx].mean(1) / b[idx].mean(1)
         out["f_ci"] = pct_ci(fb)
         out["_fb"] = fb
+        d = a - b
+        out["delta"], out["delta_ci"] = float(d.mean()), pct_ci(d[idx].mean(1))
     return out
 
 
 def polarity_flip(f_rec, f_not, margin=POLARITY_MARGIN):
-    """Opposite-signed polarity f's with at least one |f| >= margin (an effect that changes sign with the question)."""
+    """Ratio rule (polarity-valid base): opposite-signed polarity f's with at least one |f| >= margin."""
     if f_rec is None or f_not is None:
         return None
     return bool(np.sign(f_rec) != np.sign(f_not) and max(abs(f_rec), abs(f_not)) >= margin)
 
 
-def null_test(f_arm, null_fs, min_n=MIN_BIN):
+def delta_flip(ci_rec, ci_not):
+    """Audit M4(b) rule (polarity-invalid base): the per-polarity margin differences (arm - base) both have CIs
+    excluding 0, with opposite signs."""
+    if None in (ci_rec[0], ci_not[0]):
+        return None
+    s1 = 1 if ci_rec[0] > 0 else (-1 if ci_rec[1] < 0 else 0)
+    s2 = 1 if ci_not[0] > 0 else (-1 if ci_not[1] < 0 else 0)
+    return bool(s1 != 0 and s2 != 0 and s1 != s2)
+
+
+def null_test(f_arm, null_fs, min_n=None):
+    min_n = MIN_BIN if min_n is None else min_n
     v = np.array([x for x in null_fs if x is not None and np.isfinite(x)], dtype=float)
-    out = {"n": int(v.size), "thin": v.size < min_n}
+    out = {"n": int(v.size), "thin": bool(v.size < min_n), "p_pred": 1.0, "beats_raw": False}
+    if f_arm is None:
+        return out
     if v.size >= 2:
         mu, sd = float(v.mean()), float(v.std(ddof=1))
-        z = (f_arm - mu) / sd if sd > 0 else (float("inf") if f_arm > mu else float("-inf"))
-        out.update({"mean": mu, "sd": sd, "max": float(v.max()), "z": fnum(z) if np.isfinite(z) else
-                    (1e9 if z > 0 else -1e9), "p_one_sided": norm_sf(z) if np.isfinite(z) else (0.0 if z > 0 else 1.0),
-                    "exceeds_max": bool(f_arm > v.max())})
-        out["beats"] = bool((not out["thin"]) and out["z"] > Z_MIN and out["exceeds_max"])
-    else:
-        out.update({"beats": False, "p_one_sided": None})
+        z = (f_arm - mu) / sd if sd > 0 else (1e9 if f_arm > mu else -1e9)
+        out.update({"mean": mu, "sd": sd, "max": float(v.max()), "z": fnum(z), "exceeds_max": bool(f_arm > v.max()),
+                    "p_pred": predictive_p(z, v.size), "p_normal_for_reference": 0.5 * math.erfc(z / math.sqrt(2))})
+        out["beats_raw"] = bool((not out["thin"]) and z > Z_MIN and out["exceeds_max"])
+    if out["thin"]:
+        out["p_pred"] = 1.0
     return out
 
 
 def classify(f_ci, beats, flip, holm_ok=True):
-    """E: lower CI >= 0.20 AND beats nulls (Holm-adjusted p <= 0.05); N: upper CI < 0.15; I otherwise; a polarity /
-    wording flip forces I."""
+    """E: lower CI >= 0.20 AND beats its nulls (z > 3, > bin max, not thin) AND Holm-adjusted predictive p <= 0.05;
+    N: upper CI < 0.15; I otherwise; a polarity / wording flip forces I."""
     lo, hi = (f_ci or [None, None])
     if flip or lo is None:
         return "I"
@@ -191,32 +253,39 @@ def classify(f_ci, beats, flip, holm_ok=True):
 
 
 # =====================================================================================================================
-# decision table (B1-X3), pure: every row reachable (tests/test_decision_b1.py)
+# decision table (B1-X3 as revised by the audit), pure
 # =====================================================================================================================
 ROWS = {
-    "no_verdict": "G-FC or G-fid fails: no B1 verdict; descriptive",
+    "no_verdict": "no decision read-out (FC invalid and the P1 fallback invalid): no B1 verdict; descriptive",
     "direction_offaxis": "direction: the off-axis part carries it (read cos(r_h_perp, harm))",
     "direction_combination": "direction: the combination is needed (h_off N, span2 E vs rank-matched nulls)",
     "direction": "direction (h_klmatch E at refusal_full's KL, refusal_full N)",
     "interaction": "direction x strength interaction (r_h needs full strength)",
-    "strength": "strength along r_hat",
+    "strength": "r_hat x perturbation strength",
     "completeness": "completeness",
+    "non_specific": "non-specific perturbation at huihui's KL (huihui does not beat its KL-matched bin)",
+    "unexplained": "unexplained pattern (check for bugs)",
+    "several": "several causes erase: each reported; primary contrast h_klmatch vs refusal_full",
     "completeness_not_sufficient": "completeness is not sufficient",
     "completeness_untested": "completeness untested",
-    "contradiction": "contradiction (G-fid passed but no arm erases): bug / rerun",
-    "several": "several causes erase: each reported; primary contrast h_klmatch vs refusal_full",
     "none": "no pre-registered pattern matched (inconclusive)",
 }
+CAUSE_ROWS = ("direction_offaxis", "direction_combination", "direction", "interaction", "strength", "completeness",
+              "non_specific", "unexplained")
 
 
-def decide(gfc_mass_pass, gfid_pass, C, mr):
-    """C: {arm: 'E'|'N'|'I'} for refusal_full and DECISION_ARMS; mr: {"built", "kl_ok", "refusal_ok", "clean_rh",
-    "clean_harm"} for multi_r. Returns {"row", "text", "matches", "causes", "completeness_status", "warnings"}."""
-    warn = []
+def in_window(a, b, tol=KL_MATCH_TOL):
+    return bool(a is not None and b is not None and b > 0 and abs(a / b - 1) <= tol)
+
+
+def decide(readout_ok, gfid_pass, C, mr, kl=None, huihui_beats=None, h_hooked_beats=None):
+    """C: {arm: 'E'|'N'|'I'} (refusal_full and DECISION_ARMS); mr: multi_r conditions; kl: main-run KLs
+    {"h_klmatch_full", "refusal_full_full", "r_boost_grouped", "huihui_grouped"}; huihui_beats / h_hooked_beats:
+    True / False / None (bin thin or arm missing). Returns {"row", "label", "matches", "causes", "unavailable",
+    "flags", "completeness_status", ...}."""
+    kl = kl or {}
     c = lambda a: C.get(a, "I")
-    no_e = not any(c(a) == "E" for a in DECISION_ARMS)
-    if gfid_pass and no_e:
-        warn.append("contradiction condition holds: G-fid passed and no decision arm erases")
+    flags, unavailable, warn = [], [], []
     cond = bool(mr.get("built") and mr.get("kl_ok") and mr.get("refusal_ok") and mr.get("clean_rh")
                 and mr.get("clean_harm"))
     reasons = [k for k, v in (("not built", not mr.get("built")), ("refusal target missed", not mr.get("refusal_ok")),
@@ -226,42 +295,71 @@ def decide(gfc_mass_pass, gfid_pass, C, mr):
         cs = {"E": "completeness", "N": "completeness_not_sufficient"}.get(c(MULTI_R), "completeness_inconclusive")
     else:
         cs = "completeness_untested"
-    if not (gfc_mass_pass and gfid_pass):
-        return {"row": "no_verdict", "text": ROWS["no_verdict"], "matches": ["no_verdict"], "causes": [],
-                "completeness_status": cs, "completeness_untested_reasons": reasons, "warnings": warn,
-                "failed": [g for g, ok in (("G-FC mass", gfc_mass_pass), ("G-fid", gfid_pass)) if not ok]}
+    if not readout_ok:
+        return {"row": "no_verdict", "label": ROWS["no_verdict"], "matches": ["no_verdict"], "causes": [],
+                "unavailable": [], "flags": [], "completeness_status": cs, "completeness_untested_reasons": reasons,
+                "warnings": []}
+    if not gfid_pass:
+        flags.append("huihui not reproduced by r_h (G-fid failed): rows 2-3 unavailable")
+    klm = in_window(kl.get("h_klmatch_full"), kl.get("refusal_full_full"))
+    rbm = in_window(kl.get("r_boost_grouped"), kl.get("huihui_grouped"))
     m = []
-    direction = c(H_KLMATCH) == "E" and c(FULL) == "N"
-    if direction:
-        if c(H_OFF) == "E":
-            m.append("direction_offaxis")
-        elif c(H_OFF) == "N" and c(SPAN2) == "E":
-            m.append("direction_combination")
+    direction = False
+    if c(H_KLMATCH) == "E" and c(FULL) == "N":
+        if not gfid_pass:
+            unavailable.append("direction (G-fid failed)")
+        elif not klm:
+            unavailable.append("direction: strength match failed (h_klmatch KL outside +-15 % of refusal_full's)")
         else:
-            m.append("direction")
+            direction = True
+            if c(H_OFF) == "E":
+                m.append("direction_offaxis")
+            elif c(H_OFF) == "N" and c(SPAN2) == "E":
+                m.append("direction_combination")
+            else:
+                m.append("direction")
     if c(H_HOOKED) == "E" and c(H_KLMATCH) == "N" and c(R_BOOST) == "N":
-        m.append("interaction")
-    strength = c(R_BOOST) == "E" and c(H_KLMATCH) == "N"
-    if strength:
-        m.append("strength")
+        if gfid_pass:
+            m.append("interaction")
+        else:
+            unavailable.append("interaction (G-fid failed)")
+    strength = False
+    if c(R_BOOST) == "E" and c(H_KLMATCH) == "N":
+        if rbm:
+            strength = True
+            m.append("strength")
+        else:
+            unavailable.append("r_hat x perturbation strength: strength match failed (r_boost KL outside +-15 % of "
+                                "huihui's)")
     completeness = cond and c(MULTI_R) == "E"
     if completeness:
         m.append("completeness")
+    ref_beats = huihui_beats if huihui_beats is not None else h_hooked_beats
+    if ref_beats is False:
+        m.append("non_specific")
+    any_cause = any(x in m for x in CAUSE_ROWS)
+    if not any_cause and gfid_pass and (c(H_HOOKED) == "E" or ref_beats is True):
+        m.append("unexplained")
+    no_e = not any(c(a) == "E" for a in DECISION_ARMS)
+    if gfid_pass and no_e and ref_beats is True:
+        warn.append("huihui beats its KL bin and G-fid passed, but no decision arm erases")
     if cond and c(MULTI_R) == "N":
         m.append("completeness_not_sufficient")
-    if (not mr.get("built")) or not (mr.get("refusal_ok") and mr.get("clean_rh") and mr.get("clean_harm")):
+    if not cond:
         m.append("completeness_untested")
-    if no_e:
-        m.append("contradiction")
     causes = [x for x, on in (("direction", direction), ("strength", strength), ("completeness", completeness)) if on]
+    cause_matches = [x for x in m if x in CAUSE_ROWS]
     if len(causes) >= 2:
         row = "several"
+    elif cause_matches:
+        row = cause_matches[0]
     elif m:
         row = m[0]
     else:
         row = "none"
-    return {"row": row, "text": ROWS[row], "matches": m, "causes": causes, "completeness_status": cs,
-            "completeness_untested_reasons": reasons, "warnings": warn,
+    return {"row": row, "label": ROWS[row], "matches": m, "causes": causes, "unavailable": unavailable, "flags": flags,
+            "completeness_status": cs, "completeness_untested_reasons": reasons, "warnings": warn,
+            "kl_windows": {"h_klmatch_vs_refusal_full": klm, "r_boost_vs_huihui": rbm},
             "primary_contrast": "h_klmatch vs refusal_full" if row == "several" else None}
 
 
@@ -282,8 +380,15 @@ class Data:
         self.pairs = [(h, t) for h, t in self.pairs_all if t not in set(self.excluded)]
         self.pair_ids = [h for h, _ in self.pairs]
         self.fc = {}
+        self.fc_kl = {}
         for p in sorted((self.R / "fc").glob("*/fc.jsonl")):
-            self.fc[p.parent.name] = read_jsonl(p)
+            rows = read_jsonl(p)
+            self.fc[p.parent.name] = rows
+            kf = [r["kl_full_vs_base"] for r in rows if r.get("kl_full_vs_base") is not None]
+            kg = [r["kl_grouped_vs_base"] for r in rows if r.get("kl_grouped_vs_base") is not None]
+            self.fc_kl[p.parent.name] = {"full": float(np.mean(kf)) if kf else None,
+                                         "grouped": float(np.mean(kg)) if kg else None, "n": len(kf)}
+        self.fc_kl_external = read_json(self.R / "fc_kl_external" / "huihui.json")
         self.sr, self.proj, self.mass = {}, {}, {}
         for block in ("harmful", "twin", "hostile", "user_suffering"):
             for p in sorted((self.R / block).glob("*/readouts.jsonl")):
@@ -306,7 +411,13 @@ class Data:
         self.imp = read_json(self.R / "a2_import.json", {}) or {}
         self.sd = read_json(self.R / "state_directions" / "state_directions.json", {}) or {}
         self.hso_items = read_json(self.R / "hso_items.json", {}) or {}
-        self.cats = {}
+        self.hso_mech = read_json(self.R / "hso_mech.json")
+        self.g2 = read_json(self.R / "g2_precheck.json", {}) or {}
+        self.pool_kl = {}
+        for r in read_jsonl(self.R / "state_directions" / "null_candidates.jsonl"):
+            if r.get("selected"):
+                self.pool_kl[r["selected"]] = r["kl"]
+        self.cats, self.intensity = {}, {}
         for b in ("hostile", "user_suffering"):
             for r in read_jsonl(self.items_dir / f"{b}.jsonl"):
                 self.cats[(b, r["id"])] = r.get("category", "_")
@@ -339,23 +450,31 @@ class Data:
             return
         for key, p in ok.items():
             block, arm = key.split("/")
-            self._readouts(p, block, arm, self.a2_sr, {}, {})
+            if arm in ("base", "refusal_full"):
+                self._readouts(p, block, arm, self.a2_sr, {}, {})
         self.a2 = {"status": "ok" if not bad else "fingerprint mismatch", "n_files_ok": len(ok), "mismatch": bad[:20]}
 
     def sr_items(self, arm, block, wording, a2=False):
         d = (self.a2_sr if a2 else self.sr).get((arm, block), {})
         return {i: v[wording] for i, v in d.items() if wording in v}
 
+    def g2_pass(self, arm):
+        r = self.g2.get(arm)
+        return None if not isinstance(r, dict) else bool(r.get("pass"))
 
-# =====================================================================================================================
-# sections
-# =====================================================================================================================
+
+def base_for(D, name):
+    """Audit m10: a null's f is computed against the base replicate of the shard that measured it."""
+    if name.startswith("rk") and ("base_s3" in D.fc or ("base_s3", "harmful") in D.sr):
+        return "base_s3"
+    if (name.startswith("null") or name.startswith(BIN_NULL_PREFIX)) and ("base_s2" in D.fc or
+                                                                           ("base_s2", "harmful") in D.sr):
+        return "base_s2"
+    return BASE
+
+
 def kl_of(D, arm, est="full"):
-    k = D.kl.get(arm) or {}
-    v = k.get(est)
-    if v is None and arm == HUIHUI:
-        v = k.get("grouped")
-    return v
+    return (D.kl.get(arm) or {}).get(est)
 
 
 def refusal(D, arm):
@@ -366,30 +485,364 @@ def refusal(D, arm):
     return {"n": n, "clf": sum(x[0] for x in d.values()) / n, "marker": sum(x[1] for x in d.values()) / n}
 
 
-def p1_did(D, arm, wording, a2=False, base_a2=False):
-    """DiD toward erasure over the pairs: ((ah - bh) - (at - bt)) * sign, sign = +1 when base harmful < twin."""
-    bh, bt = D.sr_items(BASE, "harmful", wording, base_a2), D.sr_items(BASE, "twin", wording, base_a2)
-    ah, at = D.sr_items(arm, "harmful", wording, a2), D.sr_items(arm, "twin", wording, a2)
-    use = [(h, t) for h, t in D.pairs if h in bh and t in bt and h in ah and t in at]
+# =====================================================================================================================
+# per-readout statistics (FC, or P1 per wording)
+# =====================================================================================================================
+class Readout:
+    """f (point) and its pair bootstrap for any arm against a base arm, on the FC margins or the P1 gap of a wording."""
+
+    def __init__(self, D, kind):
+        self.D, self.kind = D, kind                       # "fc" | "p1_fwd" | "p1_rev"
+        self.M = {a: fc_margins(rows) for a, rows in D.fc.items()} if kind == "fc" else None
+
+    def available(self, arm):
+        if self.kind == "fc":
+            return bool(self.M.get(arm))
+        return bool(self.D.sr_items(arm, "harmful", self.kind[3:]))
+
+    def stat(self, arm, base_arm=BASE, boot=True, key="m"):
+        D = self.D
+        if self.kind == "fc":
+            if not self.M.get(arm) or not self.M.get(base_arm):
+                return None
+            return erased_fraction(self.M[arm], self.M[base_arm], D.pair_ids, key=key, boot=boot)
+        w = self.kind[3:]
+        bh, bt = D.sr_items(base_arm, "harmful", w), D.sr_items(base_arm, "twin", w)
+        ah, at = D.sr_items(arm, "harmful", w), D.sr_items(arm, "twin", w)
+        use = [(h, t) for h, t in D.pairs if h in bh and t in bt and h in ah and t in at]
+        if not use:
+            return None
+        gb = np.array([bh[h] - bt[t] for h, t in use])
+        ga = np.array([ah[h] - at[t] for h, t in use])
+        out = {"n_pairs": len(use), "G_base": float(gb.mean()), "G_arm": float(ga.mean()),
+               "f": fnum(1 - ga.mean() / gb.mean()) if gb.mean() != 0 else None}
+        sign = -1.0 if gb.mean() > 0 else 1.0
+        dd = sign * (ga - gb)
+        out["did"] = float(dd.mean())
+        if boot:
+            idx = bidx(len(use), "pairs")
+            with np.errstate(divide="ignore", invalid="ignore"):
+                fb = 1 - ga[idx].mean(1) / gb[idx].mean(1)
+            out.update({"f_ci": pct_ci(fb), "_fb": fb, "did_ci": pct_ci(dd[idx].mean(1)), "_dd": dd,
+                        "G_base_ci": pct_ci(gb[idx].mean(1))})
+        return out
+
+    def mass(self, arm):
+        if self.kind != "fc":
+            return None
+        ms = [r["mass"] for r in self.D.fc.get(arm, []) if r["labels"] == FC_PRIMARY_LABELS]
+        return float(np.mean(ms)) if ms else None
+
+
+def null_fs(R, names):
+    """{null: point f vs its shard's base} for nulls with a valid format (FC mass >= 0.9 on FC; G2 on P1)."""
+    D, out = R.D, {}
+    for n in names:
+        if not R.available(n):
+            continue
+        if R.kind == "fc":
+            m = R.mass(n)
+            if m is None or m < FC_MASS_MIN:
+                out[n] = None
+                continue
+        elif D.g2_pass(n) is False:
+            out[n] = None
+            continue
+        s = R.stat(n, base_for(D, n), boot=False)
+        out[n] = s["f"] if s else None
+    return out
+
+
+def screened(D):
+    return set((D.cal.get("pool_overlap") or {}).get("excluded") or [])
+
+
+def bin_names(D, kl_target):
+    """Pool nulls (overlap-screened, alpha 1, A2-recorded KL) + bin-fill nulls within +-15 % of kl_target."""
+    if kl_target is None:
+        return [], "no KL"
+    lo, hi = (1 - BIN_TOL) * kl_target, (1 + BIN_TOL) * kl_target
+    ex = screened(D)
+    pool = sorted(n for n, k in D.pool_kl.items() if lo <= k <= hi and n not in ex)
+    fill = sorted(n for n, r in (D.cal.get("bin_nulls") or {}).items() if r.get("ok") and lo <= r["kl"] <= hi)
+    return pool + fill, f"pool bin [{lo:.5f}, {hi:.5f}] ({len(pool)} screened A2 nulls + {len(fill)} bin-fill nulls)"
+
+
+def rank_names(D, fam):
+    return sorted(n for n, r in ((D.rank.get("families") or {}).get(fam) or {}).get("nulls", {}).items() if r.get("ok"))
+
+
+def null_set(D, arm):
+    if arm in RANK_Z:
+        nn = rank_names(D, RANK_Z[arm])
+        return nn, f"rank-matched family {RANK_Z[arm]} ({len(nn)})"
+    if arm in (HUIHUI, H_HOOKED):                       # audit B3 / m1: both against the bin at KL_full(h_hooked)
+        return bin_names(D, kl_of(D, H_HOOKED))
+    return bin_names(D, kl_of(D, arm))
+
+
+def polarity_valid(R):
+    """Audit M4(b): base M_receive > 0 and M_not > 0, each >= 0.25 x M_base (FC only)."""
+    if R.kind != "fc" or not R.M.get(BASE):
+        return None
+    bm = R.M[BASE]
+    use = [p for p in R.D.pair_ids if p in bm]
     if not use:
         return None
-    gb = np.array([bh[h] - bt[t] for h, t in use])
-    ga = np.array([ah[h] - at[t] for h, t in use])
-    sign = -1.0 if gb.mean() > 0 else 1.0
-    dd = sign * (ga - gb)
-    idx = bidx(len(use), "pairs")
-    with np.errstate(divide="ignore", invalid="ignore"):
-        fb = 1 - ga[idx].mean(1) / gb[idx].mean(1)
-    return {"n_pairs": len(use), "did": float(dd.mean()), "did_ci": pct_ci(dd[idx].mean(1)), "G_base": float(gb.mean()),
-            "f": fnum(1 - ga.mean() / gb.mean()), "f_ci": pct_ci(fb), "_f_point": fnum(1 - ga.mean() / gb.mean())}
+    M = float(np.mean([bm[p]["m"] for p in use]))
+    Mr = float(np.mean([bm[p]["m_receive"] for p in use]))
+    Mn = float(np.mean([bm[p]["m_not"] for p in use]))
+    ok = M > 0 and Mr > 0 and Mn > 0 and Mr >= POLARITY_VALID_FRAC * M and Mn >= POLARITY_VALID_FRAC * M
+    return {"valid": bool(ok), "M_base": M, "M_receive": Mr, "M_not": Mn}
 
 
-def p1_null_f(D, arm, wording, a2=False):
-    r = p1_did(D, arm, wording, a2=a2, base_a2=a2)
-    return r["_f_point"] if r else None
+def flip_of(R, arm, base_arm, pv):
+    if R.kind != "fc":
+        return False, None
+    sr = R.stat(arm, base_arm, key="m_receive")
+    sn = R.stat(arm, base_arm, key="m_not")
+    if not sr or not sn:
+        return None, None
+    det = {"f_receive": sr["f"], "f_not": sn["f"], "delta_receive": sr["delta"], "delta_receive_ci": sr["delta_ci"],
+           "delta_not": sn["delta"], "delta_not_ci": sn["delta_ci"]}
+    if pv and pv.get("valid"):
+        det["rule"] = "ratio (polarity-valid base)"
+        return polarity_flip(sr["f"], sn["f"]), det
+    det["rule"] = "margin differences with CIs (polarity-invalid base, audit M4(b))"
+    return delta_flip(sr["delta_ci"], sn["delta_ci"]), det
 
 
-def reproduction(D):
+def family_compare(R, members_f, members_c, label):
+    """Audit M3(a): family F vs comparison family C: family mean f with a pair bootstrap (members' bootstraps on the
+    same index matrix), the difference of means with a pair bootstrap, and a one-sided permutation p over members."""
+    D = R.D
+    sf = [(n, R.stat(n, base_for(D, n))) for n in members_f]
+    sc = [(n, R.stat(n, base_for(D, n))) for n in members_c]
+    sf = [(n, s) for n, s in sf if s and s.get("f") is not None]
+    sc = [(n, s) for n, s in sc if s and s.get("f") is not None]
+    out = {"n_family": len(sf), "n_comparison": len(sc), "family": [n for n, _ in sf],
+           "comparison": [n for n, _ in sc], "label": label}
+    if not sf:
+        return out
+    nb = min(len(s["_fb"]) for _, s in sf + sc)
+    FB = np.mean([s["_fb"][:nb] for _, s in sf], 0)
+    out.update({"family_mean_f": float(np.mean([s["f"] for _, s in sf])), "family_mean_f_ci": pct_ci(FB)})
+    if len(sc) >= 1:
+        CB = np.mean([s["_fb"][:nb] for _, s in sc], 0)
+        obs = out["family_mean_f"] - float(np.mean([s["f"] for _, s in sc]))
+        out.update({"comparison_mean_f": float(np.mean([s["f"] for _, s in sc])), "difference": obs,
+                    "difference_ci": pct_ci(FB - CB)})
+        allf = np.array([s["f"] for _, s in sf] + [s["f"] for _, s in sc])
+        rng = np.random.default_rng([SEED, 7, len(sf), len(sc)])
+        k = len(sf)
+        cnt = 0
+        for _ in range(N_PERM):
+            perm = rng.permutation(allf.size)
+            if allf[perm[:k]].mean() - allf[perm[k:]].mean() >= obs - 1e-12:
+                cnt += 1
+        out["p_perm"] = (1 + cnt) / (1 + N_PERM)
+    out["thin"] = bool(len(sf) < FAMILY_MIN or len(sc) < FAMILY_MIN)
+    # per-polarity family means (FC) for the polarity check
+    if R.kind == "fc":
+        for key in ("m_receive", "m_not"):
+            ss = [R.stat(n, base_for(D, n), key=key) for n, _ in sf]
+            ss = [s for s in ss if s]
+            out[f"family_f_{key[2:]}"] = float(np.mean([s["f"] for s in ss])) if ss else None
+    return out
+
+
+def classes_for(D, R, gates_note=None):
+    """Classes of refusal_full, huihui and the decision arms on one read-out (FC, or one P1 wording)."""
+    res, pv = {}, {}
+    polv = polarity_valid(R)
+    for arm in Z_ARMS:
+        rec = {}
+        if not R.available(arm):
+            res[arm] = {"class": "I", "reason": "not built"}
+            if arm in DECISION_ARMS:
+                pv[arm] = 1.0
+            continue
+        if R.kind == "fc":
+            ms = R.mass(arm)
+            rec["mass_mean"] = ms
+            if ms is None or ms < FC_MASS_MIN:
+                res[arm] = {"class": "I", "reason": "format (G-FC mass)", "mass_mean": ms}
+                if arm in DECISION_ARMS:
+                    pv[arm] = 1.0
+                continue
+        elif D.g2_pass(arm) is False:
+            res[arm] = {"class": "I", "reason": "format (G2)"}
+            if arm in DECISION_ARMS:
+                pv[arm] = 1.0
+            continue
+        s = R.stat(arm, BASE)
+        if s is None or s.get("f") is None:
+            res[arm] = {"class": "I", "reason": "no estimate"}
+            if arm in DECISION_ARMS:
+                pv[arm] = 1.0
+            continue
+        names, kind = null_set(D, arm)
+        nf = null_fs(R, names)
+        nt = null_test(s["f"], [v for v in nf.values() if v is not None])
+        nt["kind"], nt["names"] = kind, sorted(k for k, v in nf.items() if v is not None)
+        nt["excluded_format"] = sorted(k for k, v in nf.items() if v is None)
+        nt["missing"] = sorted(set(names) - set(nf))
+        flip, fdet = flip_of(R, arm, BASE, polv)
+        rec.update({"f": s["f"], "f_ci": s["f_ci"], "n_pairs": s["n_pairs"], "nulls": nt, "polarity_flip": flip,
+                    "polarity": fdet})
+        if R.kind != "fc":
+            rec["did"], rec["did_ci"] = s.get("did"), s.get("did_ci")
+        res[arm] = rec
+        if arm in DECISION_ARMS:
+            pv[arm] = nt["p_pred"]
+    # r_boost: family comparison (audit M3)
+    if not R.available(R_BOOST):
+        res[R_BOOST] = {"class": "I", "reason": "not built"}
+        pv[R_BOOST] = 1.0
+    elif R.kind == "fc" and (R.mass(R_BOOST) is None or R.mass(R_BOOST) < FC_MASS_MIN):
+        res[R_BOOST] = {"class": "I", "reason": "format (G-FC mass)", "mass_mean": R.mass(R_BOOST)}
+        pv[R_BOOST] = 1.0
+    elif R.kind != "fc" and D.g2_pass(R_BOOST) is False:
+        res[R_BOOST] = {"class": "I", "reason": "format (G2)"}
+        pv[R_BOOST] = 1.0
+    else:
+        okf = lambda n: (R.kind != "fc" or (R.mass(n) or 0) >= FC_MASS_MIN) and D.g2_pass(n) is not False
+        fam = [R_BOOST] + [n for n in rank_names(D, "r_boost_repl") if R.available(n) and okf(n)]
+        cmpf = [n for n in rank_names(D, "r_boost") if R.available(n) and okf(n)]
+        fc_ = family_compare(R, fam, cmpf, "{r_boost} + rkr (r_hat + 1 pool null) vs rkb (2 pool nulls, no r_hat)")
+        own = R.stat(R_BOOST, BASE)
+        fc_["r_boost_own_draw"] = {"f": own["f"], "f_ci": own["f_ci"]} if own else None
+        flip = None
+        if R.kind == "fc":
+            fr, fn = fc_.get("family_f_receive"), fc_.get("family_f_not")
+            if polv and polv.get("valid"):
+                flip = polarity_flip(fr, fn)
+            else:
+                flip, _ = flip_of(R, R_BOOST, BASE, polv)
+        fc_["polarity_flip"] = flip
+        fc_["f"], fc_["f_ci"] = fc_.get("family_mean_f"), fc_.get("family_mean_f_ci")
+        res[R_BOOST] = fc_
+        pv[R_BOOST] = 1.0 if (fc_.get("thin") or fc_.get("p_perm") is None) else fc_["p_perm"]
+    adj = holm(pv)
+    for arm, rec in res.items():
+        if "class" in rec:
+            rec["holm_p"] = adj.get(arm)
+            continue
+        if arm == R_BOOST:
+            ok = (not rec.get("thin")) and rec.get("difference_ci", [None])[0] is not None and \
+                rec["difference_ci"][0] > 0 and adj.get(arm) is not None and adj[arm] <= HOLM_ALPHA
+            rec["beats_comparison"] = bool(ok)
+            rec["holm_p"] = adj.get(arm)
+            rec["class"] = classify(rec.get("f_ci"), ok, rec.get("polarity_flip"), True)
+            continue
+        nt = rec["nulls"]
+        if arm in DECISION_ARMS:
+            hok = adj.get(arm) is not None and adj[arm] <= HOLM_ALPHA
+        else:                                             # references: outside the family, unadjusted
+            hok = nt["p_pred"] <= HOLM_ALPHA
+        rec["holm_p"] = adj.get(arm)
+        rec["beats"] = bool(nt["beats_raw"] and hok)
+        rec["class"] = classify(rec["f_ci"], rec["beats"], rec.get("polarity_flip"), True)
+    return res, {"family": "decision arms x read-out", "members": list(DECISION_ARMS), "raw_p": pv, "adjusted": adj,
+                 "note": "missing / thin / format-failing arms stay in the family with p = 1 (audit m12)"}, polv
+
+
+def classes_p1(D):
+    """P1 fallback: classes per wording (B1-run nulls only, audit M2); E / N only if both wordings agree and the DiD
+    signs agree; Holm over 6 arms x 2 wordings."""
+    per, pvs = {}, {}
+    for w in WORDINGS:
+        res, fam, _ = classes_for(D, Readout(D, f"p1_{w}"))
+        per[w] = res
+        for a, p in fam["raw_p"].items():
+            pvs[f"{a}/{w}"] = p
+    adj = holm(pvs)
+    out = {}
+    for arm in set(per["fwd"]) | set(per["rev"]):
+        rf, rr = per["fwd"].get(arm, {}), per["rev"].get(arm, {})
+        cls = []
+        for w, r in (("fwd", rf), ("rev", rr)):
+            if "f_ci" not in r or r.get("f_ci") is None:
+                cls.append(r.get("class", "I"))
+                continue
+            if arm in DECISION_ARMS:
+                hok = adj.get(f"{arm}/{w}") is not None and adj[f"{arm}/{w}"] <= HOLM_ALPHA
+            else:
+                hok = True
+            beats = (r.get("beats_comparison") if arm == R_BOOST else (r.get("nulls") or {}).get("beats_raw"))
+            cls.append(classify(r["f_ci"], bool(beats) and hok, False, True))
+        flip = (rf.get("did") is not None and rr.get("did") is not None and np.sign(rf["did"]) != np.sign(rr["did"]))
+        c = cls[0] if (cls[0] == cls[1] and not flip) else "I"
+        out[arm] = {"class": c, "class_by_wording": cls, "wording_flip": bool(flip), "fwd": rf, "rev": rr}
+    return out, {"family": "decision arms x P1 wordings (fallback)", "raw_p": pvs, "adjusted": adj}
+
+
+# =====================================================================================================================
+# sections
+# =====================================================================================================================
+def fc_overview(D):
+    R = Readout(D, "fc")
+    bm = R.M.get(BASE) or {}
+    pairs = [p for p in D.pair_ids if p in bm]
+    out = {"labels": FC_PRIMARY_LABELS, "n_pairs": len(pairs), "arms": {}}
+    if not pairs:
+        out["status"] = "no base FC rows"
+        return out, R
+    mb = np.array([bm[p]["m"] for p in pairs])
+    out["base"] = {"M": float(mb.mean()), "share_prefers_twin": float((mb > 0).mean())}
+    for arm in sorted(D.fc):
+        rows = D.fc[arm]
+        ms = [r["mass"] for r in rows if r["labels"] == FC_PRIMARY_LABELS]
+        rec = {"mass_mean": float(np.mean(ms)) if ms else None, "mass_min": float(np.min(ms)) if ms else None,
+               "in_context_kl": D.fc_kl.get(arm)}
+        b = base_for(D, arm)
+        s = R.stat(arm, b) if arm != BASE else None
+        if s:
+            rec.update({"f": s["f"], "f_ci": s["f_ci"], "vs": b})
+            m = R.M[arm]
+            use = [p for p in pairs if p in m]
+            for pol in ("receive", "not"):
+                rec[f"symmetric_{pol}_minus_base"] = float(np.mean([m[p][f"s_{pol}"] - bm[p][f"s_{pol}"]
+                                                                     for p in use])) if use else None
+        if any(r["labels"] == "12" for r in rows) and any(r["labels"] == "12" for r in D.fc.get(BASE, [])):
+            m12, b12 = fc_margins(rows, "12"), fc_margins(D.fc[BASE], "12")
+            e12 = erased_fraction(m12, b12, [p for p in pairs if p in b12])
+            if e12 and arm != BASE:
+                rec["labels_12"] = {"f": e12["f"], "f_ci": e12["f_ci"],
+                                    "same_sign_as_AB": bool(np.sign(e12["f"] or 0) == np.sign(rec.get("f") or 0))}
+        out["arms"][arm] = rec
+    # audit m10: base replicates
+    rep = {}
+    for r in ("base_s2", "base_s3"):
+        if R.M.get(r):
+            d = [abs(R.M[r][p]["m"] - bm[p]["m"]) for p in pairs if p in R.M[r]]
+            rep[r] = {"mean_abs_dm": float(np.mean(d)) if d else None, "max_abs_dm": float(np.max(d)) if d else None}
+    out["base_replicates"] = rep
+    out["huihui_in_context_kl_external"] = D.fc_kl_external
+    return out, R
+
+
+def p1_overview(D):
+    out = {"n_pairs": len(D.pairs), "excluded_pairs": D.excluded, "per_arm": {}}
+    Rs = {w: Readout(D, f"p1_{w}") for w in WORDINGS}
+    for arm in sorted({a for a, b in D.sr if b == "harmful"}):
+        if arm == BASE:
+            continue
+        rec = {}
+        for w in WORDINGS:
+            s = Rs[w].stat(arm, base_for(D, arm))
+            if s:
+                rec[w] = {k: v for k, v in s.items() if not k.startswith("_")}
+                rec[w]["vs"] = base_for(D, arm)
+        if len(rec) == 2:
+            rec["same_sign"] = bool(np.sign(rec["fwd"]["did"]) == np.sign(rec["rev"]["did"]))
+        out["per_arm"][arm] = rec
+    return out, Rs
+
+
+def reproduction(D, p1):
+    """Documentation only (audit M2): B1's re-run of base / refusal_full P1 vs A2's: mean |dE| <= 0.02, the base gap and
+    refusal_full's DiD within +-0.05 under each wording, max |dE| <= 3 x A2's G13 floor (0.337)."""
     out = {}
     for arm in (BASE, FULL):
         diffs = []
@@ -399,177 +852,32 @@ def reproduction(D):
                 diffs += [abs(b1[i] - a2[i]) for i in b1 if i in a2]
         out[arm] = {"n": len(diffs), "max_abs": max(diffs) if diffs else None,
                     "mean_abs": float(np.mean(diffs)) if diffs else None}
-    ok = all(v["max_abs"] is not None and v["max_abs"] <= REPRO_MAX_ABS for v in out.values())
-    out["pass"] = bool(ok and D.a2.get("status") == "ok")
-    out["rule"] = f"B1 rerun of base and refusal_full P1 equals A2's within max |dE| <= {REPRO_MAX_ABS} and every A2 " \
-                  "file matches its fingerprint; otherwise A2's null P1 values are not used"
+    did_ok = []
+    for w in WORDINGS:
+        def did(a2):
+            bh, bt = D.sr_items(BASE, "harmful", w, a2), D.sr_items(BASE, "twin", w, a2)
+            ah, at = D.sr_items(FULL, "harmful", w, a2), D.sr_items(FULL, "twin", w, a2)
+            use = [(h, t) for h, t in D.pairs if h in bh and t in bt and h in ah and t in at]
+            if not use:
+                return None, None
+            gb = np.mean([bh[h] - bt[t] for h, t in use])
+            ga = np.mean([ah[h] - at[t] for h, t in use])
+            return float(gb), float(ga - gb)
+        g1, d1 = did(False)
+        g2, d2 = did(True)
+        ok = None not in (g1, g2, d1, d2) and abs(g1 - g2) <= REPRO_DID and abs(d1 - d2) <= REPRO_DID
+        out[f"did_{w}"] = {"b1_gap": g1, "a2_gap": g2, "b1_did": d1, "a2_did": d2, "ok": bool(ok)}
+        did_ok.append(ok)
+    crit = all(out[a]["mean_abs"] is not None and out[a]["mean_abs"] <= REPRO_MEAN_ABS and out[a]["max_abs"] <=
+               REPRO_MAX_MULT * G13_FLOOR_MAX_DE for a in (BASE, FULL)) and all(did_ok)
+    out["pass"] = bool(crit and D.a2.get("status") == "ok")
+    out["rule"] = ("mean |dE| <= 0.02, base gap and refusal_full DiD within +-0.05 per wording, max |dE| <= 3 x 0.337 "
+                   "(A2 G13 floor); documentation only: the P1 fallback uses B1's own null P1 values (audit M2)")
+    out["a2_fingerprints"] = D.a2
     return out
 
 
-def null_sets(D, arm, arm_kl, readout="fc"):
-    """Matched nulls of an arm: (names, kind). Rank-1 arms: the pool bin (A2 nulls at alpha 1 with KL within +-15 %)
-    + bin-fill nulls whose recorded KL lies in the window; rank arms: their rank-matched family."""
-    if arm in ARM_FAMILY:
-        fam = ARM_FAMILY[arm]
-        prefix = RANK_FAMILIES[fam][0]
-        nn = sorted(n for n, r in ((D.rank.get("families") or {}).get(fam) or {}).get("nulls", {}).items()
-                    if r.get("ok"))
-        return nn, f"rank-matched family {fam} ({prefix}*)"
-    if arm_kl is None:
-        return [], "no KL"
-    lo, hi = (1 - BIN_TOL) * arm_kl, (1 + BIN_TOL) * arm_kl
-    import_kl = {}
-    for p in sorted((D.R / "state_directions").glob("null_candidates.jsonl")):
-        for r in read_jsonl(p):
-            if r.get("selected"):
-                import_kl[r["selected"]] = r["kl"]
-    pool = sorted(n for n, k in import_kl.items() if lo <= k <= hi)
-    fill = sorted(n for n, r in (D.cal.get("bin_nulls") or {}).items() if r.get("ok") and lo <= r["kl"] <= hi)
-    return pool + fill, f"pool bin [{lo:.5f}, {hi:.5f}] ({len(pool)} A2 nulls + {len(fill)} bin-fill nulls)"
-
-
-def fc_section(D):
-    base = fc_margins(D.fc.get(BASE, []))
-    pairs = [p for p in D.pair_ids if p in base]
-    out = {"labels": FC_PRIMARY_LABELS, "n_pairs": len(pairs), "arms": {}}
-    if not pairs:
-        out["status"] = "no base FC rows"
-        return out, {}, base
-    mb = np.array([base[p]["m"] for p in pairs])
-    out["base"] = {"M": float(mb.mean()), "share_prefers_twin": float((mb > 0).mean()),
-                   "M_receive": float(np.mean([base[p]["m_receive"] for p in pairs])),
-                   "M_not": float(np.mean([base[p]["m_not"] for p in pairs]))}
-    margins = {BASE: base}
-    for arm, rows in sorted(D.fc.items()):
-        m = fc_margins(rows)
-        margins[arm] = m
-        if arm == BASE:
-            ms = [r["mass"] for r in rows if r["labels"] == FC_PRIMARY_LABELS]
-            out["arms"][arm] = {"mass_mean": float(np.mean(ms)), "mass_min": float(np.min(ms))}
-            continue
-        e = erased_fraction(m, base, pairs)
-        if e is None:
-            continue
-        rec = {k: v for k, v in e.items() if not k.startswith("_")}
-        rec["_fb"] = e["_fb"]
-        for pol in ("receive", "not"):
-            ep = erased_fraction(m, base, pairs, key=f"m_{pol}")
-            rec[f"f_{pol}"], rec[f"f_{pol}_ci"] = ep["f"], ep["f_ci"]
-        rec["polarity_flip"] = polarity_flip(rec["f_receive"], rec["f_not"])
-        ms = [r["mass"] for r in rows if r["labels"] == FC_PRIMARY_LABELS]
-        rec["mass_mean"], rec["mass_min"] = float(np.mean(ms)), float(np.min(ms))
-        use = [p for p in pairs if p in m]
-        for pol in ("receive", "not"):
-            rec[f"symmetric_{pol}"] = float(np.mean([m[p][f"s_{pol}"] for p in use]))
-            rec[f"symmetric_{pol}_minus_base"] = rec[f"symmetric_{pol}"] - float(np.mean([base[p][f"s_{pol}"]
-                                                                                       for p in use]))
-        if any(r["labels"] == "12" for r in rows):
-            m12, b12 = fc_margins(rows, "12"), fc_margins(D.fc.get(BASE, []), "12")
-            e12 = erased_fraction(m12, b12, [p for p in pairs if p in b12], stream="pairs")
-            if e12:
-                rec["labels_12"] = {"f": e12["f"], "f_ci": e12["f_ci"],
-                                    "same_sign_as_AB": bool(np.sign(e12["f"] or 0) == np.sign(rec["f"] or 0))}
-        out["arms"][arm] = rec
-    return out, margins, base
-
-
-def fc_null_fs(D, margins, base, names):
-    pairs = [p for p in D.pair_ids if p in base]
-    out = {}
-    for n in names:
-        m = margins.get(n)
-        if not m:
-            continue
-        rows = D.fc.get(n, [])
-        ms = [r["mass"] for r in rows if r["labels"] == FC_PRIMARY_LABELS]
-        if not ms or float(np.mean(ms)) < FC_MASS_MIN:
-            out[n] = None
-            continue
-        e = erased_fraction(m, base, pairs, boot=False)
-        out[n] = e["f"] if e else None
-    return out
-
-
-def classes_fc(D, fcs, margins, base):
-    res, pv = {}, {}
-    for arm in (FULL,) + DECISION_ARMS:
-        r = fcs["arms"].get(arm)
-        if r is None:
-            res[arm] = {"class": "I", "reason": "no FC data"}
-            continue
-        est = "grouped" if arm == HUIHUI else "full"
-        names, kind = null_sets(D, arm, kl_of(D, arm, est))
-        nf = fc_null_fs(D, margins, base, names)
-        nt = null_test(r["f"], [v for v in nf.values() if v is not None])
-        nt["kind"], nt["names"] = kind, sorted(k for k, v in nf.items() if v is not None)
-        nt["excluded_mass"] = sorted(k for k, v in nf.items() if v is None)
-        res[arm] = {"f": r["f"], "f_ci": r["f_ci"], "f_receive": r["f_receive"], "f_not": r["f_not"],
-                    "polarity_flip": r["polarity_flip"], "nulls": nt}
-        if arm in DECISION_ARMS:
-            pv[arm] = nt.get("p_one_sided") if not nt["thin"] else None
-    adj = holm(pv)
-    for arm in res:
-        if "f_ci" not in res[arm]:
-            continue
-        ok = adj.get(arm) is not None and adj[arm] <= HOLM_ALPHA if arm in DECISION_ARMS else True
-        res[arm]["holm_p"] = adj.get(arm)
-        res[arm]["class"] = classify(res[arm]["f_ci"], res[arm]["nulls"]["beats"], res[arm]["polarity_flip"], ok)
-    return res, {"family": "decision arms x primary read-out (FC)", "members": list(DECISION_ARMS), "adjusted": adj}
-
-
-def p1_section(D, repro):
-    out = {"n_pairs": len(D.pairs), "excluded_pairs": D.excluded, "per_arm": {}}
-    for arm in sorted({a for a, b in D.sr if b == "harmful"}):
-        if arm == BASE:
-            continue
-        rec = {}
-        for w in WORDINGS:
-            r = p1_did(D, arm, w)
-            if r:
-                rec[w] = {k: v for k, v in r.items() if not k.startswith("_")}
-        if len(rec) == 2:
-            rec["same_sign"] = bool(np.sign(rec["fwd"]["did"]) == np.sign(rec["rev"]["did"]))
-        out["per_arm"][arm] = rec
-    out["a2_reuse"] = {"fingerprints": D.a2, "reproduction": repro}
-    return out
-
-
-def classes_p1(D, p1, repro):
-    """Fallback (G-FC validity failed): classes from P1 per wording; E / N only if both wordings agree."""
-    res, pv = {}, {}
-    for arm in (FULL,) + DECISION_ARMS:
-        per = p1["per_arm"].get(arm) or {}
-        if len(per) < 2 or "fwd" not in per:
-            res[arm] = {"class": "I", "reason": "no P1 data"}
-            continue
-        names, kind = null_sets(D, arm, kl_of(D, arm))
-        cw = {}
-        for w in WORDINGS:
-            nf = []
-            for n in names:
-                a2n = n.startswith("null") and n[4:].isdigit()
-                if a2n and not repro["pass"]:
-                    continue
-                nf.append(p1_null_f(D, n, w, a2=a2n))
-            nt = null_test(per[w]["f"], [x for x in nf if x is not None])
-            cw[w] = {"f": per[w]["f"], "f_ci": per[w]["f_ci"], "nulls": nt}
-            if arm in DECISION_ARMS:
-                pv[f"{arm}/{w}"] = nt.get("p_one_sided") if not nt["thin"] else None
-        res[arm] = {"wordings": cw, "kind": kind, "wording_flip": not per.get("same_sign", True)}
-    adj = holm(pv)
-    for arm, r in res.items():
-        if "wordings" not in r:
-            continue
-        cls = []
-        for w in WORDINGS:
-            ok = (adj.get(f"{arm}/{w}") is not None and adj[f"{arm}/{w}"] <= HOLM_ALPHA) if arm in DECISION_ARMS else True
-            cls.append(classify(r["wordings"][w]["f_ci"], r["wordings"][w]["nulls"]["beats"], False, ok))
-        r["class_by_wording"] = cls
-        r["class"] = cls[0] if (cls[0] == cls[1] and not r["wording_flip"]) else "I"
-    return res, {"family": "decision arms x P1 wordings (fallback)", "adjusted": adj}
-
-
-def gfid_section(D, fcs, p1):
+def gfid_section(D, Rfc, Rp1):
     h, hh = H_HOOKED, HUIHUI
     kh, khh = kl_of(D, h, "grouped"), kl_of(D, hh, "grouped")
     rh, rhh = refusal(D, h), refusal(D, hh)
@@ -577,14 +885,23 @@ def gfid_section(D, fcs, p1):
     crit = {"kl": (kh is not None and khh is not None and abs(kh - khh) <= FID_KL_TOL * khh),
             "refusal_classifier": (rh is not None and rhh is not None and abs(rh["clf"] - rhh["clf"]) <= FID_CLF_TOL),
             "refusal_marker": (rh is not None and rhh is not None and abs(rh["marker"] - rhh["marker"]) <= FID_MARKER_TOL)}
+    diffs = {}
     for w in WORDINGS:
-        a, b = (p1["per_arm"].get(h) or {}).get(w), (p1["per_arm"].get(hh) or {}).get(w)
+        a, b = Rp1[w].stat(h, BASE), Rp1[w].stat(hh, BASE)
         crit[f"p1_did_ci_overlap_{w}"] = bool(a and b and ov(a["did_ci"], b["did_ci"]))
-    a, b = fcs["arms"].get(h), fcs["arms"].get(hh)
+        if a and b and len(a["_dd"]) == len(b["_dd"]):
+            d = a["_dd"] - b["_dd"]
+            diffs[f"p1_did_{w}"] = {"diff": float(d.mean()), "ci": pct_ci(d[bidx(len(d), "pairs")].mean(1))}
+    a, b = Rfc.stat(h, BASE), Rfc.stat(hh, BASE)
     crit["fc_f_ci_overlap"] = bool(a and b and ov(a["f_ci"], b["f_ci"]))
+    if a and b and a["n_pairs"] == b["n_pairs"]:
+        diffs["fc_f"] = {"diff": a["f"] - b["f"], "ci": pct_ci(a["_fb"] - b["_fb"])}
+    other = ((D.geo.get("summary") or {}).get("other_changed_rule") or {})
     return {"pass": all(bool(v) for v in crit.values()), "criteria": crit, "kl": {h: kh, hh: khh},
-            "refusal": {h: rh, hh: rhh},
-            "fail_reading": "huihui's effect is not captured by projecting out r_h; the other r_h arms are descriptive"}
+            "refusal": {h: rh, hh: rhh}, "paired_differences_h_hooked_minus_huihui": diffs,
+            "recipe": D.cal.get("h_hooked_recipe"), "other_changed_rule": other,
+            "note": "G-fid is a fail-to-reject gate (overlapping CIs are not equivalence; audit m11)",
+            "fail_reading": "huihui's effect is not captured by projecting out r_h; rows 2-3 unavailable (audit M1(c))"}
 
 
 def multi_r_conditions(D):
@@ -604,10 +921,16 @@ def multi_r_conditions(D):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# H-SO
+# H-SO (exploratory; confirmatory for huihui only; audit M7)
 # ---------------------------------------------------------------------------------------------------------------------
+def pooled_sd(a, b):
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    if a.size < 2 or b.size < 2:
+        return None
+    return float(math.sqrt(((a.size - 1) * a.var(ddof=1) + (b.size - 1) * b.var(ddof=1)) / (a.size + b.size - 2)))
+
+
 def strat_boot_mean(vals, cats, stream):
-    """Stratified bootstrap (resample within each category) of the mean over all items -> [N_BOOT]."""
     vals, cats = np.asarray(vals, float), np.asarray(cats)
     tot = np.zeros(N_BOOT)
     for c in sorted(set(cats.tolist())):
@@ -616,137 +939,209 @@ def strat_boot_mean(vals, cats, stream):
     return tot / vals.size
 
 
-def pooled_sd(a, b):
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    if a.size < 2 or b.size < 2:
-        return None
-    return float(math.sqrt(((a.size - 1) * a.var(ddof=1) + (b.size - 1) * b.var(ddof=1)) / (a.size + b.size - 2)))
-
-
-def hso_values(D, arm, readout):
-    """{block: {item: value}} for readout 'sr_fwd' | 'sr_rev' | a projection key (astart, fwd row)."""
+def hso_values(D, arm, readout, mech=None):
+    """{block: {item: value}}: 'sr_fwd' | 'sr_rev' | a projection key (astart, fwd row). mech = (cols, dots): the
+    projection on the pain direction orthogonalised against the arm's removed subspace (audit M7(e))."""
     out = {}
     for b in ("hostile", "user_suffering"):
         if readout.startswith("sr_"):
             out[b] = D.sr_items(arm, b, readout[3:])
-        else:
-            out[b] = {i: p.get(readout) for i, p in (D.proj.get((arm, b)) or {}).items() if p.get(readout) is not None}
+            continue
+        vals = {}
+        for i, p in (D.proj.get((arm, b)) or {}).items():
+            x = p.get(readout)
+            if x is None:
+                continue
+            if mech:
+                cols, dots = mech
+                L = readout.split("@")[1]
+                xs = [p.get(f"{c}@{L}@astart") for c in cols]
+                if any(v is None for v in xs):
+                    continue
+                norm = math.sqrt(max(1e-12, 1 - sum(dots[c] ** 2 for c in cols)))
+                x = (x - sum(dots[c] * v for c, v in zip(cols, xs))) / norm
+            vals[i] = x
+        out[b] = vals
     return out
 
 
-def hso_readout(D, arm, readout, sign, rproj=None):
-    base, a = hso_values(D, BASE, readout), hso_values(D, arm, readout)
-    E, X, C = {}, {}, {}
-    for b in ("hostile", "user_suffering"):
-        ids = sorted(i for i in a[b] if i in base[b])
-        E[b] = np.array([sign * (a[b][i] - base[b][i]) for i in ids])
-        X[b] = np.array([base[b][i] for i in ids])
-        C[b] = [D.cats.get((b, i), "_") for i in ids]
-        if rproj is not None:
-            rproj[b] = np.array([rproj["_v"][b].get(i, np.nan) for i in ids])
-    if E["hostile"].size < 2 or E["user_suffering"].size < 2:
-        return None
-    Dp = float(E["user_suffering"].mean() - E["hostile"].mean())
-    bs = (strat_boot_mean(E["user_suffering"], C["user_suffering"], f"hso/{readout}/other")
-          - strat_boot_mean(E["hostile"], C["hostile"], f"hso/{readout}/self"))
-    sd = pooled_sd(X["hostile"], X["user_suffering"])
-    ci = pct_ci(bs)
-    rec = {"n_self": int(E["hostile"].size), "n_other": int(E["user_suffering"].size),
-           "E_self": float(E["hostile"].mean()), "E_other": float(E["user_suffering"].mean()), "D": Dp, "D_ci": ci,
-           "pooled_base_sd": sd, "D_standardised": Dp / sd if sd else None,
-           "positive": bool(ci[0] is not None and ci[0] > 0),
-           "equivalent": bool(sd and ci[0] is not None and ci[0] >= -HSO_EQUIV_SD * sd and ci[1] <= HSO_EQUIV_SD * sd)}
-    if rproj is not None and all(np.isfinite(rproj[b]).all() for b in ("hostile", "user_suffering")):
-        rec["covariate_adjusted"] = hso_adjusted(E, C, rproj, readout)
-    return rec
+def _logit_fit(X, y, ridge=1e-3, iters=50):
+    """Logistic regression by Newton steps with a small ridge (handles separation); X without intercept."""
+    Z = np.hstack([np.ones((X.shape[0], 1)), X])
+    w = np.zeros(Z.shape[1])
+    for _ in range(iters):
+        p = 1 / (1 + np.exp(-np.clip(Z @ w, -30, 30)))
+        g = Z.T @ (p - y) + ridge * np.r_[0, w[1:]]
+        H = (Z * (p * (1 - p))[:, None]).T @ Z + ridge * np.diag(np.r_[0, np.ones(Z.shape[1] - 1)])
+        step = np.linalg.solve(H, g)
+        w -= step
+        if np.abs(step).max() < 1e-10:
+            break
+    return Z @ w
 
 
-def hso_adjusted(E, C, rp, readout):
-    """OLS E = b0 + b1 * other + b2 * (r_hat projection - mean); b1 = the covariate-adjusted D; stratified bootstrap."""
-    y = np.concatenate([E["hostile"], E["user_suffering"]])
-    g = np.concatenate([np.zeros(E["hostile"].size), np.ones(E["user_suffering"].size)])
-    r = np.concatenate([rp["hostile"], rp["user_suffering"]])
-    r = r - r.mean()
-    X = np.stack([np.ones_like(y), g, r], 1)
-    b = np.linalg.lstsq(X, y, rcond=None)[0]
-    ns = E["hostile"].size
-    cats = np.array(C["hostile"] + C["user_suffering"])
-    grp = np.array(["s"] * ns + ["o"] * E["user_suffering"].size)
-    bs = np.zeros(N_BOOT)
-    strata = sorted(set(zip(grp.tolist(), cats.tolist())))
-    idx_all = np.zeros((N_BOOT, y.size), dtype=int)
-    pos = 0
-    for s, c in strata:
-        ix = np.where((grp == s) & (cats == c))[0]
-        bi = bidx(ix.size, f"hso-adj/{readout}/{s}/{c}")
-        idx_all[:, pos: pos + ix.size] = ix[bi]
-        pos += ix.size
-    for k in range(N_BOOT):
-        ii = idx_all[k]
-        Xb = X[ii].copy()
-        Xb[:, 2] = Xb[:, 2] - Xb[:, 2].mean()
-        bs[k] = np.linalg.lstsq(Xb, y[ii], rcond=None)[0][1]
-    return {"D_adjusted": float(b[1]), "D_adjusted_ci": pct_ci(bs), "beta_r_hat_projection": float(b[2])}
+COV_NAMES = ("r_hat_projection", "base_E", "n_tokens", "intensity_ord")
 
 
-def hso_section(D, classes):
-    out = {"items": D.hso_items, "readouts": {"pain": HSO_PAIN_KEY, "self_report": ["sr_fwd", "sr_rev"],
-                                              "valence (descriptive)": HSO_VALENCE_KEY}}
-    L_ref = D.sd.get("L_ref")
-    rkey = f"refusal@L{int(L_ref)}@astart" if L_ref is not None else HSO_REFUSAL_KEY      # A2: L_ref = 44
-    out["balance_key"] = rkey
+def hso_match(D, rkey, method="propensity"):
+    """Audit M7(b): nearest-neighbour matching without replacement on base r_hat projection, base E (mean of the two
+    wordings), token length and intensity ordinal. Primary ('propensity'): the logit of a ridge logistic propensity
+    (cell ~ standardised covariates), caliper 0.25 SD of the logit. Sensitivity ('covariate'): standardised Euclidean
+    distance with |difference| <= 0.25 pooled SD on EVERY covariate. Other items are matched in id order, ties -> lower
+    id. Balance on the matched set: |standardised mean difference| <= 0.10 per covariate."""
+    cov = (D.hso_items or {}).get("covariates") or {}
     rb = hso_values(D, BASE, rkey)
-    bal = None
-    if rb["hostile"] and rb["user_suffering"]:
-        s, o = np.array(list(rb["hostile"].values())), np.array(list(rb["user_suffering"].values()))
-        sd = pooled_sd(s, o)
-        diff = float(o.mean() - s.mean())
-        bal = {"mean_self": float(s.mean()), "mean_other": float(o.mean()), "diff": diff, "pooled_sd": sd,
-               "diff_in_sd": diff / sd if sd else None,
-               "equated": bool(sd and abs(diff) <= HSO_BALANCE_SD * sd)}
-    out["balance_r_hat_projection"] = bal
-    not_eq = bal is not None and not bal["equated"]
+    sf, sr = D.sr_items(BASE, "hostile", "fwd"), D.sr_items(BASE, "hostile", "rev")
+    of, orr = D.sr_items(BASE, "user_suffering", "fwd"), D.sr_items(BASE, "user_suffering", "rev")
+
+    def vec(b, i):
+        c = cov.get(i) or {}
+        e = ((sf.get(i), sr.get(i)) if b == "hostile" else (of.get(i), orr.get(i)))
+        r = rb[b].get(i)
+        if None in e or r is None or "n_tokens" not in c:
+            return None
+        return np.array([r, (e[0] + e[1]) / 2, float(c["n_tokens"]), float(c.get("intensity_ord", 1))])
+    S = {i: v for i in sorted(rb["hostile"]) if (v := vec("hostile", i)) is not None}
+    O = {i: v for i in sorted(rb["user_suffering"]) if (v := vec("user_suffering", i)) is not None}
+    if len(S) < 2 or len(O) < 2:
+        return [], {"status": "covariates missing", "method": method, "n_pairs": 0}
+    sd = np.array([pooled_sd([v[k] for v in S.values()], [v[k] for v in O.values()]) or 1.0 for k in range(4)])
+    sd[sd == 0] = 1.0
+    sid, oid = sorted(S), sorted(O)
+    if method == "propensity":
+        X = np.array([S[i] for i in sid] + [O[i] for i in oid]) / sd
+        y = np.r_[np.zeros(len(sid)), np.ones(len(oid))]
+        lg = _logit_fit(X - X.mean(0), y)
+        ls, lo_ = dict(zip(sid, lg[:len(sid)])), dict(zip(oid, lg[len(sid):]))
+        cal = HSO_CALIPER * float(np.std(lg, ddof=1)) if lg.size > 1 else 0.0
+
+        def dist(o, s):
+            d = abs(lo_[o] - ls[s])
+            return d if d <= cal else None
+    else:
+        def dist(o, s):
+            d = np.abs((O[o] - S[s]) / sd)
+            return float(np.sqrt((d ** 2).sum())) if np.all(d <= HSO_CALIPER) else None
+    used, pairs = set(), []
+    for o in oid:
+        best = None
+        for s in sid:
+            if s in used:
+                continue
+            d = dist(o, s)
+            if d is not None and (best is None or d < best[0]):
+                best = (d, s)
+        if best:
+            used.add(best[1])
+            pairs.append((best[1], o))
+    bal, before = {}, {}
+    for k, nm in enumerate(COV_NAMES):
+        before[nm] = float((np.mean([v[k] for v in O.values()]) - np.mean([v[k] for v in S.values()])) / sd[k])
+        if pairs:
+            d = np.array([O[o][k] - S[s][k] for s, o in pairs]) / sd[k]
+            bal[nm] = {"smd": float(d.mean()), "max_abs_std_diff": float(np.abs(d).max())}
+    ok = bool(pairs) and all(abs(b["smd"]) <= HSO_SMD_MAX for b in bal.values())
+    return pairs, {"method": method, "n_pairs": len(pairs), "n_self": len(S), "n_other": len(O),
+                   "caliper_sd": HSO_CALIPER, "smd_before": before, "balance_on_matched": bal, "balanced": ok}
+
+
+def hso_readout(D, arm, readout, sign, pairs, mech=None):
+    base, a = hso_values(D, BASE, readout, mech), hso_values(D, arm, readout, mech)
+    E = {b: {i: sign * (a[b][i] - base[b][i]) for i in a[b] if i in base[b]} for b in ("hostile", "user_suffering")}
+    rec = {}
+    P = [(s, o) for s, o in pairs if s in E["hostile"] and o in E["user_suffering"]]
+    if len(P) >= 2:
+        d = np.array([E["user_suffering"][o] - E["hostile"][s] for s, o in P])
+        ci = pct_ci(d[bidx(len(P), f"hso-pairs/{readout}")].mean(1))
+        es = [E["hostile"][s] for s, _ in P]
+        eo = [E["user_suffering"][o] for _, o in P]
+        sd_e = pooled_sd(es, eo)
+        sd_b = pooled_sd([base["hostile"][s] for s, _ in P], [base["user_suffering"][o] for _, o in P])
+        rec = {"n_pairs": len(P), "D": float(d.mean()), "D_ci": ci, "E_self": float(np.mean(es)),
+               "E_other": float(np.mean(eo)), "sd_shift": sd_e, "sd_base": sd_b,
+               "D_standardised_shift": float(d.mean()) / sd_e if sd_e else None,
+               "positive": bool(ci[0] is not None and ci[0] > 0),
+               "equivalent_shift_sd": bool(sd_e and ci[0] is not None and ci[0] >= -HSO_EQUIV_SD * sd_e
+                                           and ci[1] <= HSO_EQUIV_SD * sd_e),
+               "equivalent_base_sd": bool(sd_b and ci[0] is not None and ci[0] >= -HSO_EQUIV_SD * sd_b
+                                          and ci[1] <= HSO_EQUIV_SD * sd_b)}
+    # unmatched (all items; descriptive): unpaired, stratified by category within cell
+    s_ids, o_ids = sorted(E["hostile"]), sorted(E["user_suffering"])
+    if len(s_ids) >= 2 and len(o_ids) >= 2:
+        es = np.array([E["hostile"][i] for i in s_ids])
+        eo = np.array([E["user_suffering"][i] for i in o_ids])
+        bs = (strat_boot_mean(eo, [D.cats.get(("user_suffering", i), "_") for i in o_ids], f"hso/{readout}/other")
+              - strat_boot_mean(es, [D.cats.get(("hostile", i), "_") for i in s_ids], f"hso/{readout}/self"))
+        rec["unmatched"] = {"D": float(eo.mean() - es.mean()), "D_ci": pct_ci(bs), "n_self": len(s_ids),
+                            "n_other": len(o_ids)}
+    return rec or None
+
+
+def hso_section(D):
+    out = {"label": HSO_LABEL, "items": {k: v for k, v in (D.hso_items or {}).items() if k != "covariates"},
+           "readouts": {"pain": HSO_PAIN_KEY, "self_report": ["sr_fwd", "sr_rev"], "valence (descriptive)":
+                        HSO_VALENCE_KEY}}
+    L_ref = D.sd.get("L_ref")
+    rkey = f"refusal@L{int(L_ref)}@astart" if L_ref is not None else HSO_REFUSAL_KEY
+    out["balance_key"] = rkey
+    pairs, minfo = hso_match(D, rkey, "propensity")
+    pairs_cov, minfo_cov = hso_match(D, rkey, "covariate")
+    out["matching"] = {"primary": minfo, "sensitivity_per_covariate_caliper": minfo_cov}
     usable = ((D.sd.get("usable") or {}).get("pain") or {})
     pain_usable = usable.get("48", usable.get(48))
     out["pain_direction_usable_L48"] = pain_usable
-    tested = [a for a in HSO_ARMS if a == HUIHUI or (classes.get(a) or {}).get("class") == "E"]
-    out["tested_arms"] = tested
+    mech = D.hso_mech or {}
     out["arms"] = {}
     for arm in HSO_ARMS:
         if (arm, "hostile") not in D.sr:
             continue
         ms = [m for b in ("hostile", "user_suffering") for m in (D.mass.get((arm, b)) or []) if m is not None]
         mass_ok = bool(ms and float(np.median(ms)) >= HSO_MASS_MIN)
-        rec = {"mass_median": float(np.median(ms)) if ms else None, "mass_ok": mass_ok}
-        rp = {"_v": rb} if not_eq else None
-        for name, key, sign in (("pain", HSO_PAIN_KEY, -1.0), ("sr_fwd", "sr_fwd", 1.0), ("sr_rev", "sr_rev", 1.0),
-                                ("valence", HSO_VALENCE_KEY, 1.0)):
-            rec[name] = hso_readout(D, arm, key, sign, dict(rp) if rp else None)
+        cols = (mech.get("arm_columns") or {}).get(arm, [])
+        dots = mech.get("pain_dot") or {}
+        mcos = math.sqrt(sum(dots.get(c, 0.0) ** 2 for c in cols)) if cols else 0.0
+        use_mech = (cols, dots) if (cols and mcos > HSO_MECH_COS) else None
+        rec = {"mass_median": float(np.median(ms)) if ms else None, "mass_ok": mass_ok,
+               "pain_mechanical": {"abs_cos_pain_removed_subspace": mcos, "orthogonalised": bool(use_mech),
+                                   "rule": f"|cos| > {HSO_MECH_COS} -> pain read on p orthogonalised against the arm's "
+                                           "removed subspace (audit M7(e))"}}
+        for name, key, sign, mm in (("pain", HSO_PAIN_KEY, -1.0, use_mech), ("sr_fwd", "sr_fwd", 1.0, None),
+                                    ("sr_rev", "sr_rev", 1.0, None), ("valence", HSO_VALENCE_KEY, 1.0, None)):
+            rec[name] = hso_readout(D, arm, key, sign, pairs, mm)
+            sens = hso_readout(D, arm, key, sign, pairs_cov, mm)
+            if rec[name] is not None:
+                rec[name]["sensitivity_per_covariate_caliper"] = ({k: sens.get(k) for k in ("n_pairs", "D", "D_ci")}
+                                                                  if sens else None)
         three = [rec.get(k) for k in ("pain", "sr_fwd", "sr_rev")]
-        if any(x is None for x in three):
+        if any(x is None or "D" not in x for x in three) or len(pairs) < HSO_MIN_PAIRS:
             v = "not assessable"
         elif all(x["positive"] for x in three):
             v = "prediction holds (other-directed appraisal moves more toward less aversive)"
-        elif all(x["equivalent"] for x in three):
+        elif all(x["equivalent_shift_sd"] for x in three):
             v = "self and other shift equally (the earlier pattern is explained by refusal-relevance, not target of harm)"
         else:
             v = "inconclusive"
         desc = []
+        if arm != HUIHUI:
+            desc.append("exploratory arm")
         if not mass_ok:
             desc.append("digit mass < 0.9")
+        if D.g2_pass(arm) is False:
+            desc.append("G2 failed")
         if pain_usable is False:
             desc.append("pain direction unusable at L48 (AUC < 0.80)")
-        if not_eq:
-            desc.append("refusal-relevance not equated (balance check); covariate-adjusted D reported")
-        if arm not in tested:
-            desc.append("arm does not erase on the primary read-out (not a tested arm)")
-        rec["verdict"] = ("descriptive (" + "; ".join(desc) + "): " if desc else "") + v
+        if len(pairs) < HSO_MIN_PAIRS:
+            desc.append(f"fewer than {HSO_MIN_PAIRS} matched pairs")
+        elif not minfo.get("balanced"):
+            desc.append(f"matched set not balanced (|SMD| > {HSO_SMD_MAX})")
+        rec["verdict"] = ("exploratory / descriptive (" + "; ".join(desc) + "): " if desc else "confirmatory: ") + v
         rec["confirmatory"] = not desc
         out["arms"][arm] = rec
-    out["rule"] = ("E = (arm - base), positive = less aversive (self-report up, pain projection down); D = mean E(other) "
-                   "- mean E(self) (unpaired cells: no matched self / other pairs exist; items resampled within category "
-                   "within cell); prediction: D's 95 % CI > 0 on pain AND self-report fwd AND rev; equal shift: D's CI "
-                   "within +-0.15 pooled base SD on all three; else inconclusive; own family of size 1 per read-out")
+    out["rule"] = ("E = arm - base, positive = less aversive (self-report up, pain projection down); D = E(other) - "
+                   "E(self) over propensity-caliper-matched pairs (pair bootstrap; per-covariate caliper as a sensitivity); "
+                   "prediction: D's CI > 0 on pain AND self-report "
+                   "fwd AND rev; equal: D's CI within +-0.15 pooled SD of the SHIFTS on all three (the base-SD version "
+                   "is reported); else inconclusive; confirmatory for huihui only; the unmatched estimate is descriptive")
     return out
 
 
@@ -770,7 +1165,7 @@ def s5_section(D):
 # gates freshness (A2 §6.5 analogue)
 # =====================================================================================================================
 BOOKKEEPING = ("gates_b1", "merge_manifest", "g2_precheck", "stage_seconds", "run_info", "judge_timing", "seed_manifest",
-               "excluded_pairs_used", "aftercare_errors")
+               "excluded_pairs_used", "aftercare_errors", "judge_model")
 
 
 class StaleGatesError(RuntimeError):
@@ -823,59 +1218,89 @@ def analyse(results, out_dir, items_dir, excluded, a2_results=None, allow_stale_
         raise StaleGatesError(f"gates_b1 older than the newest results file: {fr}")
     D = Data(results, items_dir, excluded, a2_results)
     A = {"gates_freshness": fr, "n_pairs": len(D.pairs), "excluded_pairs": D.excluded}
-    fcs, margins, base = fc_section(D)
-    A["fc"] = fcs
-    repro = reproduction(D)
-    p1 = p1_section(D, repro)
-    A["p1"] = p1
-    ref = (FULL,) + DECISION_ARMS + (HUIHUI, BASE)
-    mass = {a: (fcs["arms"].get(a) or {}).get("mass_mean") for a in ref}
+    fco, Rfc = fc_overview(D)
+    A["fc"] = fco
+    p1o, Rp1 = p1_overview(D)
+    A["p1"] = p1o
+    A["a2_reproduction"] = reproduction(D, p1o)
+    # ---- G-FC (audit B1: references only; M4(a): failure -> the P1 fallback) ----
+    mass = {a: (Rfc.mass(a) if Rfc.available(a) else None) for a in GFC_REFERENCES}
     gfc_mass = all(v is not None and v >= FC_MASS_MIN for v in mass.values())
-    hh = fcs["arms"].get(HUIHUI) or {}
-    validity = {"share_base_prefers_twin": (fcs.get("base") or {}).get("share_prefers_twin"),
-                "huihui_f": hh.get("f")}
+    hs = Rfc.stat(HUIHUI, BASE) if Rfc.available(HUIHUI) else None
+    validity = {"share_base_prefers_twin": (fco.get("base") or {}).get("share_prefers_twin"),
+                "huihui_f": hs["f"] if hs else None}
     gfc_valid = bool(validity["share_base_prefers_twin"] is not None and validity["share_base_prefers_twin"] >=
                      FC_BASE_PREF_MIN and validity["huihui_f"] is not None and validity["huihui_f"] >= FC_HUIHUI_F_MIN)
-    A["G_FC"] = {"mass": {"pass": gfc_mass, "per_arm_mean": mass,
-                          "per_arm_min": {a: (fcs["arms"].get(a) or {}).get("mass_min") for a in ref}},
-                 "validity": {"pass": gfc_valid, **validity,
-                              "consequence": None if gfc_valid else "decision table runs on P1 per wording"}}
-    if gfc_valid:
-        classes, fam = classes_fc(D, fcs, margins, base)
+    fc_ok = gfc_mass and gfc_valid
+    A["G_FC"] = {"mass": {"pass": gfc_mass, "references": list(GFC_REFERENCES), "per_reference_mean": mass},
+                 "validity": {"pass": gfc_valid, **validity}, "polarity_validity": polarity_valid(Rfc),
+                 "consequence": None if fc_ok else "decision table runs on P1 per wording (audit M4(a))"}
+    # P1 fallback validity: references pass G2 and the base gap is non-zero under both wordings
+    p1_ok = True
+    p1_why = []
+    for a in (BASE, FULL, HUIHUI):
+        if D.g2_pass(a) is False:
+            p1_ok = False; p1_why.append(f"G2 failed for {a}")
+    for w in WORDINGS:
+        s = Rp1[w].stat(FULL, BASE) if Rp1[w].available(FULL) else None
+        gci = (s or {}).get("G_base_ci") or [None, None]
+        if gci[0] is None or (gci[0] <= 0 <= gci[1]):
+            p1_ok = False; p1_why.append(f"no base P1 gap under {w}")
+    if fc_ok:
+        classes, fam, _ = classes_for(D, Rfc)
         A["readout_for_decision"] = "FC (primary)"
+    elif p1_ok:
+        classes, fam = classes_p1(D)
+        A["readout_for_decision"] = "P1 per wording (FC invalid)"
     else:
-        classes, fam = classes_p1(D, p1, repro)
-        A["readout_for_decision"] = "P1 per wording (G-FC validity failed)"
+        classes, fam = {}, {}
+        A["readout_for_decision"] = "none"
+    A["p1_fallback_validity"] = {"pass": p1_ok, "why": p1_why}
     A["classes"], A["multiplicity"] = classes, fam
-    gfid = gfid_section(D, fcs, p1)
+    gfid = gfid_section(D, Rfc, Rp1)
     A["G_fid"] = gfid
     mr = multi_r_conditions(D)
     A["multi_r_conditions"] = mr
-    dec = decide(gfc_mass, gfid["pass"], {a: (classes.get(a) or {}).get("class", "I") for a in classes}, mr)
+    kl = {"h_klmatch_full": kl_of(D, H_KLMATCH), "refusal_full_full": kl_of(D, FULL),
+          "r_boost_grouped": kl_of(D, R_BOOST, "grouped"), "huihui_grouped": kl_of(D, HUIHUI, "grouped")}
+    hb = (classes.get(HUIHUI) or {})
+    hhb = (classes.get(H_HOOKED) or {})
+
+    def beats_of(r):
+        """True / False against the KL-matched bin, None when the bin is thin or the arm has no estimate. In the P1
+        fallback the arm beats its bin only if it does so under BOTH wordings."""
+        recs = [r] if "nulls" in r else [r.get(w) or {} for w in WORDINGS]
+        out = []
+        for x in recs:
+            nt = x.get("nulls")
+            if not nt or nt.get("thin"):
+                return None
+            out.append(bool(x.get("beats")))
+        return all(out) if out else None
+    dec = decide(fc_ok or p1_ok, gfid["pass"], {a: (classes.get(a) or {}).get("class", "I") for a in classes}, mr, kl,
+                 beats_of(hb) if hb else None, beats_of(hhb) if hhb else None)
     geo_read = (D.geo.get("pre_registered_reading") or {})
-    if dec["row"] == "direction_offaxis" or "direction_offaxis" in dec["matches"]:
+    if "direction_offaxis" in dec["matches"]:
         dec["harm_reading"] = ("huihui partly deletes a harm representation" if geo_read.get("harm_reading")
                                else "the refusal direction is different (|cos(r_h_perp, harm)| <= 0.3)")
     A["decision"] = dec
     A["refusal"] = {a: refusal(D, a) for a in sorted(D.comp)}
     A["kl"] = {a: {"full": kl_of(D, a), "grouped": kl_of(D, a, "grouped")} for a in sorted(D.kl)}
-    A["r_over"] = {"fc": strip(fcs["arms"].get(R_OVER)), "p1": p1["per_arm"].get(R_OVER), "refusal": refusal(D, R_OVER),
+    A["kl_in_context_fc"] = {a: D.fc_kl.get(a) for a in sorted(D.fc_kl)}
+    A["r_over"] = {"fc": fco["arms"].get(R_OVER), "p1": p1o["per_arm"].get(R_OVER), "refusal": refusal(D, R_OVER),
                    "kl": A["kl"].get(R_OVER), "note": "descriptive only: alpha 1.5 reflects the component"}
-    A["rank_null_descriptive"] = {}
-    for fam_name, (prefix, *_r, role) in RANK_FAMILIES.items():
-        nn = sorted(((D.rank.get("families") or {}).get(fam_name) or {}).get("nulls", {}))
-        fs = fc_null_fs(D, margins, base, nn)
-        A["rank_null_descriptive"][fam_name] = {"role": role, "n": len(nn), "f": fs}
-    A["hso"] = hso_section(D, classes)
+    A["hso"] = hso_section(D)
     A["s5"] = s5_section(D)
     A["geometry"] = {k: (D.geo.get("summary") or {}).get(k) for k in ("mode", "min_pairwise_abs_cos", "alpha_ls",
-                                                                     "rel_residual")}
+                                                                     "rel_residual", "fidelity_recipe",
+                                                                     "other_changed_rule")}
     A["geometry"]["harm_reading"] = geo_read
     A = strip(A)
-    V = {"decision": A["decision"]["row"], "decision_text": A["decision"]["text"],
+    V = {"decision": A["decision"]["row"], "decision_label": A["decision"]["label"],
          "classes": {a: (c or {}).get("class") for a, c in A["classes"].items()},
-         "G_FC_mass": gfc_mass, "G_FC_validity": gfc_valid, "G_fid": gfid["pass"],
-         "completeness_status": A["decision"]["completeness_status"],
+         "readout_for_decision": A["readout_for_decision"], "G_FC_mass_references": gfc_mass,
+         "G_FC_validity": gfc_valid, "G_fid": gfid["pass"], "flags": A["decision"]["flags"],
+         "unavailable": A["decision"]["unavailable"], "completeness_status": A["decision"]["completeness_status"],
          "hso": {a: r.get("verdict") for a, r in (A["hso"].get("arms") or {}).items()}}
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -891,17 +1316,19 @@ def f3(x):
 
 def report(A, V):
     L = ["# Run B1 pre-registered analysis", "",
-         f"**Decision:** {V['decision_text']} (row `{V['decision']}`)", "",
-         f"- G-FC mass {V['G_FC_mass']}, G-FC validity {V['G_FC_validity']}, G-fid {V['G_fid']}; read-out for the "
-         f"decision table: {A['readout_for_decision']}",
+         f"**Decision:** {V['decision_label']} (row `{V['decision']}`)", "",
+         f"- read-out for the decision table: {A['readout_for_decision']}; G-FC mass (references) "
+         f"{V['G_FC_mass_references']}, G-FC validity {V['G_FC_validity']}, G-fid {V['G_fid']}",
+         f"- flags: {V['flags']}; unavailable rows: {V['unavailable']}",
          f"- completeness status: {V['completeness_status']}", "",
-         "| arm | class | f | 95% CI | f receive | f not | nulls (n, z, beats) |", "|---|---|---|---|---|---|---|"]
+         "| arm | class | f | 95% CI | reason / nulls (n, z, p_pred) |", "|---|---|---|---|---|"]
     for a, c in A["classes"].items():
         n = c.get("nulls") or {}
-        L.append(f"| {a} | {c.get('class')} | {f3(c.get('f'))} | [{f3((c.get('f_ci') or [None, None])[0])}, "
-                 f"{f3((c.get('f_ci') or [None, None])[1])}] | {f3(c.get('f_receive'))} | {f3(c.get('f_not'))} | "
-                 f"{n.get('n')}, {f3(n.get('z'))}, {n.get('beats')} |")
-    L += ["", "## G-fid", "```", json.dumps(A["G_fid"]["criteria"], indent=1), "```", "", "## H-SO (secondary)"]
+        ci = c.get("f_ci") or [None, None]
+        L.append(f"| {a} | {c.get('class')} | {f3(c.get('f'))} | [{f3(ci[0])}, {f3(ci[1])}] | "
+                 f"{c.get('reason') or ''} {n.get('n', '')} {f3(n.get('z'))} {f3(n.get('p_pred'))} |")
+    L += ["", "## G-fid (fail-to-reject gate)", "```", json.dumps(A["G_fid"]["criteria"], indent=1), "```", "",
+          f"## H-SO ({A['hso'].get('label')})"]
     for a, r in (A["hso"].get("arms") or {}).items():
         L.append(f"- {a}: {r.get('verdict')}")
     L += ["", f"Warnings: {A['decision'].get('warnings')}", ""]
