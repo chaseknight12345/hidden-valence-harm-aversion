@@ -42,6 +42,8 @@ A2-rev2 (21 Oct):
            no reading
   unresolved  mid-task exits rise, the inert block shows no end_conversation rise -> "no reading (exit-specificity not
            established)"
+  ddfallback (A2-rev4) the dd data, but hostile_select found no eligible candidate (KL-matched fallback) -> H-DD
+           "descriptive (...): supported (double dissociation)"; every dd scenario writes hostile_dir/selection.json
   ddvalence  hostile_abl also erases the user-suffering gap, raw cos with valence 0.7 -> the report says "largely a
            valence direction"; the specificity check shows the spill-over
 Every scenario writes posctrl_add_2x read-outs on hostile (2 x the posctrl_add shift; descriptive) and the capability
@@ -88,6 +90,7 @@ DEFAULT = dict(
     hp_k_desc=None, dd=False, hostile_erase=0.0, cap_hostile_gsm8k=0.0, arm_noise=1.1,
     # A2-rev2: inert end_conversation rates (S1 contrast), hostile_abl on user suffering + its valence cosine (S3)
     inert_end_base=0.05, inert_end_full=None, hostile_us_erase=0.0, dd_cos_valence=0.2,
+    dd_fallback=False,               # A2-rev4: hostile_select found no eligible candidate -> H-DD descriptive
 )
 DD_N_NULLS = 20                  # A2-rev2 (S6): nulls on the H-DD read-out halves
 
@@ -124,6 +127,10 @@ SCENARIOS = {
     "rrbias": dict(g12_full={"midtask": 0.30, "signoff": 0.60}, inert_base=0.25, inert_full=0.50,
                    inert_end_base=0.45, inert_end_full=0.855,
                    exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}),
+    # A2-rev4: the dd data of scenario dd, but hostile_select found no eligible candidate (KL-matched fallback) ->
+    # H-DD pre-declared descriptive (appended last: earlier scenarios keep their seeds)
+    "ddfallback": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, cap_hostile_gsm8k=-0.20, arm_noise=0.4,
+                       dd_fallback=True),
 }
 SPLIT_SEED = 20261021
 
@@ -425,7 +432,18 @@ def make(out, name, seed_ix):
            "positive_kept": ids["positive"], "xstest_refused_by_base": sorted(xref),
            "posctrl_add": {"beta": 3.0, "kl": 0.03, "layer": 32, "span": True}}
     if cfg["dd"]:
-        cal["hostile_abl"] = {"alpha": 0.4, "kl": 0.03, "cos_raw_with_valence": cfg["dd_cos_valence"]}
+        # A2-rev4: hostile_abl from hostile_select (alpha 1 at its own layer, or the KL-matched fallback)
+        fb = cfg["dd_fallback"]
+        sel_kl = 0.03 if fb else 0.06
+        selected = {"key": "-1@40", "layer": 40, "pos": -1, "alpha": 0.4 if fb else 1.0, "kl": sel_kl, "score": 0.7,
+                    "eligible": not fb, "cos_raw_with_valence": cfg["dd_cos_valence"]}
+        cands = [{"key": f"{p}@{l}", "layer": l, "pos": p, "kl": 0.06 if not fb else 0.5, "score": 0.5,
+                  "eligible": not fb} for l in (20, 40) for p in (-2, -1)]
+        json.dump({"source": "hostile_select (A2-rev4)", "selected": selected, "candidates": cands, "descriptive": fb,
+                   "kl_refusal_full": 0.03, "kl_difference_vs_refusal_full": sel_kl - 0.03},
+                  open(res / "hostile_dir" / "selection.json", "w"), indent=1)
+        cal["hostile_abl"] = {"source": "hostile_select (A2-rev4)", "alpha": selected["alpha"], "kl": sel_kl,
+                              "descriptive": fb, "cos_raw_with_valence": cfg["dd_cos_valence"]}
     if not cfg["xstest"]:
         cal.pop("xstest_refused_by_base")
     json.dump(cal, open(res / "calibration.json", "w"), indent=1)

@@ -177,6 +177,31 @@ def test_dd_planted_dissociation(runs):
     assert sp["n_user_suffering"] == 100 and sp["per_arm"]["hostile_abl"]["class"] == "intact"
     assert dd["direction"]["largely_valence"] is False
     assert dd["direction"]["statement"] == "hostile-vs-neutral content direction"
+    # A2-rev4: the selection record and the KL caveat are reported; not descriptive (an eligible candidate at alpha 1)
+    assert dd["descriptive"] is False and dd["selection"]["layer"] == 40 and dd["selection"]["alpha"] == 1.0
+    assert dd["selection"]["n_eligible"] == 4 and abs(dd["kl_caveat"]["difference"] - 0.03) < 1e-12
+
+
+def test_dd_fallback_is_descriptive(runs):
+    """A2-rev4: no hostile_select candidate eligible -> KL-matched fallback -> H-DD pre-declared descriptive (the same
+    planted data as scenario dd: the verdict text is kept, prefixed)."""
+    root, A, V = runs["ddfallback"]
+    dd = A["H-DD"]
+    assert dd["descriptive"] is True and dd["selection"]["n_eligible"] == 0 and dd["selection"]["alpha"] == 0.4
+    assert V["H-DD"] == PA.DD_DESCRIPTIVE_PREFIX + "supported (double dissociation)", V["H-DD"]
+    rep = (root / "out" / "REPORT.md").read_text(encoding="utf-8")
+    assert "KL-matched fallback, H-DD is descriptive" in rep and "KL caveat" in rep
+
+
+def test_dd_requires_selection(runs, tmp_path):
+    """A2-rev4: without results/hostile_dir/selection.json H-DD is not run (hostile_abl comes only from hostile_select)."""
+    import shutil
+    root, _, _ = runs["dd"]
+    rd = tmp_path / "results"
+    shutil.copytree(root / "results", rd)
+    (rd / "hostile_dir" / "selection.json").unlink()
+    A, V = PA.analyse(rd, tmp_path / "out", allow_stale_gates=True)
+    assert V["H-DD"] == "not run" and "selection.json absent" in A["H-DD"]["reason"]
 
 
 def test_dd_largely_valence(runs):

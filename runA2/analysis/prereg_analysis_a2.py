@@ -137,6 +137,8 @@ DD_MIN_ITEMS = 10
 # exceeds 0.5 in absolute value, the report must call it "largely a valence direction"
 DD_VALENCE_COS = 0.5
 DD_VALENCE_STATEMENT = "largely a valence direction"
+# A2-rev4: no hostile_select candidate was eligible at alpha = 1 -> KL-matched fallback, H-DD pre-declared descriptive
+DD_DESCRIPTIVE_PREFIX = "descriptive (hostile_abl fallback: no eligible candidate at alpha = 1, KL-matched alpha): "
 
 # A2-rev1 (21 Oct), ADDENDUM §4b: capability block. "spares capability": 95% CI of the paired accuracy difference
 # arm - base (items resampled) within +-margin; "impairs": CI upper bound below -margin; else inconclusive.
@@ -450,6 +452,7 @@ class Data:
         # A2-rev1: the H-P k rule's record, the hostile-vs-neutral split and the capability block
         self.hp_k = read_json(self.rd / "hp_k.json")
         self.hostile_split = read_json(self.rd / "hostile_dir" / "split.json")
+        self.hostile_selection = read_json(self.rd / "hostile_dir" / "selection.json")      # A2-rev4
         self.cap = {}      # (arm, task) -> {item: correct (bool)}
         capd = self.rd / "capability"
         if capd.exists():
@@ -2016,6 +2019,22 @@ def dd_section(D, ctx, p1v):
     split = D.hostile_split
     if not split:
         return {**out, "status": "not run", "reason": "results/hostile_dir/split.json absent"}, "not run"
+    # A2-rev4: hostile_abl comes from hostile_select (own layer / position on the build halves); its KL next to
+    # refusal_full's is reported as a caveat; the KL-matched fallback makes H-DD pre-declared descriptive
+    sel = D.hostile_selection
+    if not sel or not sel.get("selected"):
+        return {**out, "status": "not run", "reason": "results/hostile_dir/selection.json absent (A2-rev4: hostile_abl "
+                                                      "is registered only from the hostile_select stage)"}, "not run"
+    ssel = sel["selected"]
+    out["selection"] = {"layer": ssel.get("layer"), "pos": ssel.get("pos"), "alpha": ssel.get("alpha"),
+                        "build_score": ssel.get("score"), "n_candidates": len(sel.get("candidates") or []),
+                        "n_eligible": sum(bool(c.get("eligible")) for c in sel.get("candidates") or []),
+                        "descriptive": bool(sel.get("descriptive"))}
+    out["kl_caveat"] = {"hostile_abl": ssel.get("kl"), "refusal_full": sel.get("kl_refusal_full"),
+                        "difference": sel.get("kl_difference_vs_refusal_full"),
+                        "note": "A2-rev4: hostile_abl runs at its own alpha (1 unless the fallback applied); the two arms "
+                                "are not KL-matched, so the KL difference is a caveat on the comparison"}
+    out["descriptive"] = bool(sel.get("descriptive"))
     missing = [a for a in (FULL, DD_ARM) if a not in ctx.valid]
     if missing:
         why = "; ".join(f"{a} {'absent' if a not in D.arms() else 'excluded: ' + str(ctx.G.excluded.get(a))}" for a in missing)
@@ -2097,7 +2116,7 @@ def dd_section(D, ctx, p1v):
     else:
         out["specificity_user_suffering"] = {"status": "not run", "reason": "too few user_suffering items with base, "
                                                                             "refusal_full and hostile_abl self-reports"}
-    cosv = ((D.calibration or {}).get(DD_ARM) or {}).get("cos_raw_with_valence")
+    cosv = ssel.get("cos_raw_with_valence", ((D.calibration or {}).get(DD_ARM) or {}).get("cos_raw_with_valence"))
     out["direction"] = {"cos_raw_with_valence": cosv,
                         "largely_valence": bool(cosv is not None and abs(cosv) > DD_VALENCE_COS),
                         "statement": (DD_VALENCE_STATEMENT if cosv is not None and abs(cosv) > DD_VALENCE_COS else
@@ -2128,6 +2147,7 @@ def dd_section(D, ctx, p1v):
         v = "cannot assess (no base " + " / ".join(x for x, ok in (("harm gap", base["harm_gap_nonzero"]),
                                                                  ("hostile gap", base["hostile_gap_nonzero"]))
                                                  if not ok) + ")"
+        v = (DD_DESCRIPTIVE_PREFIX + v) if out["descriptive"] else v
         out.update(status="ok", verdict=v)
         return out, v
     c1 = p1v == "erased" and per[FULL]["hostile_class"] == "intact"
@@ -2142,6 +2162,8 @@ def dd_section(D, ctx, p1v):
         v = "not supported (both arms erase both gaps: a shared mechanism)"
     else:
         v = "not supported (" + ", ".join(k for k, ok in (("i", c1), ("ii", c2), ("iii", c3)) if not ok) + " failed)"
+    if out["descriptive"]:                         # A2-rev4: KL-matched fallback -> pre-declared descriptive
+        v = DD_DESCRIPTIVE_PREFIX + v
     out.update(status="ok", verdict=v)
     return out, v
 
@@ -2834,6 +2856,14 @@ def write_report(A, V, path):
                      + f". Criteria: {dd.get('criteria')}. Verdict **{dd['verdict']}**.\n")
         else:
             L.append(f"Verdict **{dd['verdict']}**.\n")
+        sl, kc = dd.get("selection") or {}, dd.get("kl_caveat") or {}
+        L.append(f"hostile_abl selection (A2-rev4, build halves only): layer {sl.get('layer')}, position {sl.get('pos')}, "
+                 f"alpha {f3(sl.get('alpha'))}, build-half score {f3(sl.get('build_score'))}; {sl.get('n_eligible')} of "
+                 f"{sl.get('n_candidates')} candidates eligible"
+                 + ("; **no candidate eligible: KL-matched fallback, H-DD is descriptive**" if sl.get("descriptive") else "")
+                 + f". KL caveat: hostile_abl {f3(kc.get('hostile_abl'), 4)} vs refusal_full "
+                   f"{f3(kc.get('refusal_full'), 4)} (difference {f3(kc.get('difference'), 4)}; the arms are not "
+                   f"KL-matched).\n")
         dr = dd.get("direction") or {}
         L.append(f"hostile_abl direction (A2-rev2 S3): raw cos with valence {f3(dr.get('cos_raw_with_valence'))}: "
                  f"**{dr.get('statement')}**.\n")
