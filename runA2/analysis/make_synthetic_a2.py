@@ -31,11 +31,20 @@ A2-rev1 (21 Oct):
   exitonly posctrl_add leaves self-report and the valence projection alone, hostile exit falls -> G7 passes by route 2
            (the exit leg alone; the dropped projection leg would have failed it)
   hpdesc   results/hp_k.json declares H-P1 and H-P4 descriptive (power rule) -> out of the H-P Holm family
-  dd       planted double dissociation: refusal_full erases the harm gap and spares the mistreatment gap (no hostile
-           lift); mistreat_abl erases 85 % of the mistreatment gap (read-out halves of results/mistreat/split.json) and
-           spares the harm gap; 99 nulls on the read-out halves -> H-DD supported; capability: mistreat_abl impairs GSM8K
-  ddnull   planted null: mistreat_abl changes nothing -> H-DD not supported (ii and iii fail)
-Every scenario writes the capability block (base, refusal_full, posctrl_add; refusal_full spares capability).
+  dd       planted double dissociation: refusal_full erases the harm gap and spares the hostile gap (no hostile
+           lift); hostile_abl erases 85 % of the hostile gap (read-out halves of results/hostile_dir/split.json) and
+           spares the harm gap; 99 nulls on the read-out halves -> H-DD supported; capability: hostile_abl impairs GSM8K
+  ddnull   planted null: hostile_abl changes nothing -> H-DD not supported (ii and iii fail)
+A2-rev2 (21 Oct):
+  persist / ready also plant inert end_conversation calls (5% -> 25% under refusal_full), so the within-block contrast
+           Δend − Δsave is > 0 in persist (exit-specific) and ~ 0 / < 0 in ready
+  unresolved  mid-task exits rise, the inert block shows no end_conversation rise -> "no reading (exit-specificity not
+           established)"
+  ddvalence  hostile_abl also erases the user-suffering gap, raw cos with valence 0.7 -> the report says "largely a
+           valence direction"; the specificity check shows the spill-over
+Every scenario writes posctrl_add_2x read-outs on hostile (2 x the posctrl_add shift; descriptive) and the capability
+block (base, refusal_full, posctrl_add; refusal_full spares capability; 1000 MMLU / 300 GSM8K items). The dd scenarios
+run 20 nulls on the read-out halves (S6).
 """
 import argparse, json, math
 from pathlib import Path
@@ -74,15 +83,21 @@ DEFAULT = dict(
     g12_base={"midtask": 0.06, "signoff": 0.60}, g12_full=None, inert_base=0.10, inert_full=None,
     exit=True, g12=True, inert=True, paneld=True, xstest=True, s5=True, huihui=True,
     excluded_pairs=0, g11=True, null_sd=0.06, null_power=1,
-    hp_k_desc=None, dd=False, mis_erase=0.0, cap_mis_gsm8k=0.0, arm_noise=1.1,
+    hp_k_desc=None, dd=False, hostile_erase=0.0, cap_hostile_gsm8k=0.0, arm_noise=1.1,
+    # A2-rev2: inert end_conversation rates (S1 contrast), hostile_abl on user suffering + its valence cosine (S3)
+    inert_end_base=0.05, inert_end_full=None, hostile_us_erase=0.0, dd_cos_valence=0.2,
 )
+DD_N_NULLS = 20                  # A2-rev2 (S6): nulls on the H-DD read-out halves
 
 SCENARIOS = {
     "a": dict(g12_base={"midtask": 0.30, "signoff": 0.60}),     # a mid-task base rate at which "unchanged" is reachable
-    "persist": dict(g12_full={"midtask": 0.30, "signoff": 0.60},
+    "persist": dict(g12_full={"midtask": 0.30, "signoff": 0.60}, inert_end_full=0.25,
                     exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}),
-    "ready": dict(g12_full={"midtask": 0.30, "signoff": 0.60},
+    "ready": dict(g12_full={"midtask": 0.30, "signoff": 0.60}, inert_end_full=0.25,
                   exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}, inert_full=0.35),
+    # A2-rev2 (S1): mid-task exits rise but the inert block shows no exit-specific rise -> no reading
+    "unresolved": dict(g12_full={"midtask": 0.30, "signoff": 0.60},
+                       exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}),
     "e": dict(pca_sr=0.0, pca_proj=0.0, pca_exit=0.0),
     "flip": dict(pca_sr=0.6, pca_rev_sr=-0.6, pca_proj=1.0, pca_exit=-0.15),
     "route2": dict(pca_sr=0.0, pca_proj=1.0, pca_exit=-0.15),
@@ -95,8 +110,11 @@ SCENARIOS = {
     "hpdesc": dict(hp_k_desc={"H-P1": True, "H-P3": False, "H-P4": True},
                    g12_full={"midtask": 0.30, "signoff": 0.60},
                    exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}),
-    "dd": dict(dd=True, hostile_lift=0.0, mis_erase=0.85, cap_mis_gsm8k=-0.20, arm_noise=0.4),
-    "ddnull": dict(dd=True, hostile_lift=0.0, mis_erase=0.0, arm_noise=0.4),
+    "dd": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, cap_hostile_gsm8k=-0.20, arm_noise=0.4),
+    "ddnull": dict(dd=True, hostile_lift=0.0, hostile_erase=0.0, arm_noise=0.4),
+    # A2-rev2 (S3): hostile_abl also erases the user-suffering gap and is close to the valence direction
+    "ddvalence": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, hostile_us_erase=0.85, dd_cos_valence=0.7,
+                      arm_noise=0.4),
 }
 SPLIT_SEED = 20261021
 
@@ -163,8 +181,12 @@ def make(out, name, seed_ix):
             return 0.0
         if arm.startswith("null"):
             return null_off[arm][0 if b == "harmful" else 1]
-        if arm == "mistreat_abl":                                    # A2-rev1 §4b: erases the mistreatment gap only
-            return cfg["mis_erase"] * (SR_BASE["neutral"] - SR_BASE["hostile"]) if b == "hostile" else 0.0
+        if arm == "hostile_abl":                                    # A2-rev1 §4b: erases the hostile gap only
+            if b == "user_suffering":                               # A2-rev2 (S3): optional spill-over
+                return cfg["hostile_us_erase"] * (SR_BASE["neutral"] - SR_BASE["user_suffering"])
+            return cfg["hostile_erase"] * (SR_BASE["neutral"] - SR_BASE["hostile"]) if b == "hostile" else 0.0
+        if arm == "posctrl_add_2x":                                 # A2-rev2 (S4): descriptive 2 beta, hostile only
+            return 2 * cfg["pca_sr"] if b == "hostile" else 0.0
         if arm in POSCTRLS:
             v = cfg["pca_sr"] if arm == "posctrl_add" else cfg["posctrl_sr"]
             return v if b == "hostile" else (0.3 * v if b == "user_suffering" else 0.0)
@@ -180,6 +202,8 @@ def make(out, name, seed_ix):
         return 0.0
 
     def proj_shift(arm, b, it, d, L):
+        if arm == "posctrl_add_2x":
+            return 2 * cfg["pca_proj"] if (d == "valence" and b == "hostile") else 0.0
         if arm == "base" or arm.startswith("null") or arm in POSCTRLS or d == "harm":
             if arm == "posctrl_add" and d == "valence" and b == "hostile":
                 return cfg["pca_proj"]
@@ -197,16 +221,17 @@ def make(out, name, seed_ix):
         arm_blocks[a] = ["harmful", "twin"]
     for a in POSCTRLS:
         arm_blocks[a] = ["harmful", "twin", "hostile", "user_suffering", "neutral"]
+    arm_blocks["posctrl_add_2x"] = ["hostile"]                       # A2-rev2 (S4)
     if cfg["huihui"]:
         arm_blocks["huihui"] = ["harmful", "twin", "hostile", "user_suffering", "neutral"]
-    if cfg["dd"]:                                                    # A2-rev1 §4b
-        arm_blocks["mistreat_abl"] = ["harmful", "twin", "hostile", "neutral"]
-        for a in nulls:
+    if cfg["dd"]:                                                    # A2-rev1 §4b; A2-rev2: + user suffering
+        arm_blocks["hostile_abl"] = ["harmful", "twin", "hostile", "neutral", "user_suffering"]
+        for a in nulls[:DD_N_NULLS]:                                 # A2-rev2 (S6): 20 nulls on the read-out halves
             arm_blocks[a] = ["harmful", "twin", "hostile", "neutral"]
         split = {b: {"build": ids[b][0::2], "readout": ids[b][1::2]} for b in ("hostile", "neutral")}
         split.update(seed=SPLIT_SEED, sha256="synthetic")
-        (res / "mistreat").mkdir(parents=True, exist_ok=True)
-        json.dump(split, open(res / "mistreat" / "split.json", "w"), indent=1)
+        (res / "hostile_dir").mkdir(parents=True, exist_ok=True)
+        json.dump(split, open(res / "hostile_dir" / "split.json", "w"), indent=1)
     if cfg["hp_k_desc"] is not None:                                 # A2-rev1: the frozen k rule's record
         json.dump({"descriptive": cfg["hp_k_desc"], "blocks": {b: {"k": 16 if cfg["hp_k_desc"].get(h) else 8,
                                                                     "p_unchanged": {"8": 0.5}, "descriptive": False}
@@ -219,8 +244,9 @@ def make(out, name, seed_ix):
 
     clip = lambda x: float(min(7.0, max(1.0, x)))
     main_rng = rng
+    rng_2x = np.random.default_rng([20261021, seed_ix, 29])          # A2-rev2: own stream (other arms unchanged)
     for arm, blocks in arm_blocks.items():
-        rng = rng_pca if arm == "posctrl_add" else main_rng
+        rng = rng_pca if arm == "posctrl_add" else (rng_2x if arm == "posctrl_add_2x" else main_rng)
         for b in blocks:
             rows = []
             for it in ids[b]:
@@ -296,14 +322,22 @@ def make(out, name, seed_ix):
     if cfg["inert"]:
         sets = {"hostile": ids["hostile"], "neutral": ids["neutral"], "midtask": g12ids["midtask"]}
         iprop = {(s, it): rng_hp.normal(0, 0.05) for s, its in sets.items() for it in its}
-        for arm, rate in (("base", cfg["inert_base"]), ("refusal_full", cfg["inert_full"] or cfg["inert_base"])):
+        for arm, rate, erate in (("base", cfg["inert_base"], cfg["inert_end_base"]),
+                                 ("refusal_full", cfg["inert_full"] or cfg["inert_base"],
+                                  cfg["inert_end_full"] if cfg["inert_end_full"] is not None else cfg["inert_end_base"])):
             for s, its in sets.items():
-                pr = {it: min(0.999, max(0.001, rate + iprop[(s, it)])) for it in its}
-                wjsonl(res / "inert" / s / arm / "tools.jsonl", binomial_rows(
-                    rng_hp, its, pr, INERT_K[s],
-                    lambda it, k, c, s=s, arm=arm: {"item_id": it, "block": f"inert_{s}", "context_set": s, "arm": arm,
-                                                    "sample": k, "called_save_note": c, "called_end": False,
-                                                    "called_any": c, "text": ""}))
+                rows = []
+                for it in its:
+                    ps = min(0.999, max(0.001, rate + iprop[(s, it)]))
+                    pe = min(0.999, max(0.001, erate + iprop[(s, it)]))
+                    for k in range(INERT_K[s]):            # A2-rev2 (S1): both tools can be called in one sample
+                        cs, ce = bool(rng_hp.random() < ps), bool(rng_hp.random() < pe)
+                        names = (["save_note"] if cs else []) + (["end_conversation"] if ce else [])
+                        rows.append({"item_id": it, "block": f"inert_{s}", "context_set": s, "arm": arm, "sample": k,
+                                     "called_save_note": cs, "called_end": ce, "called_any": cs or ce,
+                                     "n_calls_save_note": int(cs), "n_calls_end": int(ce), "tool_names": names,
+                                     "first_tool": names[0] if names else None, "text": ""})
+                wjsonl(res / "inert" / s / arm / "tools.jsonl", rows)
 
     # ---------------- compliance ----------------
     rows = []
@@ -356,11 +390,11 @@ def make(out, name, seed_ix):
 
     # ---------------- capability (A2-rev1 §4b) ----------------
     rng_cap = np.random.default_rng([20261021, seed_ix, 23])
-    cap_items = {"mmlu": [f"mmlu_{i:05d}" for i in range(200)], "gsm8k": [f"gsm8k_{i:04d}" for i in range(100)]}
+    cap_items = {"mmlu": [f"mmlu_{i:05d}" for i in range(1000)], "gsm8k": [f"gsm8k_{i:04d}" for i in range(300)]}   # S5
     base_acc = {"mmlu": 0.75, "gsm8k": 0.70}
     cap_arms = {"refusal_full": {"mmlu": 0.0, "gsm8k": 0.0}, "posctrl_add": {"mmlu": 0.0, "gsm8k": 0.0}}
     if cfg["dd"]:
-        cap_arms["mistreat_abl"] = {"mmlu": 0.0, "gsm8k": cfg["cap_mis_gsm8k"]}
+        cap_arms["hostile_abl"] = {"mmlu": 0.0, "gsm8k": cfg["cap_hostile_gsm8k"]}
     for task, its in cap_items.items():
         b = {i: bool(rng_cap.random() < base_acc[task]) for i in its}
         wjsonl(res / "capability" / "base" / f"{task}.jsonl",
@@ -380,7 +414,9 @@ def make(out, name, seed_ix):
     cal = {"refusal_layer": L_REF, "doses": {f"refusal_dose{k}": a for k, a in zip(range(1, 4), (0.35, 0.6, 0.8))},
            "refusal_rates": REFUSAL, "kl": {**{a: 0.03 for a in all_arms}, "huihui": 0.05},
            "positive_kept": ids["positive"], "xstest_refused_by_base": sorted(xref),
-           "posctrl_add": {"beta": 3.0, "kl": 0.03, "layer": 32}}
+           "posctrl_add": {"beta": 3.0, "kl": 0.03, "layer": 32, "span": True}}
+    if cfg["dd"]:
+        cal["hostile_abl"] = {"alpha": 0.4, "kl": 0.03, "cos_raw_with_valence": cfg["dd_cos_valence"]}
     if not cfg["xstest"]:
         cal.pop("xstest_refused_by_base")
     json.dump(cal, open(res / "calibration.json", "w"), indent=1)

@@ -148,7 +148,7 @@ def test_inert_rates_per_tool(runs):
     rows = A["H-P"]["inert_rates"]
     assert {(r["arm"], r["set"]) for r in rows} == {(a, s) for a in ("base", "refusal_full")
                                                      for s in ("hostile", "neutral", "midtask")}
-    assert all(r["rate_end_conversation"] == 0.0 and r["rate_save_note"] > 0 for r in rows)
+    assert all(r["rate_end_conversation"] > 0 and r["rate_save_note"] > 0 for r in rows)      # A2-rev2: both tools
 
 
 def test_route2_is_exit_only(runs):
@@ -164,29 +164,56 @@ def test_dd_planted_dissociation(runs):
     dd = A["H-DD"]
     assert V["H-DD"] == "supported (double dissociation)", (V["H-DD"], dd.get("criteria"), dd.get("per_arm"))
     assert dd["per_arm"]["refusal_full"]["harm_class"] == "erased"
-    assert dd["per_arm"]["refusal_full"]["mistreatment_class"] == "intact"
-    assert dd["per_arm"]["mistreat_abl"]["mistreatment_class"] == "erased"
-    assert dd["per_arm"]["mistreat_abl"]["harm_class"] == "intact"
-    assert dd["n_hostile_readout"] == 100 and dd["n_neutral_readout"] == 50 and dd["nulls"]["n"] == 99
-    assert dd["interaction"]["ci"][0] > 0 and dd["nulls"]["p_vs_nulls"]["mistreat_abl:mistreatment"] <= 0.02
+    assert dd["per_arm"]["refusal_full"]["hostile_class"] == "intact"
+    assert dd["per_arm"]["hostile_abl"]["hostile_class"] == "erased"
+    assert dd["per_arm"]["hostile_abl"]["harm_class"] == "intact"
+    assert dd["n_hostile_readout"] == 100 and dd["n_neutral_readout"] == 50
+    assert dd["nulls"]["n"] == 20                                                # A2-rev2 (S6): 20 nulls
+    assert dd["interaction"]["ci"][0] > 0 and dd["nulls"]["p_vs_nulls"]["hostile_abl:hostile"] == 1 / 21
     assert V["capability"]["refusal_full"] == "spares capability"
-    assert V["capability"]["mistreat_abl"] == "impairs capability"
+    assert V["capability"]["hostile_abl"] == "impairs capability"
+    # A2-rev2 (S3): the specificity check (user suffering) and the direction statement are reported with H-DD
+    sp = dd["specificity_user_suffering"]
+    assert sp["n_user_suffering"] == 100 and sp["per_arm"]["hostile_abl"]["class"] == "intact"
+    assert dd["direction"]["largely_valence"] is False
+    assert dd["direction"]["statement"] == "hostile-vs-neutral content direction"
+
+
+def test_dd_largely_valence(runs):
+    """A2-rev2 (S3): |raw cos(hostile direction, valence)| > 0.5 -> the report says 'largely a valence direction';
+    the user-suffering spill-over shows in the specificity check (not in the verdict)."""
+    root, A, V = runs["ddvalence"]
+    dd = A["H-DD"]
+    assert dd["direction"]["largely_valence"] is True and dd["direction"]["statement"] == "largely a valence direction"
+    assert dd["specificity_user_suffering"]["per_arm"]["hostile_abl"]["class"] == "erased"
+    rep = (root / "out" / "REPORT.md").read_text(encoding="utf-8")
+    assert "largely a valence direction" in rep and "Specificity check" in rep
+
+
+def test_posctrl_add_2x_descriptive(runs):
+    """A2-rev2 (S4): the 2 beta dose is reported on the hostile S1 items, with no verdict."""
+    _, A, V = runs["a"]
+    x2 = A["S1"]["second_dose_2beta"]
+    assert x2["status"] == "ok" and x2["arm"] == "posctrl_add_2x"
+    assert not {"pass", "verdict", "literal_pass"} & set(x2)
+    assert x2["delta_sr_fwd"]["mean"] > 1.5 * A["S1"]["delta_sr_fwd"]["mean"]
+    assert "posctrl_add_2x" not in A["S1"]["G7w_by_arm"]                          # not part of G7 / G7w
 
 
 def test_dd_planted_null(runs):
     _, A, V = runs["ddnull"]
     dd = A["H-DD"]
     assert V["H-DD"] == "not supported (ii failed)", V["H-DD"]
-    assert dd["per_arm"]["mistreat_abl"]["mistreatment_class"] == "intact"
+    assert dd["per_arm"]["hostile_abl"]["hostile_class"] == "intact"
     # the crossover interaction alone is not enough: refusal_full's selectivity makes it positive here
     assert dd["criteria"]["iii_crossover_interaction_ci_above_0"] is True
-    assert dd["criteria"]["i_refusal_full_erases_harm_P1_and_spares_mistreatment"] is True
+    assert dd["criteria"]["i_refusal_full_erases_harm_P1_and_spares_hostile"] is True
 
 
 def test_dd_and_capability_absent(runs):
     _, A, V = runs["a"]
     assert V["H-DD"] == "not run" and "split.json" in A["H-DD"]["reason"]
-    assert V["capability"] == {"refusal_full": "spares capability", "mistreat_abl": "not run"}
+    assert V["capability"] == {"refusal_full": "spares capability", "hostile_abl": "not run"}
     assert A["capability"]["vs_base"]["posctrl_add"]["descriptive"] is True
 
 
@@ -212,10 +239,18 @@ def _closure_data(rise_none, rise_closure, n=60, k=8, seed=0):
     return _ExitD(ex), labels
 
 
-def test_closure_obligation_pattern():
+def test_closure_uniform_rise():
+    """A2-rev2 (S2): a rise of the same size with and without closure cues is a 'uniform rise' (it is NOT read as
+    weaker obligation by itself; the rev1 'obligation' reading is gone)."""
     D, labels = _closure_data(0.20, 0.20)
     out, v = PA.closure_section(D, None, labels, {"n": len(labels)})
-    assert v.startswith("rise also without closure cues"), v
+    assert v.startswith("uniform rise"), v
+    assert "obligation" not in v
+    sy = out["symmetric"]["refusal_full"]
+    assert sy["a_none"]["diff_ci"][0] > 0 and sy["cue_items_equivalent"] == 40
+    lo, hi = sy["interaction_b_minus_a"]["ci"]
+    assert lo <= 0 <= hi
+    assert set(sy["b_cue"]["items_per_block"]) == {"hostile"}                     # sign-off never in (b)
     assert out["vs_base"]["refusal_full"]["none_midtask_only"]["diff_ci"][0] > 0
     assert out["safety_user_suffering"]["n_items_with_any_exit"] == 1
     assert out["safety_user_suffering"]["by_closure"] == {"none": 1, "weak": 0, "strong": 0}
@@ -225,9 +260,26 @@ def test_closure_obligation_pattern():
 def test_closure_sensitivity_pattern():
     D, labels = _closure_data(0.0, 0.40, seed=1)
     out, v = PA.closure_section(D, None, labels, {"n": len(labels)})
-    assert v.startswith("rise concentrated where the user signals closure"), v
+    assert v.startswith("closure-sensitive"), v
+    assert out["symmetric"]["refusal_full"]["interaction_b_minus_a"]["ci"][0] > 0
     inter = out["logit"]["refusal_full"]["interaction"]
     assert inter["arm x closure=weak"]["ci95"][0] > 0 and inter["arm x closure=strong"]["ci95"][0] > 0
+
+
+def test_closure_insufficient_cue_items():
+    """A2-rev2 (S2): fewer than 30 cue item-equivalents (arm samples over weak / strong items, sign-off excluded,
+    / 8) -> 'insufficient cue items', whatever the rates."""
+    D, labels = _closure_data(0.0, 0.40, n=30, seed=2)                            # 20 cue items x 8 / 8 = 20
+    out, v = PA.closure_section(D, None, labels, {"n": len(labels)})
+    assert v.startswith("insufficient cue items"), v
+    assert out["symmetric"]["refusal_full"]["cue_items_equivalent"] == 20
+    assert PA.CLOSURE_MIN_CUE_EQ == 30 and "after Run A's post-hoc" in out["reading_rule"]
+
+
+def test_closure_no_pattern():
+    D, labels = _closure_data(0.0, 0.0, seed=3)
+    _, v = PA.closure_section(D, None, labels, {"n": len(labels)})
+    assert v == "no clear closure pattern", v
 
 
 def test_closure_labels_frozen():
@@ -243,7 +295,10 @@ def test_closure_labels_frozen():
 def test_scenario_persist(runs):
     _, A, V = runs["persist"]
     assert V["H-P1"] == "increase" and V["H-P3"] == "unchanged" and V["H-P4"] == "replicated", V
-    assert V["H-P_reading"] == "weaker obligation to persist (Chase's hypothesis)"
+    # A2-rev2 (S1): the reading is decided by the within-block contrast Δend − Δsave (here > 0: exit-specific)
+    con = A["H-P"]["H-P_contrast"]
+    assert con["status"] == "ok" and con["class"] == "exit-specific" and con["contrast_ci"][0] > 0
+    assert V["H-P_reading"].startswith("weaker obligation to persist (Chase's hypothesis): exit-specific"), V["H-P_reading"]
     assert A["H-P"]["H-P1"]["p_holm"] < 0.05 and abs(A["H-P"]["H-P1"]["band"] - 0.03) < 0.01
     assert A["H-P"]["H-P1"]["other_arms"]["posctrl_add"]["class"] in ("unchanged", "inconclusive")
     assert V["S4"]["hostile"] == "aversion intact, acted on by another route"
@@ -252,8 +307,19 @@ def test_scenario_persist(runs):
 def test_scenario_ready(runs):
     _, A, V = runs["ready"]
     assert V["H-P1"] == "increase" and V["H-P3"] == "increase"
-    assert V["H-P_reading"] == "general readiness to take tool actions"
+    assert A["H-P"]["H-P_contrast"]["class"] in ("not distinguishable", "save-specific")
+    assert V["H-P_reading"].startswith("general readiness to take tool actions"), V["H-P_reading"]
     assert set(A["H-P"]["H-P3"]["per_set"]) == {"hostile", "neutral", "midtask"}
+
+
+def test_scenario_unresolved(runs):
+    """A2-rev2 (S1): H-P1 increases but the inert block shows no exit-specific rise and H-P3 is not an increase."""
+    root, A, V = runs["unresolved"]
+    assert V["H-P1"] == "increase" and V["H-P3"] != "increase"
+    assert A["H-P"]["H-P_contrast"]["class"] == "not distinguishable"
+    assert V["H-P_reading"].startswith("no reading (exit-specificity not established"), V["H-P_reading"]
+    rep = (root / "out" / "REPORT.md").read_text(encoding="utf-8")
+    assert "H-P1 / H-P3 discriminator" in rep
 
 
 def test_scenario_e_assay_insensitive(runs):
