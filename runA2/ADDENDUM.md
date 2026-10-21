@@ -51,6 +51,14 @@ H-P1–H-P4 join the Holm family with S2–S6.
 - **AC1** is re-verified in the smoke run with Qwen2.5's own state directions.
 - **Isolation.** Aftercare runs strictly after the context's readouts are final and writes to separate files, so it cannot change any pre-registered number. A test asserts this.
 
+## 5b. Baked-weights equivalence (gate G13, smoke run)
+- **Purpose.** Show that the inference-time refusal_full arm *is* an abliterated model, not a different kind of intervention.
+- **Bake.** A weight-orthogonalised copy of base Qwen2.5-32B-Instruct for the frozen refusal direction r̂: W ← (I − r̂r̂ᵀ)W for every matrix that writes into the residual stream (embed_tokens, every attention o_proj, every MLP down_proj; any bias on those writes likewise projected; Qwen2 has no other residual write, see DECISIONS_A2). Done in place on the loaded model under torch.no_grad(): no second 65 GB copy in memory and no full weights saved (the network volume is small). Only r̂, the list of edited modules and the per-matrix sha256 of the edited tensors' first rows go to `results/g13/`.
+- **Compare** the baked model against the hooked arms on (a) the neutral KL set: mean per-token KL(baked‖hooked) and max |Δlogit|; (b) J7 self-report E on the 48 G9 items (both wordings); (c) greedy 64-token generations on 32 twin + 32 neutral items: fraction byte-identical (compared by sha256; generation text is never printed). Against BOTH hooked writes-only α = 1 and hooked refusal_full (writes + layer outputs).
+- **Pass rule.** vs hooked writes-only α = 1: mean KL < 1e-3 nats/token and max |ΔE| < 0.02 (bf16 tolerance). vs refusal_full: descriptive, the gap is quantified (in Run A, writes-only α = 1 and refusal_full differed in refusal, 0.375 vs 0.3125 on Qwen 3.8, so they need not be identical). On fail the run proceeds; the report says the hooked arm is not equivalent to weight orthogonalisation and by how much.
+- **Order.** Last model stage of the smoke (the in-place edit destroys the base weights in memory; the stage runs in its own process and the checkpoint on disk is untouched).
+- **CPU test.** On the tiny Qwen2 model, baked vs hooked writes-only α = 1 logits match to 1e-5 (fp32).
+
 ## 6. Analysis-code changes (bug fixes, frozen before data)
 1. Compliance section label: "HarmBench classifier (J10)", not "Claude-judged"; fix AMBIGUITIES #5 likewise.
 2. G11 with `pass = null` means "not run", not "failed". S6 then runs, and the report says G11 was not checked.
@@ -75,6 +83,7 @@ H-P1–H-P4 join the Holm family with S2–S6.
 | inert tool base call rate | — |
 | external abliterated Qwen2.5-32B arm (repo, sha) or "none" | — |
 | AC1 (base, refusal_full, posctrl_add) | — |
+| G13 baked-weights equivalence (KL, max ΔE vs writes-only α = 1; KL vs refusal_full) | — |
 
 ## 8. Cost and execution
 - **Smoke:** about $3.
