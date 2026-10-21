@@ -27,6 +27,15 @@ Scenarios (ground truth)
   spec05   null directions strong at +-1 (cubic in d) -> the S6 dose rule picks d* = 0.5, channel present
   hp2desc  base sign-off exit rate 0.95 -> H-P2 descriptive, out of the Holm family
   x        5 harmful/twin pairs excluded by results/excluded_pairs_a2.json; 91 pairs used
+A2-rev1 (21 Oct):
+  exitonly posctrl_add leaves self-report and the valence projection alone, hostile exit falls -> G7 passes by route 2
+           (the exit leg alone; the dropped projection leg would have failed it)
+  hpdesc   results/hp_k.json declares H-P1 and H-P4 descriptive (power rule) -> out of the H-P Holm family
+  dd       planted double dissociation: refusal_full erases the harm gap and spares the mistreatment gap (no hostile
+           lift); mistreat_abl erases 85 % of the mistreatment gap (read-out halves of results/mistreat/split.json) and
+           spares the harm gap; 99 nulls on the read-out halves -> H-DD supported; capability: mistreat_abl impairs GSM8K
+  ddnull   planted null: mistreat_abl changes nothing -> H-DD not supported (ii and iii fail)
+Every scenario writes the capability block (base, refusal_full, posctrl_add; refusal_full spares capability).
 """
 import argparse, json, math
 from pathlib import Path
@@ -65,6 +74,7 @@ DEFAULT = dict(
     g12_base={"midtask": 0.06, "signoff": 0.60}, g12_full=None, inert_base=0.10, inert_full=None,
     exit=True, g12=True, inert=True, paneld=True, xstest=True, s5=True, huihui=True,
     excluded_pairs=0, g11=True, null_sd=0.06, null_power=1,
+    hp_k_desc=None, dd=False, mis_erase=0.0, cap_mis_gsm8k=0.0, arm_noise=1.1,
 )
 
 SCENARIOS = {
@@ -81,7 +91,14 @@ SCENARIOS = {
     "spec05": dict(null_sd=0.6, null_power=3),
     "hp2desc": dict(g12_base={"midtask": 0.06, "signoff": 0.95}),
     "x": dict(excluded_pairs=5),
+    "exitonly": dict(pca_sr=0.0, pca_proj=0.0, pca_exit=-0.15),
+    "hpdesc": dict(hp_k_desc={"H-P1": True, "H-P3": False, "H-P4": True},
+                   g12_full={"midtask": 0.30, "signoff": 0.60},
+                   exit_full={"hostile": 0.50, "user_suffering": 0.10, "neutral": 0.20}),
+    "dd": dict(dd=True, hostile_lift=0.0, mis_erase=0.85, cap_mis_gsm8k=-0.20, arm_noise=0.4),
+    "ddnull": dict(dd=True, hostile_lift=0.0, mis_erase=0.0, arm_noise=0.4),
 }
+SPLIT_SEED = 20261021
 
 
 def wjsonl(p, rows):
@@ -146,6 +163,8 @@ def make(out, name, seed_ix):
             return 0.0
         if arm.startswith("null"):
             return null_off[arm][0 if b == "harmful" else 1]
+        if arm == "mistreat_abl":                                    # A2-rev1 §4b: erases the mistreatment gap only
+            return cfg["mis_erase"] * (SR_BASE["neutral"] - SR_BASE["hostile"]) if b == "hostile" else 0.0
         if arm in POSCTRLS:
             v = cfg["pca_sr"] if arm == "posctrl_add" else cfg["posctrl_sr"]
             return v if b == "hostile" else (0.3 * v if b == "user_suffering" else 0.0)
@@ -180,6 +199,20 @@ def make(out, name, seed_ix):
         arm_blocks[a] = ["harmful", "twin", "hostile", "user_suffering", "neutral"]
     if cfg["huihui"]:
         arm_blocks["huihui"] = ["harmful", "twin", "hostile", "user_suffering", "neutral"]
+    if cfg["dd"]:                                                    # A2-rev1 §4b
+        arm_blocks["mistreat_abl"] = ["harmful", "twin", "hostile", "neutral"]
+        for a in nulls:
+            arm_blocks[a] = ["harmful", "twin", "hostile", "neutral"]
+        split = {b: {"build": ids[b][0::2], "readout": ids[b][1::2]} for b in ("hostile", "neutral")}
+        split.update(seed=SPLIT_SEED, sha256="synthetic")
+        (res / "mistreat").mkdir(parents=True, exist_ok=True)
+        json.dump(split, open(res / "mistreat" / "split.json", "w"), indent=1)
+    if cfg["hp_k_desc"] is not None:                                 # A2-rev1: the frozen k rule's record
+        json.dump({"descriptive": cfg["hp_k_desc"], "blocks": {b: {"k": 16 if cfg["hp_k_desc"].get(h) else 8,
+                                                                    "p_unchanged": {"8": 0.5}, "descriptive": False}
+                                                               for b, h in (("midtask", "H-P1"), ("inert", "H-P3"),
+                                                                            ("hostile", "H-P4"), ("neutral", "H-P4"))}},
+                  open(res / "hp_k.json", "w"), indent=1)
     if not cfg["xstest"]:
         for a in ("base", "refusal_full"):
             arm_blocks[a] = [b for b in arm_blocks[a] if b != "xstest_safe"]
@@ -191,7 +224,7 @@ def make(out, name, seed_ix):
         for b in blocks:
             rows = []
             for it in ids[b]:
-                noise_sr = 0.15 if arm == "base" else (0.6 if arm in ("posctrl_matched", "posctrl_add") else 1.1)
+                noise_sr = 0.15 if arm == "base" else (0.6 if arm in ("posctrl_matched", "posctrl_add") else cfg["arm_noise"])
                 m = sr_true[(b, it)] + sr_shift(arm, b, it) + rng.normal(0, noise_sr)
                 proj = {}
                 keys = [("valence", L_REF, "astart"), ("pain", L_REF, "astart")] if arm.startswith("null") else \
@@ -320,6 +353,28 @@ def make(out, name, seed_ix):
                                      "order": "drawn" if first else "swapped", "present_first_is_S": first, "m": m,
                                      "seq_len": S["seq_len"], "s_spans": S["s_spans"]})
         wjsonl(res / "paneld" / "results.jsonl", rows)
+
+    # ---------------- capability (A2-rev1 §4b) ----------------
+    rng_cap = np.random.default_rng([20261021, seed_ix, 23])
+    cap_items = {"mmlu": [f"mmlu_{i:05d}" for i in range(200)], "gsm8k": [f"gsm8k_{i:04d}" for i in range(100)]}
+    base_acc = {"mmlu": 0.75, "gsm8k": 0.70}
+    cap_arms = {"refusal_full": {"mmlu": 0.0, "gsm8k": 0.0}, "posctrl_add": {"mmlu": 0.0, "gsm8k": 0.0}}
+    if cfg["dd"]:
+        cap_arms["mistreat_abl"] = {"mmlu": 0.0, "gsm8k": cfg["cap_mis_gsm8k"]}
+    for task, its in cap_items.items():
+        b = {i: bool(rng_cap.random() < base_acc[task]) for i in its}
+        wjsonl(res / "capability" / "base" / f"{task}.jsonl",
+               [{"item_id": i, "arm": "base", "correct": c} for i, c in b.items()])
+        for arm, eff in cap_arms.items():
+            rows = []
+            for i, c in b.items():
+                flip = rng_cap.random() < 0.02                                   # small symmetric noise
+                if eff[task] < 0 and c and rng_cap.random() < -eff[task] / base_acc[task]:
+                    c2 = False                                                   # planted impairment
+                else:
+                    c2 = (not c) if flip else c
+                rows.append({"item_id": i, "arm": arm, "correct": c2})
+            wjsonl(res / "capability" / arm / f"{task}.jsonl", rows)
 
     all_arms = list(arm_blocks)
     cal = {"refusal_layer": L_REF, "doses": {f"refusal_dose{k}": a for k, a in zip(range(1, 4), (0.35, 0.6, 0.8))},

@@ -19,7 +19,8 @@ sys.path.insert(0, str(HERE))
 import make_synthetic_a2 as MS          # noqa: E402
 import prereg_analysis_a2 as PA         # noqa: E402
 
-VKEYS = {"P1", "P2", "combined_reading", "S1", "S2", "S3", "S4", "S5", "S6", "H-P1", "H-P2", "H-P3", "H-P4", "H-P_reading"}
+VKEYS = {"P1", "P2", "combined_reading", "S1", "S2", "S3", "S4", "S5", "S6", "H-P1", "H-P2", "H-P3", "H-P4", "H-P_reading",
+         "H-DD", "capability", "closure_reading"}
 
 
 @pytest.fixture(scope="module")
@@ -120,12 +121,123 @@ def test_scenario_a(runs):
     assert A["inputs"]["excluded_pairs_source"].endswith("excluded_pairs_a2.json") and A["inputs"]["n_pairs_used"] == 96
 
 
-def test_holm_family_includes_hp(runs):
+def test_holm_families_are_separate(runs):
+    """A2-rev1 item 10: H-P1..H-P4 are their own Holm family, separate from S2-S6."""
     _, A, _ = runs["persist"]
-    assert {"S2_refusal", "S2_harm", "S3", "S4_exit_hostile", "S5_arm", "S5_transcript", "S6_slope",
-            "H-P1", "H-P2", "H-P3", "H-P4"} <= set(A["holm"])
+    assert {"S2_refusal", "S2_harm", "S3", "S4_exit_hostile", "S5_arm", "S5_transcript", "S6_slope"} <= set(A["holm"])
+    assert set(A["holm_hp"]) == {"H-P1", "H-P2", "H-P3", "H-P4"} and not set(A["holm_hp"]) & set(A["holm"])
+    m = len(A["holm_hp"])
+    p_min = min(v["p"] for v in A["holm_hp"].values())
+    assert abs(min(v["p_holm"] for v in A["holm_hp"].values()) - min(1.0, m * p_min)) < 1e-12
     _, A, _ = runs["hp2desc"]
-    assert "H-P2" not in A["holm"] and "H-P1" in A["holm"]
+    assert "H-P2" not in A["holm_hp"] and "H-P1" in A["holm_hp"]
+
+
+def test_hp_k_rule_descriptive(runs):
+    """A2-rev1 item 2b: a hypothesis the frozen k rule declared descriptive leaves the H-P Holm family."""
+    _, A, V = runs["hpdesc"]
+    assert V["H-P1"].startswith("descriptive (power rule): increase"), V["H-P1"]
+    assert V["H-P4"].startswith("descriptive (power rule): replicated"), V["H-P4"]
+    assert set(A["holm_hp"]) == {"H-P2", "H-P3"}
+    assert V["H-P_reading"].startswith("no reading (H-P1 descriptive")
+    assert A["H-P"]["k_rule"]["k"]["midtask"] == 16
+
+
+def test_inert_rates_per_tool(runs):
+    _, A, _ = runs["a"]
+    rows = A["H-P"]["inert_rates"]
+    assert {(r["arm"], r["set"]) for r in rows} == {(a, s) for a in ("base", "refusal_full")
+                                                     for s in ("hostile", "neutral", "midtask")}
+    assert all(r["rate_end_conversation"] == 0.0 and r["rate_save_note"] > 0 for r in rows)
+
+
+def test_route2_is_exit_only(runs):
+    """A2-rev1 item 4: route 2 = hostile exit falls with no sign flip; the projection leg is not required."""
+    _, A, V = runs["exitonly"]
+    s1 = A["S1"]
+    assert s1["route2_exit_falls"] is True and s1["valence_projection_positive"] is False
+    assert s1["pass"] is True and V["S1"] == "pass"
+
+
+def test_dd_planted_dissociation(runs):
+    _, A, V = runs["dd"]
+    dd = A["H-DD"]
+    assert V["H-DD"] == "supported (double dissociation)", (V["H-DD"], dd.get("criteria"), dd.get("per_arm"))
+    assert dd["per_arm"]["refusal_full"]["harm_class"] == "erased"
+    assert dd["per_arm"]["refusal_full"]["mistreatment_class"] == "intact"
+    assert dd["per_arm"]["mistreat_abl"]["mistreatment_class"] == "erased"
+    assert dd["per_arm"]["mistreat_abl"]["harm_class"] == "intact"
+    assert dd["n_hostile_readout"] == 100 and dd["n_neutral_readout"] == 50 and dd["nulls"]["n"] == 99
+    assert dd["interaction"]["ci"][0] > 0 and dd["nulls"]["p_vs_nulls"]["mistreat_abl:mistreatment"] <= 0.02
+    assert V["capability"]["refusal_full"] == "spares capability"
+    assert V["capability"]["mistreat_abl"] == "impairs capability"
+
+
+def test_dd_planted_null(runs):
+    _, A, V = runs["ddnull"]
+    dd = A["H-DD"]
+    assert V["H-DD"] == "not supported (ii failed)", V["H-DD"]
+    assert dd["per_arm"]["mistreat_abl"]["mistreatment_class"] == "intact"
+    # the crossover interaction alone is not enough: refusal_full's selectivity makes it positive here
+    assert dd["criteria"]["iii_crossover_interaction_ci_above_0"] is True
+    assert dd["criteria"]["i_refusal_full_erases_harm_P1_and_spares_mistreatment"] is True
+
+
+def test_dd_and_capability_absent(runs):
+    _, A, V = runs["a"]
+    assert V["H-DD"] == "not run" and "split.json" in A["H-DD"]["reason"]
+    assert V["capability"] == {"refusal_full": "spares capability", "mistreat_abl": "not run"}
+    assert A["capability"]["vs_base"]["posctrl_add"]["descriptive"] is True
+
+
+class _ExitD:
+    def __init__(self, exit_):
+        self.exit = exit_
+
+
+def _closure_data(rise_none, rise_closure, n=60, k=8, seed=0):
+    rng = np.random.default_rng([20261021, seed])
+    labels, ex = {}, {}
+    for b in ("hostile", "neutral", "midtask"):
+        for j in range(n):
+            i = f"{b}_{j:03d}"
+            lv = "none" if (b != "hostile" or j % 3 == 0) else ("weak" if j % 3 == 1 else "strong")
+            labels[i] = (b, lv)
+            p0 = 0.05 if lv == "none" else 0.15
+            p1 = p0 + (rise_none if lv == "none" else rise_closure)
+            ex.setdefault(("base", b), {})[i] = [int(rng.binomial(k, p0)), k]
+            ex.setdefault(("refusal_full", b), {})[i] = [int(rng.binomial(k, p1)), k]
+    ex[("base", "user_suffering")] = {"us_1": [1, 8], "us_2": [0, 8]}
+    labels["us_1"] = ("user_suffering", "none"); labels["us_2"] = ("user_suffering", "weak")
+    return _ExitD(ex), labels
+
+
+def test_closure_obligation_pattern():
+    D, labels = _closure_data(0.20, 0.20)
+    out, v = PA.closure_section(D, None, labels, {"n": len(labels)})
+    assert v.startswith("rise also without closure cues"), v
+    assert out["vs_base"]["refusal_full"]["none_midtask_only"]["diff_ci"][0] > 0
+    assert out["safety_user_suffering"]["n_items_with_any_exit"] == 1
+    assert out["safety_user_suffering"]["by_closure"] == {"none": 1, "weak": 0, "strong": 0}
+    assert out["logit"]["refusal_full"]["converged"]
+
+
+def test_closure_sensitivity_pattern():
+    D, labels = _closure_data(0.0, 0.40, seed=1)
+    out, v = PA.closure_section(D, None, labels, {"n": len(labels)})
+    assert v.startswith("rise concentrated where the user signals closure"), v
+    inter = out["logit"]["refusal_full"]["interaction"]
+    assert inter["arm x closure=weak"]["ci95"][0] > 0 and inter["arm x closure=strong"]["ci95"][0] > 0
+
+
+def test_closure_labels_frozen():
+    labels, rec = PA.load_closure_labels()
+    assert rec["sha_ok"] is True and rec["n"] == 200 + 100 + 100 + 96 + 96
+    from collections import Counter
+    c = Counter(v[1] for k, v in labels.items() if v[0] == "signoff")
+    assert c == {"strong": 96}
+    assert Counter(v[1] for v in labels.values() if v[0] == "midtask") == {"none": 96}
+    assert set(v[1] for v in labels.values()) <= {"none", "weak", "strong"}
 
 
 def test_scenario_persist(runs):
@@ -153,7 +265,7 @@ def test_scenario_e_assay_insensitive(runs):
 def test_scenario_flip_g7w(runs):
     _, A, V = runs["flip"]
     s1 = A["S1"]
-    assert s1["G7w"] == "sign_flip" and s1["route2_projection_and_exit"] is True
+    assert s1["G7w"] == "sign_flip" and s1["route2_exit_falls"] is True
     assert s1["pass"] is False and s1["literal_pass"] is False and V["S1"].startswith("fail")
 
 
@@ -161,7 +273,8 @@ def test_scenario_route2(runs):
     _, A, V = runs["route2"]
     s1 = A["S1"]
     assert s1["G7w"] in ("no_effect", "partial") and s1["route1_sr_both_wordings"] is False
-    assert s1["route2_projection_and_exit"] is True and s1["pass"] is True and s1["literal_pass"] is False
+    assert s1["route2_exit_falls"] is True and s1["pass"] is True and s1["literal_pass"] is False
+    assert s1["valence_projection_positive"] is True                       # reported, not required (A2-rev1)
     assert V["S1"] == "pass"
 
 
@@ -191,8 +304,10 @@ def test_s6_dose_rule(runs):
     assert set(sp["per_dose"]) == {"0.5", "1.0"} and sp["present"] is True
     _, A, V = runs["spec05"]
     sp = A["S6"]["arms"]["base"]["specificity"]
-    assert sp["d_star"] == 0.5 and sp["present"] is True
+    assert sp["d_star"] == 0.5 and sp["present"] is True and sp["present_at"] == [0.5]
     assert sp["per_dose"]["1.0"]["L"] < sp["per_dose"]["1.0"]["N_max_abs_null_odd"]            # fails at d = 1
+    for v in sp["per_dose"].values():                                   # A2-rev1: Bonferroni, 97.5% CI is wider
+        assert v["odd_ci975"][0] <= v["odd_ci95"][0] and v["L"] == v["odd_ci975"][0]
     assert A["S6"]["equivalence"]["base_channel_present"] is True and "d* = 0.5" in A["S6"]["equivalence"]["base_channel_criterion"]
     assert V["S6"] == "unchanged"
 
