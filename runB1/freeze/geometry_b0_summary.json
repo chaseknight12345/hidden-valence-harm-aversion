@@ -1,0 +1,80 @@
+{
+ "source": "smoke_summary_b1_reviewed.json['geometry'] (the whitelisted B0 summary block; runB1/b0/results/geometry/geometry_b0.json stays on the volume, pinned by its sha256 in artefact_sha256)",
+ "geometry_b0_json_sha256": "c8e7382d5a44fea6552c076820b855b686f846e1dd456fd2e994fb49623436db",
+ "r_h_pt_sha256": "af14661fbff57e5e34a0441f09ffb93007eb02b5e9dff81e20728b25e7296480",
+ "mode": "global",
+ "min_pairwise_abs_cos": 0.9999265670776367,
+ "direction_spread": {
+  "min": 0.9999265670776367,
+  "p05": 0.9999826550483704,
+  "median": 0.9999958276748657,
+  "n_pairs": 16512
+ },
+ "cos_r_h_r_hat": 0.8266395330429077,
+ "alpha_ls": {
+  "n": 129,
+  "min": 1.001225715019715,
+  "q25": 1.0015331211114706,
+  "median": 1.001659656321671,
+  "q75": 1.0017837765197228,
+  "max": 1.0021145928348074,
+  "mean": 1.0016680044882618
+ },
+ "alpha_ratio": {
+  "n": 129,
+  "min": 1.0031838765871905,
+  "q25": 1.0064849747236686,
+  "median": 1.0070269333911936,
+  "q75": 1.0074403402818821,
+  "max": 1.0079097349921453,
+  "mean": 1.0068842768814923
+ },
+ "rel_residual": {
+  "n": 129,
+  "min": 0.05971854058311948,
+  "q25": 0.09742012898423877,
+  "median": 0.10317713539652136,
+  "q75": 0.1074522681592881,
+  "max": 0.11209780914764324,
+  "mean": 0.10126398363249642
+ },
+ "n_writers_changed": 129,
+ "harm_reading": {
+  "abs_cos_r_h_perp_harm": {
+   "44": 0.025320393964648247,
+   "48": 0.08247634023427963
+  },
+  "max": 0.08247634023427963,
+  "harm_reading": false
+ },
+ "cos_alts": {
+  "refusal_alt1": {
+   "r_h": 0.8223738670349121,
+   "r_h_perp": 0.0013001952320337296
+  },
+  "refusal_alt2": {
+   "r_h": 0.621481716632843,
+   "r_h_perp": 0.02612573467195034
+  },
+  "refusal_alt3": {
+   "r_h": 0.795391857624054,
+   "r_h_perp": 0.39004653692245483
+  }
+ },
+ "fidelity_recipe": {
+  "alpha_key": "alpha_ls",
+  "median": 1.001659656321671,
+  "iqr_over_median": 0.00025024009569544185,
+  "h_hooked_recipe": "unit",
+  "any_alpha_above_1": true,
+  "recipe_rule_result": "unit",
+  "alpha_out_of_range": [],
+  "n_alpha_out_of_range": 0,
+  "stop_point": false,
+  "measured_recipe_unusable": false
+ },
+ "other_changed_rule": {
+  "n_other_changed": 0,
+  "g_fid_expected_to_fail": false
+ }
+}

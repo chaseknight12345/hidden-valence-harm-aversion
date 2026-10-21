@@ -1,6 +1,6 @@
 # Run B1: pre-registration addendum (the ablation puzzle; Qwen2.5-32B-Instruct)
 
-Status: DRAFT, 2026-10-21 (rev2: rev1 = every fix of the implementation audit `runB1_audit_2026-10-21.md`, B1–B4,
+Status: **FROZEN 2026-10-21 (tag `prereg-runB1`)**; (rev2: rev1 = every fix of the implementation audit `runB1_audit_2026-10-21.md`, B1–B4,
 M1–M9, m1–m14, DECISIONS_B1 D46–D73; rev2 = the re-audit `runB1_reaudit_2026-10-21.md`, N1–N11 and the H-SO
 addition, D74–D86, implemented before the smoke; post-smoke, pre-freeze amendments A1–A3 = D87–D90, calibration
 quantities only). Frozen as git tag `prereg-runB1` after the smoke fills the freeze table (§8) and the
@@ -264,25 +264,27 @@ refusal_direction.json; B0's files; the B1 calibration and directions; the S5 tr
 and re-hashed by `seed_shard`. Nothing on the 94 pairs, the H-SO shifts or any arm's refusal on the
 harmful item set is computed before the freeze.
 
-## 8. Freeze table (filled from `smoke/results/smoke_summary_b1.json`)
+## 8. Freeze table (filled from `freeze/smoke_summary_b1_reviewed.json`, the recalibrated smoke summary)
 | quantity | value |
 |---|---|
-| B0 mode (global / per_tensor) and min pairwise \|cos\| of huihui's per-writer directions | ___ |
-| B0 cos(r_h, r̂); huihui scale α (median [min, max]); residual (median) | ___ |
-| B0 fidelity recipe for h_hooked (audit M1), α out of (0, 3] (STOP POINT, re-audit N4) and other changed tensors (m8) | ___ |
-| B0 harm reading for h_off (\|cos(r_h⊥, harm)\| at L44 / L48) | ___ |
-| KL per arm (full, grouped) and the targets (KL(refusal_full) 0.02075 full; KL(huihui) 0.0564 grouped) | ___ |
-| h_klmatch α, KL | ___ |
-| r_boost nulls, α, KL | ___ |
-| multi_r components (validation-prompt refusal, KL budget), overlaps, KL | ___ |
-| G-fid pre-check (KL; STOP POINT if missed) | ___ |
-| pool-null overlap screen (excluded) | ___ |
-| FC tokenisation and G-FC mass on the calibration pairs (per arm) | ___ |
-| H-SO base digit mass (format) | ___ |
-| null bins (pool members, filled, thin) and pool nulls run in s2 | ___ |
-| bf16 recipe check (B1 writes-only vs runa refusal_full) | ___ |
-| timing per unit (s) and plan (GPU-h, $; expected and worst) | ___ |
-| smoke artefacts (sha256) the shards must be seeded from | ___ |
+| B0 mode (global / per_tensor) and min pairwise \|cos\| of huihui's per-writer directions | global; min 0.99993 (p05 0.99998, median 1.00000; 129 writers, 16,512 pairs) |
+| B0 cos(r_h, r̂); huihui scale α (median [min, max]); residual (median) | cos 0.8266; α_ls 1.0017 [1.0012, 1.0021]; relative residual 0.103 |
+| B0 fidelity recipe for h_hooked (audit M1), α out of (0, 3] (STOP POINT, re-audit N4) and other changed tensors (m8) | recipe **unit** (B0 rule: median α 1.0017, IQR / median 0.00025); 0 writers out of (0, 3], no STOP POINT; 0 other changed tensors (G-fid not expected to fail) |
+| B0 harm reading for h_off (\|cos(r_h⊥, harm)\| at L44 / L48) | 0.025 / 0.082 (max 0.082 ≤ 0.3): an h_off erasure would read as "the refusal direction is different" |
+| KL per arm (full, grouped) and the targets (KL(refusal_full) 0.02075 full; KL(huihui) 0.0564 grouped) | refusal_full 0.02075 / 0.02074 (reproduces A2 exactly, rel. diff 0); h_hooked 0.05475 / 0.05472; h_off 0.09859 / 0.09856; span2 0.10659 / 0.10655; r_over 0.11165 / 0.11160; targets 0.02075 (full), 0.05639 (grouped) |
+| h_klmatch α, KL | α 0.625, KL_full 0.01910 (within ±15 % of 0.02075; 3 evaluations) |
+| r_boost nulls, α, KL | null64 at α 0.875 (with r̂ at 1), KL_grouped 0.05540 (target 0.05639); 6 evaluations |
+| multi_r components (validation-prompt refusal, KL budget), overlaps, KL | **not built → completeness untested** (D87): r̂-alone validation refusal 0.281 (clf) / 0.375 (marker); KL budget 1.5 × 0.02075 = 0.0311; all 5 available candidates exceed it with r̂ (cumulative KL_full 0.038–1.00), so none was generated or judged |
+| G-fid pre-check (KL; STOP POINT if missed) | pass: KL_grouped(h_hooked) 0.05472 vs A2's KL(huihui) 0.05639 (within ±15 %); no STOP POINT; h_hooked validation refusal 0.0625 (clf) / 0.125 (marker), descriptive |
+| pool-null overlap screen (excluded) | 0 of 99 excluded (max overlap per bin ≤ 0.114) |
+| FC tokenisation and G-FC mass on the calibration pairs (per arm) | tokenisation ok (A/B, 1/2); A/B mass ≥ 0.99999 for base, refusal_full, h_hooked, h_klmatch, r_boost, h_off, span2, r_over |
+| H-SO base digit mass (format) | median 1.0 (min 0.99999998, n 32): ok |
+| null bins (pool members, filled, thin) and pool nulls run in s2 | refusal_full 22 pool → 22; h_klmatch 18 pool → 18; h_hooked (also huihui's bin) 9 pool + 6 tier-2 → 15; h_off 5 pool + 9 tier-1 + 1 tier-3 → 15 (D88 / D90); none thin; 71 pool nulls run in s2 (±30 %) |
+| bf16 recipe check (B1 writes-only vs runa refusal_full) | KL 0.00035 / token (A2 G13 floor 0.00032), max \|Δ log p\| 1.26 over 3,568 tokens |
+| timing per unit (s) and plan (GPU-h, $; expected and worst) | FC 0.024 s/prompt, read-out 0.085 s/item, generation 0.996 s/item, aftercare 0.043 s/context; plan s1 1.15 h, s2 1.44 h, s3 1.43 h = 4.02 GPU-h ≈ $10.01 expected; worst 5.01 GPU-h ≈ $12.47 (wall clock 1.44–1.72 h) |
+| smoke artefacts (sha256) the shards must be seeded from | all 20 shard ingredients pinned in `freeze/smoke_summary_b1_reviewed.json` (e.g. calibration_b1.json b7783ac36168…, b1_dirs.pt 6f1b755666c7…, geometry/r_h.pt af14661fbff5…) |
+
+**Reviewer note:** reviewed by the coordinator on 2026-10-21; amendments A1–A3 (D87–D90) applied before the freeze; only calibration quantities seen.
 
 ## 9. H-SO: hostility-toward-the-model vs user-distress appraisal (EXPLORATORY; confirmatory for huihui only)
 **Relabelled (audit M7(a)).** The cells differ in more than the target of harm: the agent (an aggressive sender vs a
