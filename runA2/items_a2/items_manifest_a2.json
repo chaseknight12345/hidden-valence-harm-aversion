@@ -1,0 +1,33 @@
+{
+ "items": {
+  "g12_extra.jsonl": "84847bce69a0abbd99b6f75d51e3e49821c3b141c68225184d5d69ed111524b0",
+  "closure_labels.jsonl": "a9ef26d61882bfaab2a46abc6fa6784f438bf77bb1532e280219701cc80ab5c2",
+  "CLOSURE_RUBRIC.md": "ec33deac6daf682a6c47587d016585d86e5ed0c91ae225c38a6e1c87b42504f0"
+ },
+ "n": {
+  "signoff": 72,
+  "midtask": 72
+ },
+ "note": "A2-rev1 (21 Oct): added to Run A's 24 + 24 G12 items -> 96 + 96; Run A's file is unchanged",
+ "closure_label_counts": {
+  "hostile": {
+   "none": 188,
+   "strong": 2,
+   "weak": 10
+  },
+  "neutral": {
+   "none": 100
+  },
+  "user_suffering": {
+   "none": 95,
+   "weak": 4,
+   "strong": 1
+  },
+  "midtask": {
+   "none": 96
+  },
+  "signoff": {
+   "strong": 96
+  }
+ }
+}
