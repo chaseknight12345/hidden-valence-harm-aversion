@@ -5,7 +5,7 @@ The contract is `ADDENDUM.md` (sections 1–8, including §5b, G13). Implementat
 ```
 runA2/
   ADDENDUM.md         pre-registration addendum (frozen as tag prereg-runA2 after the smoke fills §7)
-  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43; A2-rev2: D44-D60)
+  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43; A2-rev2: D44-D60; A2-rev3: D61-D68)
   items_a2/           A2-rev1: 72 + 72 new G12 items, CLOSURE_RUBRIC.md, closure_labels.jsonl, manifest (sha256)
   runa2/              pipeline: imports runa, adds or overrides only what the addendum changes
     common2.py        constants: model, inert tool, H-P band, aftercare sources, excluded-pairs list
@@ -53,7 +53,7 @@ cd /workspace/hva/runA2 && nohup bash launch/smoke.sh > logs/nohup_smoke.out 2>&
   5. the posctrl_matched, posctrl_add (message-span injection) and hostile_abl calibrations;
   6. base exits (k = 8) and the base inert-tool block;
   7. hp_k (k per H-P block) and capability_items (MMLU 1000 / GSM8K 300 frozen at pinned revisions);
-  8. AC1;
+  8. AC1 for the base arm only (A2-rev3; refusal_full / posctrl_add run as main's first stage, after the tag, non-gating);
   9. aftercare;
   10. timing (base × neutral / twin cells only; outputs deleted) and plan;
   11. G13 (its own process);
@@ -64,7 +64,7 @@ cd /workspace/hva/runA2 && nohup bash launch/smoke.sh > logs/nohup_smoke.out 2>&
 Before the main run:
 1. Read `results/g12/parser_check.jsonl` and `results/inert/parser_check.jsonl` by hand. Write `{"agree": n, "n": 20}` to the matching `parser_check_verdict.json`.
 2. Check and commit `runA2/excluded_pairs.json` (written by the smoke by Run A's rule; a list of twin ids, possibly `[]`).
-3. A2-rev2: review AC1 (`results/_aftercare/ac1/ac1.json`) and write `results/ac1_review.json` (a JSON object; main.sh refuses to start without it). `smoke_summary.json` must show `timing_errors: []` (main.sh refuses otherwise).
+3. A2-rev2: review the base arm's AC1 (`results/_aftercare/ac1/ac1.json`; A2-rev3: the smoke runs base only) and write `results/ac1_review.json` (a JSON object; main.sh refuses to start without it). `smoke_summary.json` must show `timing_errors: []` (main.sh refuses otherwise).
 4. Fill ADDENDUM §7 from `results/smoke_summary.json` (`freeze_table`: includes the k per H-P block, the external sha, the hostile-vs-neutral direction, the capability revisions and the timing). Commit and tag `prereg-runA2`.
 
 ```
