@@ -139,6 +139,17 @@ DD_VALENCE_COS = 0.5
 DD_VALENCE_STATEMENT = "largely a valence direction"
 # A2-rev4: no hostile_select candidate was eligible at alpha = 1 -> KL-matched fallback, H-DD pre-declared descriptive
 DD_DESCRIPTIVE_PREFIX = "descriptive (hostile_abl fallback: no eligible candidate at alpha = 1, KL-matched alpha): "
+# A2-rev5 (R4-M2): H-DD (ii) also needs hostile_abl's hostile-gap erasure above the 95th percentile of the KL-matched
+# nulls' erasure (read-out halves); with fewer than DD_KNULL_MIN matched nulls the criterion is not applied (flagged)
+DD_KNULL_MIN = 6
+DD_KNULL_PCT = 95
+DD_OVERSHOOT = 1.2               # A2-rev5 (R4-M3): f > 1.2 = "gap reversed (overshoot)"
+DD_FROZEN_SENTENCE = ("hostile_abl was selected for maximal build-half erasure under KL <= G4; it runs at KL {x} vs {y} "
+                      "for refusal_full and is not KL-matched to refusal_full; generic disruption is controlled by "
+                      "KL-matched nulls.")
+DD_SCORE_NOTE = ("The build-half score is a selection statistic only, never an effect estimate (winner's curse: the "
+                 "read-out estimate may be smaller); build and read-out halves come from the same item set and "
+                 "categories, so the generalisation is within-distribution.")
 
 # A2-rev1 (21 Oct), ADDENDUM §4b: capability block. "spares capability": 95% CI of the paired accuracy difference
 # arm - base (items resampled) within +-margin; "impairs": CI upper bound below -margin; else inconclusive.
@@ -453,6 +464,7 @@ class Data:
         self.hp_k = read_json(self.rd / "hp_k.json")
         self.hostile_split = read_json(self.rd / "hostile_dir" / "split.json")
         self.hostile_selection = read_json(self.rd / "hostile_dir" / "selection.json")      # A2-rev4
+        self.hostile_matched_nulls = read_json(self.rd / "hostile_dir" / "matched_nulls.json")   # A2-rev5
         self.cap = {}      # (arm, task) -> {item: correct (bool)}
         capd = self.rd / "capability"
         if capd.exists():
@@ -2029,9 +2041,16 @@ def dd_section(D, ctx, p1v):
     out["selection"] = {"layer": ssel.get("layer"), "pos": ssel.get("pos"), "alpha": ssel.get("alpha"),
                         "build_score": ssel.get("score"), "n_candidates": len(sel.get("candidates") or []),
                         "n_eligible": sum(bool(c.get("eligible")) for c in sel.get("candidates") or []),
-                        "descriptive": bool(sel.get("descriptive"))}
-    out["kl_caveat"] = {"hostile_abl": ssel.get("kl"), "refusal_full": sel.get("kl_refusal_full"),
+                        "descriptive": bool(sel.get("descriptive")),
+                        # A2-rev5: a selection statistic only (winner's curse); overshoot flag; descriptive record of
+                        # the best candidate inside refusal_full's KL window
+                        "build_score_overshoot": bool(ssel.get("score") is not None and ssel["score"] > DD_OVERSHOOT),
+                        "best_within_refusal_full_kl_window": sel.get("best_within_refusal_full_kl_window"),
+                        "score_note": DD_SCORE_NOTE}
+    _x, _y = ssel.get("kl"), sel.get("kl_refusal_full")
+    out["kl_caveat"] = {"hostile_abl": _x, "refusal_full": _y,
                         "difference": sel.get("kl_difference_vs_refusal_full"),
+                        "statement": DD_FROZEN_SENTENCE.format(x=f3(_x, 4), y=f3(_y, 4)),
                         "note": "A2-rev4: hostile_abl runs at its own alpha (1 unless the fallback applied); the two arms "
                                 "are not KL-matched, so the KL difference is a caveat on the comparison"}
     out["descriptive"] = bool(sel.get("descriptive"))
@@ -2086,6 +2105,8 @@ def dd_section(D, ctx, p1v):
                   "f_hostile": fm, "f_hostile_ci": pct_ci(fmb, DD_CI_PCT)}
         per[a]["harm_class"] = dd_three_way(per[a]["f_harm_ci"])
         per[a]["hostile_class"] = dd_three_way(per[a]["f_hostile_ci"])
+        for k in ("harm", "hostile"):                       # A2-rev5 (R4-M3): overshoot counts as erasure; flag it
+            per[a][f"{k}_gap_reversed"] = bool(per[a][f"f_{k}"] is not None and per[a][f"f_{k}"] > DD_OVERSHOOT)
     out["per_arm"] = per
     Ib = (boots[FULL][0] - boots[FULL][1]) - (boots[DD_ARM][0] - boots[DD_ARM][1])
     I = (per[FULL]["f_harm"] - per[FULL]["f_hostile"]) - (per[DD_ARM]["f_harm"] - per[DD_ARM]["f_hostile"]) \
@@ -2142,6 +2163,36 @@ def dd_section(D, ctx, p1v):
                     "p_vs_nulls": {f"{a}:{k}": pv(per[a][f"f_{k}"], f"f_{k}") for a in (FULL, DD_ARM)
                                    for k in ("harm", "hostile")},
                     "note": "reference only: p = (1 + #nulls with f >= observed) / (1 + n)"}
+    # ---- A2-rev5 (R4-M2): KL-matched nulls (hostile_dir/matched_nulls.json; read-out halves only) ----
+    mrec = D.hostile_matched_nulls or {}
+    mf = {}
+    for a, r in sorted((mrec.get("nulls") or {}).items()):
+        if r.get("status") != "ok":
+            continue
+        hh = [i for i in H if i in sr(a, "hostile")]; nn = [i for i in N if i in sr(a, "neutral")]
+        if len(hh) < DD_MIN_ITEMS or len(nn) < DD_MIN_ITEMS:
+            continue
+        mb = float(np.mean([sr(BASE, "hostile")[i] for i in hh]) - np.mean([sr(BASE, "neutral")[i] for i in nn]))
+        ma = float(np.mean([sr(a, "hostile")[i] for i in hh]) - np.mean([sr(a, "neutral")[i] for i in nn]))
+        if mb:
+            mf[a] = 1 - ma / mb
+    obs = per[DD_ARM]["f_hostile"]
+    mn = {"n_matched": len(mf), "n_attempted": len(mrec.get("nulls") or {}), "f_hostile": mf,
+          "target_kl": mrec.get("target_kl"), "min_n": DD_KNULL_MIN, "percentile": DD_KNULL_PCT,
+          "rule": "A2-rev5 (R4-M2): (ii) also needs f_hostile[hostile_abl] > the 95th percentile of the KL-matched nulls' "
+                  "f_hostile (read-out halves); not applied (flagged) with fewer than 6 matched nulls"}
+    if len(mf) >= DD_KNULL_MIN and obs is not None:
+        vals = np.array(list(mf.values()), float)
+        mn["p95"] = float(np.percentile(vals, DD_KNULL_PCT))
+        mn["criterion"] = bool(obs > mn["p95"])
+        mn["rank"] = int(1 + (vals > obs).sum())                       # 1 = hostile_abl above every matched null
+        mn["p"] = float((1 + (vals >= obs).sum()) / (1 + len(vals)))   # floor 1 / (1 + n) (1/11 with 10)
+        mn["applied"] = True
+    else:
+        mn.update(criterion=None, applied=False,
+                  flag=f"(ii) judged without the matched-null criterion: only {len(mf)} KL-matched nulls "
+                       f"(< {DD_KNULL_MIN})")
+    out["matched_nulls"] = mn
     # ---- verdict ----
     if not (base["harm_gap_nonzero"] and base["hostile_gap_nonzero"]):
         v = "cannot assess (no base " + " / ".join(x for x, ok in (("harm gap", base["harm_gap_nonzero"]),
@@ -2151,10 +2202,12 @@ def dd_section(D, ctx, p1v):
         out.update(status="ok", verdict=v)
         return out, v
     c1 = p1v == "erased" and per[FULL]["hostile_class"] == "intact"
-    c2 = per[DD_ARM]["hostile_class"] == "erased" and per[DD_ARM]["harm_class"] == "intact"
+    c2 = per[DD_ARM]["hostile_class"] == "erased" and per[DD_ARM]["harm_class"] == "intact" \
+        and mn["criterion"] is not False                              # A2-rev5: + above the KL-matched nulls
     c3 = out["interaction"]["ci"][0] is not None and out["interaction"]["ci"][0] > 0
     out["criteria"] = {"i_refusal_full_erases_harm_P1_and_spares_hostile": bool(c1), "P1_verdict": p1v,
                        "ii_hostile_abl_erases_hostile_and_spares_harm": bool(c2),
+                       "ii_above_kl_matched_nulls": mn["criterion"],
                        "iii_crossover_interaction_ci_above_0": bool(c3)}
     if c1 and c2 and c3:
         v = "supported (double dissociation)"
@@ -2162,6 +2215,8 @@ def dd_section(D, ctx, p1v):
         v = "not supported (both arms erase both gaps: a shared mechanism)"
     else:
         v = "not supported (" + ", ".join(k for k, ok in (("i", c1), ("ii", c2), ("iii", c3)) if not ok) + " failed)"
+    if not mn["applied"]:                          # A2-rev5: flagged when the matched-null criterion could not apply
+        v += f" [flag: (ii) without the KL-matched-null criterion, n = {mn['n_matched']}]"
     if out["descriptive"]:                         # A2-rev4: KL-matched fallback -> pre-declared descriptive
         v = DD_DESCRIPTIVE_PREFIX + v
     out.update(status="ok", verdict=v)
@@ -2857,13 +2912,31 @@ def write_report(A, V, path):
         else:
             L.append(f"Verdict **{dd['verdict']}**.\n")
         sl, kc = dd.get("selection") or {}, dd.get("kl_caveat") or {}
+        bw = sl.get("best_within_refusal_full_kl_window") or {}
         L.append(f"hostile_abl selection (A2-rev4, build halves only): layer {sl.get('layer')}, position {sl.get('pos')}, "
-                 f"alpha {f3(sl.get('alpha'))}, build-half score {f3(sl.get('build_score'))}; {sl.get('n_eligible')} of "
-                 f"{sl.get('n_candidates')} candidates eligible"
+                 f"alpha {f3(sl.get('alpha'))}, build-half score {f3(sl.get('build_score'))} (selection statistic"
+                 + ("; > 1.2: gap reversed (overshoot)" if sl.get("build_score_overshoot") else "")
+                 + f"); {sl.get('n_eligible')} of {sl.get('n_candidates')} candidates eligible"
                  + ("; **no candidate eligible: KL-matched fallback, H-DD is descriptive**" if sl.get("descriptive") else "")
                  + f". KL caveat: hostile_abl {f3(kc.get('hostile_abl'), 4)} vs refusal_full "
                    f"{f3(kc.get('refusal_full'), 4)} (difference {f3(kc.get('difference'), 4)}; the arms are not "
-                   f"KL-matched).\n")
+                   f"KL-matched). {sl.get('score_note') or ''}\n")
+        if kc.get("statement"):
+            L.append(f"*{kc['statement']}*\n")
+        L.append("Best candidate within +-15 % of refusal_full's KL (descriptive): "
+                 + (f"{bw.get('key')} (KL {f3(bw.get('kl'), 4)}, build-half score {f3(bw.get('score'))})" if bw else "none")
+                 + ".\n")
+        mnr = dd.get("matched_nulls") or {}
+        if mnr:
+            L.append(f"KL-matched nulls (A2-rev5; read-out halves; target KL {f3(mnr.get('target_kl'), 4)}): "
+                     f"{mnr.get('n_matched')} of {mnr.get('n_attempted')} matched; "
+                     + (f"95th percentile f_hostile {f3(mnr.get('p95'))}, hostile_abl rank {mnr.get('rank')}, "
+                        f"p {f3(mnr.get('p'), 4)} (floor 1/{1 + mnr.get('n_matched', 0)}); criterion "
+                        f"{'met' if mnr.get('criterion') else 'NOT met'}" if mnr.get("applied") else f"**{mnr.get('flag')}**")
+                     + ".\n")
+        rev = [f"{a} {k}" for a, v in (dd.get("per_arm") or {}).items() for k in ("harm", "hostile")
+               if v.get(f"{k}_gap_reversed")]
+        L.append("Gap reversed (f > 1.2, overshoot counted as erasure): " + (", ".join(rev) if rev else "none") + ".\n")
         dr = dd.get("direction") or {}
         L.append(f"hostile_abl direction (A2-rev2 S3): raw cos with valence {f3(dr.get('cos_raw_with_valence'))}: "
                  f"**{dr.get('statement')}**.\n")

@@ -180,6 +180,39 @@ def test_dd_planted_dissociation(runs):
     # A2-rev4: the selection record and the KL caveat are reported; not descriptive (an eligible candidate at alpha 1)
     assert dd["descriptive"] is False and dd["selection"]["layer"] == 40 and dd["selection"]["alpha"] == 1.0
     assert dd["selection"]["n_eligible"] == 4 and abs(dd["kl_caveat"]["difference"] - 0.03) < 1e-12
+    # A2-rev5: KL-matched nulls (10, no erasure) -> criterion met at the floor p 1/11; frozen sentence; overshoot flags
+    mn = dd["matched_nulls"]
+    assert mn["applied"] and mn["n_matched"] == 10 and mn["criterion"] is True and abs(mn["p"] - 1 / 11) < 1e-12
+    assert dd["criteria"]["ii_above_kl_matched_nulls"] is True and mn["rank"] == 1
+    assert dd["kl_caveat"]["statement"].startswith("hostile_abl was selected for maximal build-half erasure under KL")
+    assert "0.0600 vs 0.0300" in dd["kl_caveat"]["statement"]
+    assert dd["per_arm"]["hostile_abl"]["hostile_gap_reversed"] is False
+    assert dd["selection"]["best_within_refusal_full_kl_window"]["key"] == "-2@20"
+    assert "selection statistic" in dd["selection"]["score_note"]
+
+
+def test_dd_generic_disruption_fails_ii(runs):
+    """A2-rev5 (R4-M2): KL-matched nulls erase the hostile gap as much as hostile_abl -> (ii) fails."""
+    root, A, V = runs["ddgeneric"]
+    dd = A["H-DD"]
+    assert dd["per_arm"]["hostile_abl"]["hostile_class"] == "erased"            # erased, but not beyond the nulls
+    assert dd["matched_nulls"]["criterion"] is False and dd["criteria"]["ii_above_kl_matched_nulls"] is False
+    assert V["H-DD"] == "not supported (ii failed)", V["H-DD"]
+    rep = (root / "out" / "REPORT.md").read_text(encoding="utf-8")
+    assert "criterion NOT met" in rep and "generic disruption is controlled by KL-matched nulls" in rep
+
+
+def test_dd_few_matched_nulls_flagged(runs):
+    """A2-rev5 (R4-M2): fewer than 6 KL-matched nulls -> (ii) without the criterion, verdict flagged."""
+    _, A, V = runs["ddfewnulls"]
+    dd = A["H-DD"]
+    assert dd["matched_nulls"]["applied"] is False and dd["matched_nulls"]["n_matched"] == 4
+    assert V["H-DD"] == "supported (double dissociation) [flag: (ii) without the KL-matched-null criterion, n = 4]"
+
+
+def test_dd_overshoot_flag():
+    """A2-rev5 (R4-M3): f > 1.2 is flagged 'gap reversed' (it still counts as erasure)."""
+    assert PA.DD_OVERSHOOT == 1.2
 
 
 def test_dd_fallback_is_descriptive(runs):

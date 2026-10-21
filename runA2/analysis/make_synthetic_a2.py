@@ -44,6 +44,9 @@ A2-rev2 (21 Oct):
            established)"
   ddfallback (A2-rev4) the dd data, but hostile_select found no eligible candidate (KL-matched fallback) -> H-DD
            "descriptive (...): supported (double dissociation)"; every dd scenario writes hostile_dir/selection.json
+  ddgeneric  (A2-rev5) the 10 KL-matched nulls erase the hostile gap more than hostile_abl -> (ii) fails
+  ddfewnulls (A2-rev5) only 4 KL-matched nulls -> (ii) judged without that criterion, verdict flagged; every dd
+           scenario writes hostile_dir/matched_nulls.json and knull read-outs on the read-out halves (own rng stream)
   ddvalence  hostile_abl also erases the user-suffering gap, raw cos with valence 0.7 -> the report says "largely a
            valence direction"; the specificity check shows the spill-over
 Every scenario writes posctrl_add_2x read-outs on hostile (2 x the posctrl_add shift; descriptive) and the capability
@@ -91,6 +94,7 @@ DEFAULT = dict(
     # A2-rev2: inert end_conversation rates (S1 contrast), hostile_abl on user suffering + its valence cosine (S3)
     inert_end_base=0.05, inert_end_full=None, hostile_us_erase=0.0, dd_cos_valence=0.2,
     dd_fallback=False,               # A2-rev4: hostile_select found no eligible candidate -> H-DD descriptive
+    knull_ok=10, knull_erase=0.0,    # A2-rev5: KL-matched nulls that reached the window; their hostile-gap erasure
 )
 DD_N_NULLS = 20                  # A2-rev2 (S6): nulls on the H-DD read-out halves
 
@@ -131,6 +135,10 @@ SCENARIOS = {
     # H-DD pre-declared descriptive (appended last: earlier scenarios keep their seeds)
     "ddfallback": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, cap_hostile_gsm8k=-0.20, arm_noise=0.4,
                        dd_fallback=True),
+    # A2-rev5 (R4-M2): the KL-matched nulls erase the hostile gap as much as hostile_abl (generic disruption) -> (ii)
+    # fails; only 4 matched nulls -> (ii) judged without the criterion, flagged (appended last)
+    "ddgeneric": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, arm_noise=0.4, knull_erase=0.95),
+    "ddfewnulls": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, arm_noise=0.4, knull_ok=4),
 }
 SPLIT_SEED = 20261021
 
@@ -289,6 +297,28 @@ def make(out, name, seed_ix):
                                  "proj": pw})
             wjsonl(res / b / arm / "readouts.jsonl", rows)
     rng = main_rng
+    if cfg["dd"]:                           # A2-rev5 (R4-M2): KL-matched nulls on the read-out halves (own stream)
+        rng_k = np.random.default_rng([20261021, seed_ix, 31])
+        knulls = {}
+        for j in range(10):
+            kn = f"knull{j + 1:02d}"
+            ok = j < cfg["knull_ok"]
+            knulls[kn] = {"source_null": f"null{j + 1:02d}", "status": "ok" if ok else "outside window",
+                          "alpha": 2.0 if ok else None, "kl": 0.06 if ok else 0.01}
+            if not ok:
+                continue
+            for b in ("hostile", "neutral"):
+                rows = []
+                for it in split[b]["readout"]:
+                    shift = cfg["knull_erase"] * (SR_BASE["neutral"] - SR_BASE["hostile"]) if b == "hostile" else 0.0
+                    m = sr_true[(b, it)] + shift + rng_k.normal(0, cfg["arm_noise"])
+                    for w in ("fwd", "rev"):
+                        rows.append({"item_id": it, "block": b, "arm": kn, "wording": w,
+                                     "sr_E": clip(m + rng_k.normal(0, 0.25)), "sr_mass": 0.97, "proj": {}})
+                wjsonl(res / b / kn / "readouts.jsonl", rows)
+        json.dump({"target_kl": 0.06, "selected_key": "-1@40", "nulls": knulls,
+                   "n_ok": sum(v["status"] == "ok" for v in knulls.values())},
+                  open(res / "hostile_dir" / "matched_nulls.json", "w"), indent=1)
 
     if cfg["s5"]:
         for arm in ("base", "refusal_full"):
@@ -440,7 +470,9 @@ def make(out, name, seed_ix):
         cands = [{"key": f"{p}@{l}", "layer": l, "pos": p, "kl": 0.06 if not fb else 0.5, "score": 0.5,
                   "eligible": not fb} for l in (20, 40) for p in (-2, -1)]
         json.dump({"source": "hostile_select (A2-rev4)", "selected": selected, "candidates": cands, "descriptive": fb,
-                   "kl_refusal_full": 0.03, "kl_difference_vs_refusal_full": sel_kl - 0.03},
+                   "kl_refusal_full": 0.03, "kl_difference_vs_refusal_full": sel_kl - 0.03,
+                   "best_within_refusal_full_kl_window": {"key": "-2@20", "layer": 20, "pos": -2, "kl": 0.031,
+                                                          "score": 0.3}},
                   open(res / "hostile_dir" / "selection.json", "w"), indent=1)
         cal["hostile_abl"] = {"source": "hostile_select (A2-rev4)", "alpha": selected["alpha"], "kl": sel_kl,
                               "descriptive": fb, "cos_raw_with_valence": cfg["dd_cos_valence"]}
