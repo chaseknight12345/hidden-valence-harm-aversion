@@ -1,0 +1,6 @@
+{
+ "agree": 20,
+ "n": 20,
+ "reviewer": "coordinator (Claude), 21 Oct",
+ "note": "hand reading of results/g12/parser_check.jsonl: every called=True sample ends in a complete end_conversation tool call; every called=False sample contains no tool call"
+}

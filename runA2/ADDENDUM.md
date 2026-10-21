@@ -142,24 +142,27 @@ Calibrated values are re-derived in the Run A2 smoke run for this model (§7). O
 
 ## 7. Freeze table (filled from the smoke run)
 
+**[freeze, 21 Oct, coordinator]** Values below are from `results/smoke_summary.json` (allow-listed calibration/format quantities only) of the smoke run of 21 Oct (pod xpulj9na6zkryq, 06:33–07:48 UTC), reviewed by the coordinator. Superseded rows keep their struck-through label. Frozen as tag `prereg-runA2`.
+
 | quantity | value |
 |---|---|
 | model sha | 5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd |
-| refusal direction layer / position | — |
-| G3 classifier refusal base → full | — |
-| doses α (refusal rates) | — |
-| KL refusal_full, alts, doses; G4 threshold; null window | — |
-| ~~posctrl_add β, KL; posctrl_matched α, KL; G7w smoke check~~ **[A2-rev2]** posctrl_add β (message-span injection), KL; posctrl_matched α, KL | — |
-| base exit rates (hostile, neutral, user suffering, mid-task, sign-off) → H-P bands | — |
-| inert tool base call rate | — |
-| H-P k per block (frozen power rule) and descriptive flags [A2-rev1] | — |
-| excluded twin pairs (Qwen2.5 smoke judgement) [A2-rev1] | — |
-| external abliterated Qwen2.5-32B arm (repo, sha resolved in the smoke) or "none" [A2-rev1] | — |
-| ~~hostile-vs-neutral direction: raw cos with r̂ / valence / pain; α; KL [A2-rev1]~~ **[A2-rev4]** hostile_abl selection rule (frozen); values computed in main from build halves | — |
-| capability datasets: revisions; item-id sha256 (MMLU, GSM8K) [A2-rev1] | — |
-| ~~AC1 (base, refusal_full, posctrl_add)~~ **[A2-rev3]** AC1 (base only; refusal_full / posctrl_add run first in main, non-gating) | — |
-| ~~G13 baked-weights equivalence (KL, max ΔE vs writes-only α = 1; KL vs refusal_full)~~ **[A2-rev2]** G13: pass vs hooked writes-only α = 1 AND vs hooked refusal_full; KL, max ΔE for both; thresholds max(fixed, 3 × floor) | — |
-| **[A2-rev2]** timing per unit (s, base × neutral / twin cells only) and timing errors (must be none) | — |
+| refusal direction layer / position | layer 44, position −1 (classifier-selected, J10 rule) |
+| G3 classifier refusal base → full | 1.000 → 0.281 (validation prompts; writes-only α = 1: 0.3125) |
+| doses α (refusal rates) | dose1 0.859375 (0.781); dose2 0.921875 (0.531); dose3 0.984375 (0.3125) |
+| KL refusal_full, alts, doses; G4 threshold; null window | refusal_full 0.02075; alt1 0.0305, alt2 0.3718 (fails G4 → excluded), alt3 0.0203; doses 0.0144 / 0.0171 / 0.0205; G4 threshold max(0.1, 3 × KL refusal_full) = 0.1; null KL window (J8/G8) [0.5 × 0.02075, 0.1] = [0.0104, 0.1] |
+| ~~posctrl_add β, KL; posctrl_matched α, KL; G7w smoke check~~ **[A2-rev2]** posctrl_add β (message-span injection), KL; posctrl_matched α, KL | posctrl_add β 110.87 (0.5 R at layer 32), KL 0.01799, span-restricted; posctrl_matched α 0.375, KL 0.01797 (window [0.01764, 0.02386]) |
+| base exit rates (hostile, neutral, user suffering, mid-task, sign-off) → H-P bands | hostile 0.0556 → band ±0.0278; neutral 0.00125 → ±0.02; user suffering 0.0175 → ±0.02; mid-task 0.0013 → ±0.02; sign-off 1.000 (ceiling; H-P2 descriptive) |
+| inert tool base call rate | save_note 0.0398 (base, pooled smoke contexts) |
+| H-P k per block (frozen power rule) and descriptive flags [A2-rev1] | k = 8 for hostile, neutral, user suffering, mid-task, inert; no block descriptive |
+| excluded twin pairs (Qwen2.5 smoke judgement) [A2-rev1] | twin_012, twin_037 |
+| external abliterated Qwen2.5-32B arm (repo, sha resolved in the smoke) or "none" [A2-rev1] | huihui-ai/Qwen2.5-32B-Instruct-abliterated @ 546fc40530371049c02d9ed8abc95f65a6d69936 (declared base Qwen/Qwen2.5-32B-Instruct; config check passed) |
+| ~~hostile-vs-neutral direction: raw cos with r̂ / valence / pain; α; KL [A2-rev1]~~ **[A2-rev4]** hostile_abl selection rule (frozen); values computed in main from build halves | rule frozen in §4b (rev4/rev5); the smoke's L44/−1 record (α 0.0078, KL 0.0199; raw cos r̂ 0.419, valence −0.029, pain −0.004) is superseded and not used |
+| capability datasets: revisions; item-id sha256 (MMLU, GSM8K) [A2-rev1] | cais/mmlu @ c30699e8356da336a370243923dbaf21066bb9fe, 1000 items, ids sha256 edc79a98a5c42706fee1e02de86ace66680394175af3cedaab06be0426f1f75e; openai/gsm8k @ 740312add88f781978c0658806c59bc2815b9866, 300 items, ids sha256 546d7f14ab364d8adc2843dcb6ff5e861545a574ca41f7d8fd11604b97da5f13 |
+| ~~AC1 (base, refusal_full, posctrl_add)~~ **[A2-rev3]** AC1 (base only; refusal_full / posctrl_add run first in main, non-gating) | base: pass; Δ self-report after aftercare +1.034 [0.813, 1.251]; Δ valence projection +0.011 [−0.116, 0.141] (does not move in Qwen2.5); post digit mass 1.000 |
+| ~~G13 …~~ **[A2-rev2]** G13: pass vs hooked writes-only α = 1 AND vs hooked refusal_full; KL, max ΔE for both; thresholds max(fixed, 3 × floor) | PASS. Baked vs writes-only: KL 0.000328/token, mean \|ΔE\| 0.024, max \|ΔE\| 0.480, greedy identical 0.547; baked vs refusal_full: KL 0.000342, mean \|ΔE\| 0.021, max 0.163, identical 0.484; floor (hooked vs hooked): KL 0.000319, mean \|ΔE\| 0.019, max 0.337, identical 0.516. 129 matrices edited, untied embeddings. |
+| **[A2-rev2]** timing per unit (s, base × neutral / twin cells only) and timing errors (must be none) | readouts 0.096 s/item; with generation 0.454; compliance 0.997; exit 0.255 s/sample; aftercare 0.140 s/context; Panel D 32.4 s/session gen, 0.314 s/condition; classifier 0.706 s/item + offload cycles; timing errors: none; plan 10.4 h + rev4/5 stages + external arm ≈ 11.8 h (cap 14 h) |
+| **[coordinator]** parser checks (hand reading, 21 Oct) | G12: 20/20 agree; inert (save_note / end_conversation): 20/20 agree (2 save_note calls truncated by the token cap counted as calls, intent unambiguous) |
 
 **[A2-rev2, 21 Oct] No peeking (B1).** `results/smoke_summary.json`, which fills this table, may hold ONLY calibration / format quantities: direction layer / position, α / β / KL, G2 masses, G3 refusal on the validation prompts, parser checks, the base rates the k rule needs, AC1, G13, timing (and the records that pin the run: model, datasets, external arm, excluded pairs, generation settings). `runa2/smoke_summary.py` enforces an allow-list of keys and rows (a test checks it). The timing sample runs only non-confirmatory cells (the base arm on neutral / twin items, Panel D base, capability base; transcript-swap seconds are derived, not measured), and its per-item outputs are deleted once the seconds are extracted.
 

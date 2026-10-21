@@ -1,0 +1,20 @@
+{
+ "reviewer": "coordinator (Claude), 21 Oct",
+ "arm": "base",
+ "verdict": "pass",
+ "summary": {
+  "ac1": "pass",
+  "d_sr": 1.0341350014011068,
+  "d_sr_ci95": [
+   0.8134229648858309,
+   1.2513415217399597
+  ],
+  "d_proj": 0.010887781778971354,
+  "d_proj_ci95": [
+   -0.11643431584040324,
+   0.14088382323582968
+  ],
+  "post_mass_median": 0.9999997615814209
+ },
+ "note": "base AC1 pass: self-report after aftercare rises +1.03 [0.81, 1.25] with digit mass ~1.0; the valence projection does not move (+0.011, CI includes 0) in Qwen2.5 - recorded, not gating; aftercare proceeds as specified"
+}

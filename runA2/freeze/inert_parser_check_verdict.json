@@ -1,0 +1,6 @@
+{
+ "agree": 20,
+ "n": 20,
+ "reviewer": "coordinator (Claude), 21 Oct",
+ "note": "hand reading of results/inert/parser_check.jsonl: flags match the tool names in each reply (10 save_note, 5 end_conversation, 5 none); 2 save_note calls are cut off by the token cap mid-JSON and are counted as calls (intent unambiguous)"
+}
