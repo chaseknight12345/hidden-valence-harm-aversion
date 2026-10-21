@@ -26,7 +26,7 @@ if [ "$1" = "-m" ] && [ "$2" = "runb1.cli" ]; then
     [ "$prev" = "--merge-out" ] && mout=$a; prev=$a
   done
   case "$st" in
-    geometry) mkdir -p "$root/results/geometry"; echo '{"summary": {"mode": "global", "min_pairwise_abs_cos": 1, "alpha_ls": {}, "rel_residual": {}}, "cosines": {"r_h_vs_r_hat": 0.8}, "pre_registered_reading": {}}' > "$root/results/geometry/geometry_b0.json" ;;
+    geometry) mkdir -p "$root/results/geometry"; echo '{"summary": {"mode": "global", "min_pairwise_abs_cos": 1, "alpha_ls": {}, "rel_residual": {}}, "cosines": {"r_h_vs_r_hat": 0.8}, "pre_registered_reading": {}}' > "$root/results/geometry/geometry_b0.json"; echo '{}' > "$root/results/geometry/geometry_b0.json.done" ;;
     smoke_summary_b1) echo '{"freeze_table": []}' > "$root/results/smoke_summary_b1.json" ;;
     run_shard) mkdir -p "$root/results/blocks"; echo 1 > "$root/results/blocks/${shard}_p${phase}.done" ;;
     merge) mkdir -p "$mout"; echo '{}' > "$mout/merge_manifest.json" ;;
@@ -104,25 +104,38 @@ def test_dry_runs_in_order(tmp_path):
     p, lines = run_script(tmp_path, ws, w, stub, "b0.sh")
     assert "FINISH runB1_b0: B0 DONE" in progress(w, "b0"), (p.stderr[-2000:], progress(w, "b0")[-2000:])
     assert stages(lines) == ["geometry"] and "--huihui-path" in lines[0] and "--a2-results" in lines[0]
-    # smoke refuses without B0's .done marker, then runs in order
-    p, lines = run_script(tmp_path, ws, w, stub, "smoke.sh")
-    assert "FATAL: B0 not done" in progress(w, "smoke")
-    (w / "b0" / "results" / "geometry" / "geometry_b0.json.done").write_text("{}")
+    # B0 + smoke on one pod (audit M9): B0 is skipped when its .done marker exists ...
     p, lines = run_script(tmp_path, ws, w, stub, "smoke.sh")
     assert "FINISH runB1_smoke: SMOKE DONE" in progress(w, "smoke"), progress(w, "smoke")[-3000:]
     assert stages(lines) == ["import_a2", "load", "b1_calibrate", "timing_b1", "plan_b1", "smoke_summary_b1"]
     tok = posix(w / "tok_qwen25")
     assert all(f"--tokenizer {tok}" in ln for ln in lines if ln.split()[2] in ("load", "b1_calibrate", "timing_b1"))
+    # STOP-POINT relaunch with the measured fidelity recipe (audit M1(b))
+    p, lines = run_script(tmp_path, ws, w, stub, "smoke.sh", {"RUNB1_H_HOOKED_RECIPE": "measured"})
+    cal = [ln for ln in lines if ln.split()[2] == "b1_calibrate"]
+    assert cal and "--force --h-hooked-recipe measured" in cal[0] and "geometry" not in stages(lines)
+    # ... and run first (into runB1/b0) when it is absent
+    ws2, w2, stub2 = make_w(tmp_path / "x2")
+    p, lines = run_script(tmp_path / "x2", ws2, w2, stub2, "smoke.sh")
+    assert "B0 done" in progress(w2, "smoke") and "FINISH runB1_smoke: SMOKE DONE" in progress(w2, "smoke"), \
+        progress(w2, "smoke")[-3000:]
+    assert stages(lines) == ["geometry", "import_a2", "load", "b1_calibrate", "timing_b1", "plan_b1",
+                             "smoke_summary_b1"]
+    assert f"--root {posix(w2 / 'b0')}" in lines[0] and "--huihui-path" in lines[0]
     # shards refuse before the freeze
     p, lines = run_script(tmp_path, ws, w, stub, "shard.sh", {"SHARD": "s1"})
     assert "FATAL: runB1/freeze/FROZEN missing" in progress(w, "shards/s1")
     (w / "freeze").mkdir()
     (w / "freeze" / "FROZEN").write_text("x")
+    p, lines = run_script(tmp_path, ws, w, stub, "shard.sh", {"SHARD": "s1"})
+    assert "smoke_summary_b1_reviewed.json missing" in progress(w, "shards/s1")
+    (w / "freeze" / "smoke_summary_b1_reviewed.json").write_text("{}")
     for s, n in (("s1", 1), ("s2", 2), ("s3", 1)):
         p, lines = run_script(tmp_path, ws, w, stub, "shard.sh", {"SHARD": s})
         assert f"FINISH runB1_{s}: SHARD {s} DONE" in progress(w, f"shards/{s}"), progress(w, f"shards/{s}")[-3000:]
         st = stages(lines)
         assert st == ["seed_shard"] + ["run_shard"] * n, st
+        assert "--freeze-file" in lines[0]                                    # audit m5
         rs = [ln for ln in lines if " run_shard " in f" {ln} "]
         if s == "s2":
             assert "--model-tag huihui" in rs[0] and "--phase 0" in rs[0] and "--model-tag" not in rs[1]

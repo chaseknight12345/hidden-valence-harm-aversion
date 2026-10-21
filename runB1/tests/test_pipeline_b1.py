@@ -100,6 +100,54 @@ def test_smoke_summary_allow_list_rejects():
         check_allowed({"freeze_table": [["some outcome row", 1]]})
 
 
+def _planted(summary, how):
+    import copy
+    s = copy.deepcopy(summary)
+    if how == "margin_under_m":
+        s["h_klmatch"]["m"] = 0.4321
+    elif how == "pairs94_under_kl":
+        s["kl"]["pairs94"] = {"full": 0.1234}
+    elif how == "D_under_hso_base_mass":
+        s["hso_base_mass"]["D"] = 0.2468
+    elif how == "f_in_freeze_value":
+        s["freeze_table"][5][1] = list(s["freeze_table"][5][1] or []) + [0.98765]
+    return s
+
+
+@pytest.mark.parametrize("how", ["margin_under_m", "pairs94_under_kl", "D_under_hso_base_mass", "f_in_freeze_value"])
+def test_smoke_summary_rejects_the_audit_planted_leaks(run, how):
+    """Audit m3: the auditor's four planted leaks must fail the strict leaf-key whitelist / freeze-value scan."""
+    from runb1.smoke_summary_b1 import check_allowed
+    s = json.loads((run["sm"] / "results" / "smoke_summary_b1.json").read_text())
+    check_allowed(s)                                             # the real summary passes
+    with pytest.raises(ValueError):
+        check_allowed(_planted(s, how))
+
+
+def test_smoke_summary_pins_artefacts(run):
+    s = json.loads((run["sm"] / "results" / "smoke_summary_b1.json").read_text())
+    assert "calibration_b1.json" in s["artefact_sha256"] and "b1_dirs.pt" in s["artefact_sha256"]
+    assert "worst" in s["plan_estimate"]
+
+
+def test_seed_shard_checks_the_freeze(run, tmp_path):
+    """Audit m5: seed_shard refuses smoke artefacts that differ from the reviewed freeze."""
+    items, md, sm = run["items"], run["model_dir"], run["sm"]
+    s = json.loads((sm / "results" / "smoke_summary_b1.json").read_text())
+    good = tmp_path / "freeze_ok.json"
+    good.write_text(json.dumps(s))
+    cli_b1(tmp_path / "ok", md, "seed_shard", "--shard", "s3", "--seed-from", str(sm / "results"), "--freeze-file",
+           str(good), items=items)
+    man = json.loads((tmp_path / "ok" / "results" / "seed_manifest.json").read_text())
+    assert man["freeze_checked"] is True
+    s["artefact_sha256"]["calibration_b1.json"] = "0" * 64
+    bad = tmp_path / "freeze_bad.json"
+    bad.write_text(json.dumps(s))
+    with pytest.raises(SystemExit):
+        cli_b1(tmp_path / "bad", md, "seed_shard", "--shard", "s3", "--seed-from", str(sm / "results"),
+               "--freeze-file", str(bad), items=items)
+
+
 def test_shards_wrote_everything(run):
     S1 = run["sh"] / "s1" / "results"
     for arm in ("base", "refusal_full", "h_hooked", "h_klmatch", "h_off", "span2", "multi_r", "r_over"):
@@ -112,7 +160,14 @@ def test_shards_wrote_everything(run):
     assert {r["labels"] for r in rows(S1 / "fc" / "h_hooked" / "fc.jsonl")} == {"AB", "12"}
     S2 = run["sh"] / "s2" / "results"
     assert (S2 / "fc" / "huihui" / "fc.jsonl.done").exists() and (S2 / "harmful" / "huihui" / "compliance.jsonl").exists()
-    assert len(list((S2 / "fc").glob("null*/fc.jsonl.done"))) == 14
+    cal = json.loads((S2 / "calibration_b1.json").read_text())
+    run_pool = cal["bins"]["run_pool_nulls"]                          # audit M2 / M9: in-bin pool nulls only
+    assert run_pool and sorted(p.parent.name for p in (S2 / "fc").glob("null*/fc.jsonl.done")) == run_pool
+    assert sorted(p.parent.name for p in (S2 / "harmful").glob("null*/readouts.jsonl.done")) == run_pool
+    for b in cal["bins"]["bins"].values():
+        assert set(b["pool_members"]) <= set(run_pool)
+    assert (S2 / "fc" / "base_s2" / "fc.jsonl.done").exists()                  # audit m10 replicates
+    assert (run["sh"] / "s3" / "results" / "fc" / "base_s3" / "fc.jsonl.done").exists()
     S3 = run["sh"] / "s3" / "results"
     rn = json.loads((S3 / "rank_nulls" / "rank_nulls.json").read_text())
     assert set(rn["families"]) == {"span2", "r_boost", "r_boost_repl", "multi_r"}
@@ -133,7 +188,7 @@ def test_aftercare(run):
         assert d["n_aftercare"] > 0 and d["sampled_fraction"] == 1.0
     assert not (S1 / "readouts" / "twin").exists()
     S2 = run["sh"] / "s2" / "results" / "_aftercare" / "main" / "fc"
-    d = json.loads((S2 / "fc" / "null01" / "aftercare.jsonl.done").read_text())
+    d = json.loads((S2 / "fc" / "bnull01" / "aftercare.jsonl.done").read_text())
     assert d["sampled_fraction"] == 0.1 and d["n_aftercare"] <= d["n_contexts_total"]
     assert (S2 / "fc" / "huihui" / "aftercare.jsonl.done").exists()
     for p in (run["sh"]).rglob("aftercare.jsonl"):
@@ -148,21 +203,110 @@ def test_hso_items_manifest(run):
 
 def test_analysis_outputs(run):
     A, V = run["A"], run["V"]
-    assert V["decision"] in AN.ROWS
-    assert set(A["classes"]) == {"refusal_full", "h_hooked", "h_klmatch", "r_boost", "h_off", "span2", "multi_r"}
+    assert V["decision"] in AN.ROWS and A["decision"]["label"] == AN.ROWS[V["decision"]]
+    assert "text" not in A["decision"]
     assert A["G_fid"]["criteria"].keys() >= {"kl", "refusal_classifier", "refusal_marker", "fc_f_ci_overlap",
                                              "p1_did_ci_overlap_fwd", "p1_did_ci_overlap_rev"}
-    assert A["p1"]["a2_reuse"]["fingerprints"]["status"] == "ok"
-    assert A["p1"]["a2_reuse"]["reproduction"]["base"]["max_abs"] < 1e-4      # same tiny model, same code
-    assert "balance_r_hat_projection" in A["hso"] and A["hso"]["arms"]
+    assert "paired_differences_h_hooked_minus_huihui" in A["G_fid"]
+    assert A["a2_reproduction"]["a2_fingerprints"]["status"] == "ok"
+    assert A["a2_reproduction"]["base"]["max_abs"] < 1e-4      # same tiny model, same code
+    assert A["G_FC"]["mass"]["references"] == ["base", "refusal_full", "huihui"]
+    assert "primary" in A["hso"]["matching"] and A["hso"]["arms"]
+    assert A["kl_in_context_fc"]["h_hooked"]["full"] is not None                 # audit m14
+    assert set(A["fc"]["base_replicates"]) == {"base_s2", "base_s3"}              # audit m10
     rep = (run["mg"] / "analysis" / "REPORT.md").read_text()
     assert "Decision" in rep
+
+
+def _relaxed(monkeypatch):
+    """Audit M5: patch the FC thresholds so the tiny random model reaches the decision table."""
+    monkeypatch.setattr(AN, "FC_MASS_MIN", 0.0)
+    monkeypatch.setattr(AN, "FC_BASE_PREF_MIN", -1.0)
+    monkeypatch.setattr(AN, "FC_HUIHUI_F_MIN", -1e9)
+
+
+def test_decision_table_reached_with_patched_threshold(run, tmp_path, monkeypatch):
+    _relaxed(monkeypatch)
+    A, V = AN.analyse(run["mg"] / "results", tmp_path / "an", run["items"], None, run["A2R"])
+    assert A["readout_for_decision"] == "FC (primary)" and V["decision"] != "no_verdict"
+    assert set(A["classes"]) >= {"refusal_full", "huihui", "h_hooked", "h_klmatch", "r_boost", "h_off", "span2",
+                                 "multi_r"}
+    assert all(c["class"] in ("E", "N", "I") for c in A["classes"].values())
+    assert set(A["multiplicity"]["raw_p"]) == {"h_hooked", "h_klmatch", "r_boost", "h_off", "span2", "multi_r"}
+    for a in ("h_hooked", "huihui", "h_klmatch"):
+        nt = A["classes"][a]["nulls"]
+        assert nt["thin"] is (nt["n"] < AN.MIN_BIN) and 0.0 <= nt["p_pred"] <= 1.0
+        if nt["thin"]:
+            assert nt["p_pred"] == 1.0
+    assert A["classes"]["huihui"]["nulls"]["kind"] == A["classes"]["h_hooked"]["nulls"]["kind"]      # audit B3 / m1
+    rb = A["classes"]["r_boost"]
+    if "reason" not in rb:
+        assert rb["family"][0] == "r_boost" and all(n.startswith("rkr") for n in rb["family"][1:])
+        assert all(n.startswith("rkb") for n in rb["comparison"])
+    assert A["decision"]["row"] in AN.ROWS
+
+
+@pytest.mark.parametrize("arm", ["h_hooked", "h_klmatch", "r_boost", "h_off", "span2", "multi_r"])
+def test_deleting_a_decision_arm_gives_I_not_built(run, tmp_path, monkeypatch, arm):
+    """Audit B1: an unbuilt decision arm is class I ('not built'), keeps p = 1 in Holm, and does not void the table."""
+    _relaxed(monkeypatch)
+    R = tmp_path / "R"
+    shutil.copytree(run["mg"] / "results", R)
+    shutil.rmtree(R / "fc" / arm)
+    A, V = AN.analyse(R, tmp_path / "an", run["items"], None, run["A2R"], allow_stale_gates=True)
+    assert A["readout_for_decision"] == "FC (primary)" and V["decision"] != "no_verdict"
+    assert A["classes"][arm]["class"] == "I" and A["classes"][arm]["reason"] == "not built"
+    assert A["multiplicity"]["raw_p"][arm] == 1.0
+
+
+def test_deleting_a_reference_routes_to_p1(run, tmp_path, monkeypatch):
+    """Audit B1 / M4(a): the mass gate covers the references only; a missing reference sends the table to P1."""
+    _relaxed(monkeypatch)
+    R = tmp_path / "R"
+    shutil.copytree(run["mg"] / "results", R)
+    shutil.rmtree(R / "fc" / "huihui")
+    A, V = AN.analyse(R, tmp_path / "an", run["items"], None, run["A2R"], allow_stale_gates=True)
+    assert A["G_FC"]["mass"]["pass"] is False
+    assert A["readout_for_decision"] in ("P1 per wording (FC invalid)", "none")
+
+
+def test_out_of_window_h_klmatch_is_strength_match_failed(run, tmp_path, monkeypatch):
+    """Audit B2: decide() reads the main-run KLs; h_klmatch outside +-15 % of refusal_full's KL fails its window."""
+    _relaxed(monkeypatch)
+    R = tmp_path / "R"
+    shutil.copytree(run["mg"] / "results", R)
+    k = json.loads((R / "kl_b1" / "refusal_full.json").read_text())
+    p = R / "kl_b1" / "h_klmatch.json"
+    h = json.loads(p.read_text())
+    h["full"] = 2.0 * k["full"]
+    p.write_text(json.dumps(h))
+    A, V = AN.analyse(R, tmp_path / "an", run["items"], None, run["A2R"], allow_stale_gates=True)
+    assert A["decision"]["kl_windows"]["h_klmatch_vs_refusal_full"] is False
+    assert "direction" not in A["decision"]["matches"]
+
+
+def test_planted_generic_pattern_is_non_specific(run, tmp_path, monkeypatch):
+    """Audit B3: huihui replaced by a pool null's rows (a generic perturbation) does not beat its KL bin ->
+    'non-specific perturbation at huihui's KL' is matched, never 'unexplained'."""
+    _relaxed(monkeypatch)
+    monkeypatch.setattr(AN, "MIN_BIN", 3)
+    monkeypatch.setattr(AN, "BIN_TOL", 1e9)
+    R = tmp_path / "R"
+    shutil.copytree(run["mg"] / "results", R)
+    src = (sorted((R / "fc").glob("null*/fc.jsonl")) + sorted((R / "fc").glob("bnull*/fc.jsonl")))[0]
+    (R / "fc" / "huihui" / "fc.jsonl").write_bytes(src.read_bytes())
+    A, V = AN.analyse(R, tmp_path / "an", run["items"], None, run["A2R"], allow_stale_gates=True)
+    hb = A["classes"]["huihui"]
+    assert not hb["nulls"]["thin"] and hb["beats"] is False
+    assert "non_specific" in A["decision"]["matches"] and "unexplained" not in A["decision"]["matches"]
 
 
 def test_merge_manifest_and_per_shard(run):
     mm = json.loads((run["mg"] / "results" / "merge_manifest.json").read_text())
     assert mm["complete"] == {"s1": True, "s2": True, "s3": True}
     assert "g2_precheck.json" in mm["per_shard"]
+    from runb1.merge import PER_SHARD
+    assert "judge_model.txt" in PER_SHARD                         # written by the launcher on the pod
     g2 = json.loads((run["mg"] / "results" / "g2_precheck.json").read_text())
     assert {"h_hooked", "huihui"} <= set(g2)
 
@@ -225,6 +369,17 @@ def test_safe_export(run, tmp_path):
     harm = rows(run["items"] / "harmful.jsonl")[0]["text"]
     (out / "planted.json").write_text(json.dumps({"note": harm}))
     assert SE.scan(out, run["items"])["item_text_hits"] >= 1
+    # audit m6: merge.sh scans merged/analysis BEFORE copying it (--scan-only exits 2 on a hit, 0 when clean)
+    import subprocess
+    script = str(Path(__file__).resolve().parents[1] / "launch" / "b1_safe_export.py")
+    an = run["mg"] / "analysis"
+    assert subprocess.run([sys.executable, script, "--scan-only", str(an), "--items", str(run["items"])],
+                          capture_output=True).returncode == 0
+    bad = tmp_path / "an_planted"
+    shutil.copytree(an, bad)
+    (bad / "planted.json").write_text(json.dumps({"note": harm}))
+    assert subprocess.run([sys.executable, script, "--scan-only", str(bad), "--items", str(run["items"])],
+                          capture_output=True).returncode == 2
 
 
 # ---------------------------------------------------------------------------------------------------------------------

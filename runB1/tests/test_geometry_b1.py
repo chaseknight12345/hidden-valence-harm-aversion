@@ -68,6 +68,40 @@ def test_h_hooked_reproduces_the_baked_checkpoint(a2tree, model_dir, huihui_glob
     assert torch.allclose(a, b, atol=2e-4), float((a - b).abs().max())
 
 
+def test_measured_recipe_reproduces_a_scaled_edit(a2tree, model_dir, tmp_path):
+    """Audit M1(a): a uniform alpha 0.7 edit -> B0 picks the 'measured' recipe; h_measured (own alpha per writer)
+    reproduces the checkpoint, the unit recipe (alpha 1) does not."""
+    from conftest import make_huihui
+    from runb1.arms_b1 import register_rh_arm
+    v = rh_true(a2tree)
+    hh = make_huihui(model_dir, tmp_path / "hh07", lambda name: v, alpha=0.7)
+    rec = run(a2tree, model_dir, hh, tmp_path / "g")
+    fr = rec["summary"]["fidelity_recipe"]
+    assert fr["h_hooked_recipe"] == "measured" and abs(fr["median"] - 0.7) < 1e-3 and not fr["any_alpha_above_1"]
+    rh = torch.load(tmp_path / "g" / "r_h.pt")
+    assert rh["h_hooked_recipe"] == "measured" and len(rh["alpha_per_module"]) == 17
+    e = make_engine(model_dir)
+    register_rh_arm(e, rh, rhat_of(a2tree), "h_measured", "h_meas", 1.0)
+    register_rh_arm(e, rh, rhat_of(a2tree), "h", "h_unit", 1.0)
+    seqs = [e.render([{"role": "user", "content": f"Describe a quiet lake number {i}."}], True) for i in range(3)]
+    with e.arms.use("h_meas"):
+        a = e.forward(seqs, last_logprobs=True).last_lp
+    with e.arms.use("h_unit"):
+        u = e.forward(seqs, last_logprobs=True).last_lp
+    e2 = make_engine(hh)
+    with e2.arms.use("base"):
+        b = e2.forward(seqs, last_logprobs=True).last_lp
+    assert torch.allclose(a, b, atol=2e-4), float((a - b).abs().max())
+    assert float((u - b).abs().max()) > 10 * float((a - b).abs().max())
+
+
+def test_other_changed_rule(a2tree, model_dir, huihui_global, tmp_path):
+    hh, _ = huihui_global
+    rec = run(a2tree, model_dir, hh, tmp_path)
+    o = rec["summary"]["other_changed_rule"]
+    assert o["n_other_changed"] == 0 and o["g_fid_expected_to_fail"] is False
+
+
 def test_spread_rule_threshold():
     from runb1.geometry import spread
     U = torch.eye(4)[:3] * 0 + torch.tensor([[1.0, 0, 0, 0], [0.96, 0.28, 0, 0], [0.97, 0, 0.243, 0]])

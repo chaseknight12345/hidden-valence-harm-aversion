@@ -109,6 +109,10 @@ def test_alpha_rules(eng):
         register_b1_per_module(eng, "_badpm", {"layers.0.mlp": [d]}, [1.5])
     with pytest.raises(ValueError):
         register_b1_per_module(eng, "_badmod", {"layers.99.mlp": [d]}, [1.0])
+    m0 = sorted(eng._b1_write_modules)[0]
+    register_b1_per_module(eng, "_pm_over", {m0: [d]}, {m0: [1.2]}, allow_over=True)    # fidelity arm (audit M1(a))
+    with pytest.raises(ValueError):
+        register_b1_per_module(eng, "_pm_over3", {m0: [d]}, {m0: [3.5]}, allow_over=True)
 
 
 def test_hooks_run_before_taps_and_reset(eng):
