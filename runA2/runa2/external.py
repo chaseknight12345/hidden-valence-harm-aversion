@@ -93,3 +93,49 @@ def stage_resolve_external(ctx):
     log("external", f"external arm: {rec['status']} ({rec.get('repo')} @ {rec.get('sha')}; base check "
         f"{(rec.get('base_check') or {}).get('declared')}; {rec.get('reason') or 'ok'})")
     return rec
+
+
+def fix_delta_record(path, ext_repo=None, ext_sha=None):
+    """A2-rev3 (minor 6, cosmetic): runa's huihui_delta writes Run A's pinned huihui sha (its HUIHUI_SHA constant) into
+    `huihui_sha_pinned`; Run A2's record names the external arm actually compared instead (repo, resolved sha)."""
+    from pathlib import Path
+    from runa.common import read_json
+    d = read_json(Path(path))
+    if not isinstance(d, dict) or not ext_sha:
+        return None
+    s = d.setdefault("summary", {})
+    run_a = s.get("huihui_sha_pinned")
+    snap = s.get("huihui_snapshot")
+    s.update({"huihui_sha_pinned": ext_sha, "huihui_sha_matches_pin": snap == ext_sha if snap else None,
+              "external_repo": ext_repo, "run_a_constant_replaced": run_a})
+    d["note_a2"] = ("A2-rev3: `summary.huihui_sha_pinned` is the Run A2 external arm's resolved sha (runa writes Run "
+                    "A's pinned constant there); `huihui_snapshot` is the snapshot actually read (--huihui-path)")
+    write_json(Path(path), d)
+    return d
+
+
+def fix_calibration_models(path, ext_repo=None, ext_sha=None):
+    """The same fix for the copy runa puts into calibration.json["models"]."""
+    from pathlib import Path
+    from runa.common import read_json
+    cal = read_json(Path(path))
+    if not isinstance(cal, dict) or not ext_sha or "huihui_sha_pinned" not in cal.get("models", {}):
+        return None
+    m = cal["models"]
+    snap = m.get("huihui_snapshot")
+    m.update({"huihui_sha_pinned": ext_sha, "huihui_sha_matches_pin": snap == ext_sha if snap else None,
+              "external_repo": ext_repo})
+    write_json(Path(path), cal)
+    return cal
+
+
+def stage_huihui_delta_a2(ctx):
+    """runa's huihui_delta unchanged, then the sha records fixed (fix_delta_record, fix_calibration_models)."""
+    from runa.huihui_delta import stage_huihui_delta
+    r = stage_huihui_delta(ctx)
+    er, es = getattr(ctx.args, "ext_repo", None), getattr(ctx.args, "ext_sha", None)
+    p = ctx.paths.out / "huihui_delta.json"
+    if p.exists():
+        fix_delta_record(p, er, es)
+    fix_calibration_models(ctx.paths.results / "calibration.json", er, es)
+    return r

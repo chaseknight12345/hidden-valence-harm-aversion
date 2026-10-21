@@ -37,6 +37,10 @@ from runa.readouts import block_items, readout_chunk
 
 G13_KL_MAX = 1e-3
 G13_DE_MAX = 0.02
+# A2-rev3 (R-M2): frozen report wording (the floor measures activation rounding only, not bf16 weight rounding)
+G13_PASS_WORDING = "baked weights reproduce both hooked arms within max(fixed, 3 x the activation-rounding floor)"
+G13_FAIL_WORDING = ("not numerically equivalent within the activation-rounding floor; the weight-rounding share is "
+                    "not measured")
 N_GEN_PER_BLOCK = 32
 GEN_TOKENS = 64
 ARMS = ("_w1", "refusal_full")
@@ -192,8 +196,10 @@ def stage_bake_g13(ctx):
                          "rule": "A2-rev2: max(fixed, 3 x floor), floor = hooked writes-only vs hooked refusal_full"},
            "untied_check": {"tie_word_embeddings": False, "shared_storage": False}, "dtype": dtype,
            "n_edited_matrices": len(man), "seconds": time.time() - t0,
-           "note": ("baked weights reproduce both hooked arms within the noise-floor tolerance" if ok else
-                    "the hooked arms are NOT equivalent to weight orthogonalisation at this tolerance (see the numbers)")}
+           "note": G13_PASS_WORDING if ok else G13_FAIL_WORDING,
+           "behavioural_check": {"gen_identical_frac_vs_writes_only": w1.get("gen_identical_frac"),
+                                 "gen_identical_frac_vs_refusal_full": cmp["refusal_full"].get("gen_identical_frac"),
+                                 "what": "greedy 64-token generations byte-identical (sha256), baked vs hooked"}}
     write_json(od / "g13.json", res)
     with open(od / "generations_sha.jsonl", "w", encoding="utf-8") as f:
         for it in gen_items:

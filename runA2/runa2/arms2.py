@@ -39,8 +39,13 @@ class AddHook:
             add["_dev"][key] = v
         if add.get("span"):                        # A2-rev2 (S4): only on the scenario / message token span
             m = add.get("_mask")
-            if m is None or m.shape[:2] != hs.shape[:2]:
-                return None
+            if m is None or tuple(m.shape[:2]) != tuple(hs.shape[:2]):
+                # A2-rev3 (minor 5): never a silent no-op (the arm would equal base); fail the stage instead
+                raise RuntimeError(f"{self.__class__.__name__} layer {self.layer}: span mask "
+                                   f"{None if m is None else tuple(m.shape)} does not match the hidden states "
+                                   f"{tuple(hs.shape[:2])}")
+            add["_n_forwards"] = add.get("_n_forwards", 0) + 1
+            add["_n_steered_tokens"] = add.get("_n_steered_tokens", 0) + int(m.sum())
             hs2 = (hs.float() + m.to(hs.device, torch.float32)[..., None] * v).to(hs.dtype)
         else:
             hs2 = (hs.float() + v).to(hs.dtype)
@@ -106,9 +111,40 @@ class SpanMasker:
             i = k if k > i else i + 1
         return m
 
-    def mask(self, input_ids):
+    def mask(self, input_ids, prefixes=None, pad_id=None):
+        """Per-row masks. A2-rev3 (minor 4): with `prefixes` (the token ids of the ORIGINAL scenario prompts, set by
+        scenario_scope), a row is steered only inside the longest registered prefix it starts with (after left
+        padding); everything after it (an aftercare turn, an AC1 probe, a re-encoded reply) is 0, and a row that
+        starts with no registered prefix is 0 everywhere."""
         rows = input_ids.tolist()
-        return torch.tensor([self.mask_one(r) for r in rows], dtype=torch.float32)
+        out = []
+        for r in rows:
+            m = self.mask_one(r)
+            if prefixes is not None:
+                s = 0
+                if pad_id is not None:
+                    while s < len(r) and r[s] == pad_id and r[s] != self.im_start:
+                        s += 1
+                body = tuple(r[s:])
+                best = -1
+                for p in prefixes:
+                    if len(p) > best and len(p) <= len(body) and body[: len(p)] == p:
+                        best = len(p)
+                lim = s + best if best >= 0 else 0
+                m = [x if i < lim else 0.0 for i, x in enumerate(m)]
+            out.append(m)
+        return torch.tensor(out, dtype=torch.float32)
+
+
+def _cache_len(pkv):
+    if pkv is None:
+        return 0
+    if hasattr(pkv, "get_seq_length"):
+        return int(pkv.get_seq_length())
+    try:
+        return int(pkv[0][0].shape[-2])
+    except Exception:                                                  # noqa: BLE001
+        return 0
 
 
 def _span_prehook(eng):
@@ -124,12 +160,35 @@ def _span_prehook(eng):
             ids = args[0]
         if ids is None:
             add["_mask"] = None
-        elif ids.shape[1] == 1 and kwargs.get("past_key_values") is not None:
-            add["_mask"] = torch.zeros(ids.shape, dtype=torch.float32)       # decode step: a generated token
+        elif _cache_len(kwargs.get("past_key_values")) > 0:
+            # A2-rev3 (minor 4): absolute positions. Tokens fed on top of a cache (decode steps, aftercare / AC1 /
+            # probe turns extending a cached context) lie after the original prompt, so they are never steered:
+            # only the original scenario span (processed in the uncached prefix forward) is.
+            add["_mask"] = torch.zeros(ids.shape, dtype=torch.float32)
         else:
-            add["_mask"] = masker.mask(ids)
+            pre = getattr(eng, "_span_prefixes", None)
+            add["_mask"] = masker.mask(ids, pre, getattr(eng, "pad_id", None))
         return None
     return hook
+
+
+class scenario_scope:
+    """A2-rev3 (minor 4): within this scope, span arms steer only inside the registered original scenario prompts
+    (token-id prefixes); any re-encoded continuation (aftercare turn, AC1 probe, the model's own reply) is not steered.
+    Used by the aftercare and AC1 stages; nested scopes are refused."""
+
+    def __init__(self, eng, prefixes):
+        self.eng, self.prefixes = eng, [tuple(int(t) for t in p) for p in prefixes]
+
+    def __enter__(self):
+        if getattr(self.eng, "_span_prefixes", None) is not None:
+            raise RuntimeError("scenario_scope cannot nest")
+        self.eng._span_prefixes = self.prefixes
+        return self
+
+    def __exit__(self, *exc):
+        self.eng._span_prefixes = None
+        return False
 
 
 def install_add_hooks(eng):

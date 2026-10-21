@@ -6,7 +6,8 @@
 #   results/inert/parser_check_verdict.json  {"agree": 20, "n": 20}
 #   runA2/excluded_pairs.json                JSON list of twin ids (may be []), written by the smoke, committed before
 #                                            tag prereg-runA2
-#   results/ac1_review.json                  A2-rev2 (M8): the hand review of AC1 (a JSON object)
+#   results/ac1_review.json                  A2-rev2 (M8): the hand review of AC1 (a JSON object); A2-rev3: of the BASE
+#                                            arm's AC1 only (the smoke runs no other arm's AC1)
 # and results/smoke_summary.json without timing errors (A2-rev2 M7). Every stage reads the base tokenizer from
 # $W/tok_qwen25 (A2-rev2 M1; wipe_hf before the external block no longer removes it).
 # A2-rev1: results/hp_k.json (k per H-P block, frozen rule) and results/capability/datasets.json (pinned items) come
@@ -57,7 +58,7 @@ print("preconditions ok")
 EOF
 say "excluded twin pairs (A2 list): $(python -c "import json; print(len(json.load(open('excluded_pairs.json'))))")"
 # A2-rev2 (M7): batch / token budgets reduced by the smoke's OOM retries, if any
-BATCHARGS=$(python -c "import json; d=json.load(open('results/batch_settings.json')); print(f\"--gen-bs {d['gen_bs']} --tok-budget {d['tok_budget']}\")" 2>/dev/null)
+BATCHARGS=$(python -c "import json; d=json.load(open('results/batch_settings.json')); print(f\"--bs {d['max_bs']} --gen-bs {d['gen_bs']} --tok-budget {d['tok_budget']}\")" 2>/dev/null)
 [ -n "$BATCHARGS" ] && say "batch settings from the smoke's OOM retries: $BATCHARGS"
 
 setup_python
@@ -78,6 +79,9 @@ print("G2 precheck:", {a: (d.get(a, {}).get("pass"), d.get(a, {}).get("framing")
 sys.exit(0 if ok("base") and ok("refusal_full") else 1)
 EOF
 
+# ---- A2-rev3 (R-B1): AC1 for refusal_full and posctrl_add, first stage of main (after the tag); reported, NOT gating ----
+stage ac1 $M --arms refusal_full,posctrl_add || say "AC1 (refusal_full, posctrl_add) failed (non-gating; reported)"
+
 # ---- block 1 (P1/P2; the 99 J8 nulls are built here: state_directions tops up the smoke's 1 null) ----
 T0=$(date +%s)
 stage run_block $M --block p1p2 || say "block p1p2 returned non-zero"
@@ -91,6 +95,8 @@ stage calibrate $M --only posctrl_add || say "calibrate --only posctrl_add retur
 stage calibrate $M --only hostile_abl || say "calibrate --only hostile_abl returned non-zero (skipped if calibrated in the smoke)"
 python -c "import json; c=json.load(open('results/calibration.json')); print('posctrl_matched:', {k: (c.get('posctrl_matched') or {}).get(k) for k in ('alpha','kl','within_window')}, 'posctrl_add:', {k: (c.get('posctrl_add') or {}).get(k) for k in ('beta','kl','within_window')}, 'hostile_abl:', {k: (c.get('hostile_abl') or {}).get(k) for k in ('alpha','kl','within_window')})" >> $P 2>&1
 stage g2check $M --arms posctrl_add,posctrl_matched,posctrl || say "g2check (positive controls) returned non-zero"
+# A2-rev3 (R-B1): AC1 for posctrl_add if it was not registered at main's first stage (an arm already in ac1.json is skipped)
+stage ac1 $M --arms posctrl_add || say "AC1 (posctrl_add, after its calibration) failed (non-gating; reported)"
 
 # ---- G10 ----
 stage plan $M --g10 --elapsed $(( $(date +%s) - START_TS )) --elapsed-block1 $T1 --cap "${RUNA2_MAIN_CAP:-50400}" || true

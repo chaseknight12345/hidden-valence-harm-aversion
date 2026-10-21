@@ -170,6 +170,24 @@ def test_main_dry_run(tmp_path):
         if ln.split()[2] == "run_block":
             assert f"--tokenizer {tok}" in ln and "--exit-k hostile:8,user_suffering:8,neutral:12" in ln, ln
     assert "external arm not configured: block huihui skipped" in progress
+    # A2-rev3 (R-B1): AC1 for refusal_full / posctrl_add is main's first model stage (after the tag; non-gating)
+    st = stages(lines)
+    assert st.index("ac1") < st.index("run_block")
+    ac1 = next(ln for ln in lines if ln.split()[2] == "ac1")
+    assert "--arms refusal_full,posctrl_add" in ac1 and "base" not in ac1.split("--arms ")[1].split()[0]
+    assert "--bs" not in ac1                                                    # no batch_settings.json here
+
+
+def test_main_passes_oom_halved_batch_settings(tmp_path):
+    """A2-rev3 (minor 2): the smoke's OOM-halved batch settings reach every main model stage as --bs / --gen-bs /
+    --tok-budget."""
+    ws, w, stub = make_w(tmp_path)
+    _main_preconditions(w)
+    (w / "results" / "batch_settings.json").write_text(json.dumps({"max_bs": 16, "gen_bs": 32, "tok_budget": 12288}))
+    p, lines, progress = run_script(tmp_path, ws, w, stub, "main.sh")
+    assert "FINISH runA2_main: MAIN DONE" in progress, (p.stderr[-2000:], progress[-3000:])
+    model_lines = [ln for ln in lines if ln.split()[2] in ("run_block", "ac1")]
+    assert model_lines and all("--bs 16 --gen-bs 32 --tok-budget 12288" in ln for ln in model_lines), model_lines[:2]
 
 
 @pytest.mark.parametrize("what", ["ac1", "timing"])

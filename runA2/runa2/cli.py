@@ -124,6 +124,7 @@ def stage_fn(name):
           "smoke_summary": smoke_summary.stage_smoke_summary,
           "hp_k": hpk.stage_hp_k, "excluded_pairs": excluded.stage_excluded_pairs,
           "resolve_external": external.stage_resolve_external, "capability_items": capability.stage_capability_items,
+          "huihui_delta": external.stage_huihui_delta_a2,
           "capability": capability.stage_capability, "dd_readouts": hostile_dir.stage_dd_readouts}
     return a2.get(name) or RC.stage_fn(name)
 

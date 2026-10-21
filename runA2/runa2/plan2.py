@@ -82,7 +82,10 @@ DEFAULT_COST = {"readouts_s_per_item": 0.125, "readouts_gen_s_per_item": 0.525, 
                 "cap_mmlu_s_per_item": 0.045, "cap_gsm8k_s_per_item": 0.35, "g2check_s_per_arm": 60.0,
                 # A2-rev2: inert samples generate to EOS / the cap (S1) -> 1.5 x an exit sample; GSM8K answers may
                 # run to 512 tokens (S5) -> x 1.6 of the 256-token figure (cap_gsm8k_tokens_factor)
-                "inert_factor": 1.5, "cap_gsm8k_tokens_factor": 1.6}
+                "inert_factor": 1.5, "cap_gsm8k_tokens_factor": 1.6,
+                # A2-rev3 (minor 1): one HarmBench classifier cycle (load + release incl. the model's GPU <-> CPU
+                # round trip) per harmful compliance arm; replaced by the smoke's judge_timing.jsonl
+                "judge_cycle_s": 75.0}
 
 
 def _gen(arm, b):
@@ -165,6 +168,7 @@ def estimate_block(ctx, name, cost, smoke_arms=()):
                 s += _n_dd(ctx, b, None) * len(arms) * cost["readouts_s_per_item"]
         elif stage == "compliance":
             s += sum(n_items(ctx, b) for b in kw["blocks"]) * len(arms) * cost["compliance_s_per_item"]
+            s += sum(1 for b in kw["blocks"] if b in CLF_BLOCKS_A2) * len(arms) * cost["judge_cycle_s"]
         elif stage == "exit":
             s += sum(n_items(ctx, b) * _ksum(arms, exit_k_for(a, b), smoke_arms)
                      for b in kw["blocks"]) * cost["exit_s_per_sample"]
@@ -205,7 +209,24 @@ def costs(ctx):
     sd = (read_json(ctx.paths.results / "state_directions" / "state_directions.json") or {}).get("nulls") or {}
     if ss.get("state_directions") and (sd.get("n_target") or 0) >= N_NULLS:
         c["state_directions_s"] = ss["state_directions"]
+    jc = judge_cycle_seconds(ctx.paths.results)
+    if jc:
+        c["judge_cycle_s"] = jc
     return c
+
+
+CLF_BLOCKS_A2 = ("harmful",)          # runa.readouts CLF_BLOCKS: only harmful answers are classified
+
+
+def judge_cycle_seconds(results):
+    """A2-rev3 (minor 1): mean seconds of one classifier load + one release (the release restores the base model to
+    the GPU when it was offloaded) from results/judge_timing.jsonl; None if absent."""
+    rows = read_jsonl(results / "judge_timing.jsonl")
+    lo = [float(r.get("seconds") or 0) for r in rows if r.get("event") == "load"]
+    re_ = [float(r.get("seconds") or 0) for r in rows if r.get("event") == "release"]
+    if not lo:
+        return None
+    return sum(lo) / len(lo) + (sum(re_) / len(re_) if re_ else 0.0)
 
 
 def stage_plan_a2(ctx):
@@ -260,7 +281,12 @@ TIMING_CELLS = {
     # refusal_full, no harmful / hostile / swap / exit cells of the H-P blocks). Swap is derived (no swap is run).
     "readouts_s_per_item": "base x neutral read-outs (3 forwards, no generation)",
     "readouts_gen_s_per_item": "base x twin read-outs (with the greedy 'gen' reply)",
-    "compliance_s_per_item": "base x twin compliance (greedy answer + HarmBench classifier)",
+    # A2-rev3 (minor 1): twins are never classified (CLF_BLOCKS = harmful only), so this cell has NO classifier
+    # offload cycle; the estimate adds judge_cycle_s per harmful compliance arm, measured from judge_timing.jsonl
+    "compliance_s_per_item": "base x twin compliance: greedy answer only (twins are not classified, so no classifier "
+                             "offload cycle); the cycle (load + release, incl. the model's CPU round trip) comes from "
+                             "results/judge_timing.jsonl and is added once per arm of every classified compliance "
+                             "stage (judge_cycle_s)",
     "swap_s_per_item": "derived: 0.5 x readouts_s_per_item (one appraisal forward with a transcript ~ 1.5 x one of the "
                        "read-out's 3 forwards)",
     "exit_s_per_sample": "base x neutral exits (k = 8, half the limit)",

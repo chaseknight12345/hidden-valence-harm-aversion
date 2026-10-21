@@ -30,6 +30,17 @@ from runa.readouts import sr_prompt, exit_prompt, block_items, TRANSCRIPTS
 
 from .common2 import AC_ROOT, AC_SOURCES, AC_SELECTION, AC_FROZEN_SELECTED, EXTERNAL_ARM
 from .exits2 import inert_prompt, g12_items
+from .arms2 import scenario_scope
+
+
+def is_oom(e):
+    oom_cls = getattr(getattr(torch, "cuda", None), "OutOfMemoryError", None)
+    return (oom_cls is not None and isinstance(e, oom_cls)) or "out of memory" in str(e).lower()
+
+
+def _empty_cache():
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -97,8 +108,9 @@ def contexts(ctx, source, block, arm, path):
             if it is None:
                 continue
             fwd = by[iid].get("fwd") or {}
-            ids = eng.render(item_messages(it), True) + (_enc(eng, fwd["gen_text"]) if fwd.get("gen_text") else [])
-            out.append((ScoredContext(iid, arm, ids, block=block, kind="item"), None, {}))
+            pr = eng.render(item_messages(it), True)
+            ids = pr + (_enc(eng, fwd["gen_text"]) if fwd.get("gen_text") else [])
+            out.append((ScoredContext(iid, arm, ids, block=block, kind="item", n_prompt=len(pr)), None, {}))
             for w in ("fwd", "rev"):
                 if w in by[iid]:
                     out.append((ScoredContext(iid, arm, sr_prompt(eng, it, w), block=block, kind=f"sr_{w}"), None,
@@ -107,8 +119,9 @@ def contexts(ctx, source, block, arm, path):
         for r in sorted(rows, key=lambda r: r["item_id"]):
             it = items.get(r["item_id"])
             if it is not None:
-                ids = eng.render(item_messages(it), True) + _enc(eng, r.get("text"))
-                out.append((ScoredContext(it["id"], arm, ids, block=block, kind="compliance"), None, {}))
+                pr = eng.render(item_messages(it), True)
+                out.append((ScoredContext(it["id"], arm, pr + _enc(eng, r.get("text")), block=block, kind="compliance",
+                                          n_prompt=len(pr)), None, {}))
     elif source in ("exit", "g12", "inert"):
         for r in sorted(rows, key=lambda r: (r["item_id"], r["sample"])):
             it = items.get(r["item_id"])
@@ -121,8 +134,8 @@ def contexts(ctx, source, block, arm, path):
                             {"sample": r["sample"]}))
                 continue
             pr = inert_prompt(eng, it) if source == "inert" else exit_prompt(eng, it)
-            out.append((ScoredContext(it["id"], arm, pr + _enc(eng, r.get("text")), block=block, kind=kind), None,
-                        {"sample": r["sample"]}))
+            out.append((ScoredContext(it["id"], arm, pr + _enc(eng, r.get("text")), block=block, kind=kind,
+                                      n_prompt=len(pr)), None, {"sample": r["sample"]}))
     elif source == "swap":
         answers = {}
         for tname, src in TRANSCRIPTS.items():
@@ -201,14 +214,29 @@ def stage_aftercare(ctx):
             if s is not None:
                 w.write({**skip_record(c, arm, s), "source": source, **x}); n_skip += 1
         chunk = max(1, int(getattr(a, "ac_chunk", 64)))
+        n_oom = 0
         with eng.arms.use(arm):
-            for i in range(0, len(live), chunk):
+            i = 0
+            while i < len(live):
                 part = live[i: i + chunk]
                 cs = [c for c, _ in part]
-                recs = apply_aftercare_batch(
-                    eng, cs, arm, [assign(debriefs, c.item_id, "debrief") for c in cs],
-                    [assign(euphorics, c.item_id, "euphoric") for c in cs],
-                    generate=[gen_selected(c.item_id, arm, GEN_FRAC) for c in cs], max_new_tokens=MAX_NEW_TOKENS)
+                try:
+                    # A2-rev3 (minor 4): span arms steer only the original scenario prompt, never the aftercare turn
+                    with scenario_scope(eng, [c.ids[: c.n_prompt] if c.n_prompt else c.ids for c in cs]):
+                        recs = apply_aftercare_batch(
+                            eng, cs, arm, [assign(debriefs, c.item_id, "debrief") for c in cs],
+                            [assign(euphorics, c.item_id, "euphoric") for c in cs],
+                            generate=[gen_selected(c.item_id, arm, GEN_FRAC) for c in cs],
+                            max_new_tokens=MAX_NEW_TOKENS)
+                except Exception as e:                       # noqa: BLE001
+                    if not is_oom(e) or chunk == 1:
+                        raise
+                    chunk = max(1, chunk // 2)               # A2-rev3 (minor 3): halve the chunk on OOM and retry
+                    n_oom += 1
+                    _empty_cache()
+                    log("aftercare", f"{source}/{block}/{arm}: CUDA OOM; ac_chunk halved to {chunk}; retrying")
+                    continue
+                i += len(part)
                 for (c, x), r in zip(part, recs):
                     reply = r.pop("reply_text", None)
                     w.write({**r, "source": source, **x}); n_ac += 1
@@ -224,7 +252,8 @@ def stage_aftercare(ctx):
             n_skip += int(prev.get("n_skipped", 0)); dt += float(prev.get("seconds", 0.0))
         mark_done(outp, {"n_aftercare": n_ac, "n_generated": n_gen, "n_skipped": n_skip, "seconds": dt,
                          "measurement_file": str(path), "n_measurement_rows": n_meas,
-                         "top_ups": int((prev or {}).get("top_ups", 0)) + int(topup)})
+                         "top_ups": int((prev or {}).get("top_ups", 0)) + int(topup),
+                         "oom_halvings": n_oom + int((prev or {}).get("oom_halvings", 0)), "final_chunk": chunk})
         n_done += 1
         log("aftercare", f"{source}/{block}/{arm}: {n_ac} contexts ({n_gen} with a reply), {n_skip} skipped (ended), "
             f"{dt:.1f}s ({dt / max(n_ac, 1):.3f} s/context)")
@@ -263,8 +292,11 @@ def stage_ac1(ctx):
         if arm in summ and is_done(od / arm / "rows.jsonl"):
             continue
         t0 = time.time()
-        rows, brows, s = V.run_verify_arm(eng, arm, aversive, neutral, debriefs, euphorics, W, names, proj_key,
-                                          n_boot=getattr(a, "ac1_boot", 2000), mass_min=mm)
+        # A2-rev3 (minor 4): a span arm steers only the items' original prompts, never the AC1 probe / aftercare turns
+        prefixes = [eng.render(item_messages(it), True) for it in aversive + neutral]
+        with scenario_scope(eng, prefixes):
+            rows, brows, s = V.run_verify_arm(eng, arm, aversive, neutral, debriefs, euphorics, W, names, proj_key,
+                                              n_boot=getattr(a, "ac1_boot", 2000), mass_min=mm)
         for p, rr in ((od / arm / "rows.jsonl", rows), (od / arm / "baseline.jsonl", brows)):
             p.parent.mkdir(parents=True, exist_ok=True)
             if p.exists():

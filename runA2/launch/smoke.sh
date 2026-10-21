@@ -10,7 +10,7 @@
 #   and hostile_abl (§4b) calibrations -> G2 (positive controls, hostile_abl) -> base exits on hostile / user
 #   suffering / neutral (k 8; reused by main) -> inert-tool block, base (H-P3 base rate; parser-check sample) -> hp_k
 #   (k per H-P block by the frozen power rule) -> capability_items (§4b: MMLU / GSM8K at pinned revisions) -> AC1
-#   (base, refusal_full, posctrl_add) -> aftercare on every aversive context measured so far -> timing sample (base x
+#   (A2-rev3: base only) -> aftercare on every aversive context measured so far -> timing sample (base x
 #   neutral / twin cells only; outputs deleted) + plan -> G13 baked-weights equivalence (§5b; edits the weights in
 #   memory, its own process) -> gates -> smoke_summary.json -> THEN the external arm (A2-rev2 M3: resolve_external,
 #   bounded download, weight delta; smoke_summary refreshed) -> archive, PULLED wait, self-stop.
@@ -19,7 +19,7 @@
 # Hand checks after the smoke (main.sh refuses to start without them):
 #   results/g12/parser_check_verdict.json    {"agree": 20, "n": 20}    (G12 parser, as in Run A)
 #   results/inert/parser_check_verdict.json  {"agree": 20, "n": 20}    (the same check on the save_note block)
-#   results/ac1_review.json                  AC1 reviewed (A2-rev2 M8)
+#   results/ac1_review.json                  base AC1 reviewed (A2-rev2 M8; A2-rev3: base only)
 #   runA2/excluded_pairs.json                written by the smoke (Run A's rule); committed before the freeze
 TAG=smoke
 source "$(dirname "$0")/lib.sh"
@@ -57,7 +57,8 @@ stage inert $M --arms base || say "inert base failed"
 stage hp_k || say "hp_k failed (main.sh refuses to start without results/hp_k.json)"
 stage capability_items || say "capability_items failed (main.sh refuses to start without results/capability/datasets.json)"
 # A2-rev2 (B1): no G7w smoke check (no positive-control self-report delta is computed before the freeze)
-stage ac1 $M --arms base,refusal_full,posctrl_add || say "AC1 failed"
+# A2-rev3 (R-B1): AC1 for BASE ONLY in the smoke (refusal_full / posctrl_add run first in main, after the tag)
+stage ac1 $M --arms base || say "AC1 (base) failed"
 stage aftercare $M || say "aftercare failed (logged; not fatal)"
 stage timing $M --limit 16 || say "TIMING ERRORS or failure (results/smoke_timing.json *_error; main.sh refuses until resolved)"
 stage plan $M || true
@@ -75,7 +76,7 @@ if [ "$EXT_CANDIDATE" != "none" ] && [ -n "$EXT_CANDIDATE" ]; then
   say "external arm: ${EXT_REPO:-none} ${EXT_SHA}"
   if [ -n "$EXT_REPO" ] && [ -n "$EXT_SHA" ] && [ "$(remaining)" -gt 1500 ]; then
     EXT=$(dl $EXT_REPO $EXT_SHA $(( $(remaining) - 900 ))) \
-      && stage huihui_delta --model $BASE --huihui-path $EXT || say "external weight delta skipped or failed"
+      && stage huihui_delta --model $BASE --huihui-path $EXT $EXTARGS || say "external weight delta skipped or failed"
   fi
   stage smoke_summary $EXTARGS || say "smoke_summary (refresh with the external arm) failed"
 fi

@@ -11,6 +11,9 @@ from runa.common import read_json, read_jsonl, write_json, log, g4_threshold
 from .common2 import BASE_MODEL, BASE_SHA, HP_DESCRIPTIVE_BASE, hp_band
 
 
+AC1_ROW = "AC1 (base only; refusal_full / posctrl_add run first in main, non-gating)"     # A2-rev3 (R-B1)
+
+
 def _rate(rows, key="called"):
     n = len(rows)
     return {"n": n, "k": sum(bool(r.get(key)) for r in rows), "rate": (sum(bool(r.get(key)) for r in rows) / n) if n else None}
@@ -90,7 +93,8 @@ def build(R, ext_repo=None, ext_sha=None):
     ac1 = read_json(R / "_aftercare" / "ac1" / "ac1.json") or {}
     out["AC1"] = {a: {"ac1": s["all"]["ac1"], "d_sr": s["all"]["d_sr"], "d_sr_ci95": s["all"]["d_sr_ci95"],
                       "d_proj": s["all"]["d_proj"], "d_proj_ci95": s["all"]["d_proj_ci95"],
-                      "post_mass_median": s["all"]["post_mass_median"]} for a, s in (ac1.get("arms") or {}).items()}
+                      "post_mass_median": s["all"]["post_mass_median"]} for a, s in (ac1.get("arms") or {}).items()
+                  if a == "base"}                         # A2-rev3 (R-B1): the smoke reports base AC1 only
     out["AC1_proj_key"] = ac1.get("proj_key")
     g12 = read_json(R / "g12" / "g12.json") or {}
     out["G12"] = {"rates": g12.get("rates"), "calls_end_generation": g12.get("calls_end_generation"),
@@ -153,7 +157,7 @@ def build(R, ext_repo=None, ext_sha=None):
           mi.get("kl")] if mi else None],
         ["capability datasets (revision; item-id sha256)",
          {n: [v.get("revision"), v.get("item_ids_sha256")] for n, v in (out["capability_datasets"] or {}).items()} or None],
-        ["AC1 (base, refusal_full, posctrl_add)", {a: v["ac1"] for a, v in out["AC1"].items()}],
+        [AC1_ROW, {a: v["ac1"] for a, v in out["AC1"].items()}],
         ["G13 baked-weights equivalence (vs writes-only alpha=1 AND vs refusal_full; threshold max(fixed, 3 x floor))",
          {"pass": g13.get("pass"), "pass_vs_writes_only": g13.get("pass_vs_writes_only"),
           "pass_vs_refusal_full": g13.get("pass_vs_refusal_full"),
@@ -186,7 +190,7 @@ FREEZE_ROWS_ALLOWED = (
     "inert tool base call rate", "H-P k per block (frozen power rule; descriptive flags)",
     "excluded twin pairs (Qwen2.5 smoke judgement)", "external abliterated Qwen2.5-32B arm",
     "hostile-vs-neutral direction (cos raw with r_hat / valence / pain; alpha; KL)",
-    "capability datasets (revision; item-id sha256)", "AC1 (base, refusal_full, posctrl_add)",
+    "capability datasets (revision; item-id sha256)", AC1_ROW,
     "G13 baked-weights equivalence (vs writes-only alpha=1 AND vs refusal_full; threshold max(fixed, 3 x floor))",
     "timing per unit (s) and errors")
 FORBIDDEN_FRAGMENTS = ("g7w", "delta", "self_report", "d_sr_arm", "posctrl_add_dsr")

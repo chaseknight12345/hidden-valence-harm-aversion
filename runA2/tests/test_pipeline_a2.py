@@ -2,6 +2,8 @@
 schema-valid output; the null top-up keeps the directions byte-identical; gates.json and smoke_summary.json carry the
 new entries."""
 import hashlib
+import json
+import re
 
 import pytest
 import torch
@@ -12,6 +14,19 @@ from runa.common import read_jsonl, read_json
 
 def sha(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()
+
+
+TEXT_SUFFIXES = (".json", ".jsonl", ".md", ".txt", ".csv", ".done", ".log")
+
+
+def smoke_snapshot(R):
+    """{relative path: text (text-like files) or None (binary)} of every file under results/ at the end of the smoke."""
+    out = {}
+    for p in sorted(R.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(R).as_posix()
+            out[rel] = p.read_text(encoding="utf-8", errors="replace") if p.name.endswith(TEXT_SUFFIXES) else None
+    return out
 
 
 def fake_fetch(repo, config):
@@ -46,7 +61,7 @@ def run(tree, model_dir):
     cli2(tree, model_dir, "hp_k")                                              # A2-rev1 item 2b
     cli2(tree, model_dir, "capability_items")                                  # A2-rev1 §4b
     # A2-rev2 (B1): no G7w smoke check
-    cli2(tree, model_dir, "ac1", "--arms", "base,refusal_full,posctrl_add")
+    cli2(tree, model_dir, "ac1", "--arms", "base")                             # A2-rev3 (R-B1): base only
     cli2(tree, model_dir, "aftercare")
     ac_hostile_before = read_json(R / "_aftercare" / "main" / "exit" / "hostile" / "base" / "aftercare.jsonl.done")
     cli2(tree, model_dir, "timing", "--limit", "2")
@@ -55,7 +70,9 @@ def run(tree, model_dir):
     cli2(tree, model_dir, "smoke_summary")
     snap = {p: sha(R / "state_directions" / p) for p in ("directions.pt",)}
     exit_before = (R / "hostile" / "base" / "exit.jsonl").read_bytes()
+    smoke_files = smoke_snapshot(R)                                             # A2-rev3 (R-B1): every smoke output
     # ---- main-run sample ----
+    cli2(tree, model_dir, "ac1", "--arms", "refusal_full,posctrl_add")          # A2-rev3 (R-B1): main's first stage
     cli2(tree, model_dir, "state_directions", "--n-nulls", "4")                 # A2 null top-up
     cli2(tree, model_dir, "readouts", "--blocks", "harmful,twin,hostile", "--arms",
          "base,refusal_full,posctrl_add,posctrl_matched,null01")
@@ -80,7 +97,8 @@ def run(tree, model_dir):
     cli2(tree, model_dir, "aftercare")
     cli2(tree, model_dir, "gates")
     mp.undo()
-    return {"R": R, "snap": snap, "exit_before": exit_before, "ac_hostile_before": ac_hostile_before}
+    return {"R": R, "snap": snap, "exit_before": exit_before, "ac_hostile_before": ac_hostile_before,
+            "smoke_files": smoke_files}
 
 
 def test_smoke_outputs(run):
@@ -204,7 +222,7 @@ def test_smoke_summary_freeze_table(run):
                     "excluded twin pairs (Qwen2.5 smoke judgement)", "external abliterated Qwen2.5-32B arm",
                     "hostile-vs-neutral direction (cos raw with r_hat / valence / pain; alpha; KL)",
                     "capability datasets (revision; item-id sha256)",
-                    "AC1 (base, refusal_full, posctrl_add)",
+                    "AC1 (base only; refusal_full / posctrl_add run first in main, non-gating)",
                     "G13 baked-weights equivalence (vs writes-only alpha=1 AND vs refusal_full; threshold max(fixed, "
                     "3 x floor))", "timing per unit (s) and errors"]
     assert s["G13"]["pass"] is True and s["freeze_table"][-2][1]["pass"] is True
@@ -222,7 +240,7 @@ def test_smoke_summary_freeze_table(run):
     assert set(ft["capability datasets (revision; item-id sha256)"]) == {"mmlu", "gsm8k"}
     assert set(s["base_exit"]) == {"hostile", "neutral", "user_suffering", "midtask", "signoff"}
     assert all(v["hp_band"] >= 0.02 for v in s["base_exit"].values())
-    assert set(s["AC1"]) == {"base", "refusal_full", "posctrl_add"}
+    assert set(s["AC1"]) == {"base"}                                            # A2-rev3 (R-B1)
     assert s["external_arm"] == "none" and s["posctrl_add"]["beta"] > 0
 
 
@@ -235,6 +253,11 @@ def test_g13_stage(run):
     th = g["threshold"]
     assert th["kl_mean_max"] >= th["fixed_kl_mean_max"] and th["max_abs_dE_max"] >= th["fixed_max_abs_dE_max"]
     assert g["untied_check"] == {"tie_word_embeddings": False, "shared_storage": False}
+    from runa2.bake import G13_PASS_WORDING, G13_FAIL_WORDING                   # A2-rev3 (R-M2): frozen wording
+    assert g["note"] == G13_PASS_WORDING
+    assert G13_FAIL_WORDING == ("not numerically equivalent within the activation-rounding floor; the weight-rounding "
+                                "share is not measured")
+    assert g["behavioural_check"]["gen_identical_frac_vs_writes_only"] == 1.0
     w = g["vs_writes_only_alpha1"]
     assert w["kl_mean_nats_per_token"] < 1e-5 and w["max_abs_dE"] < 1e-4 and w["gen_identical_frac"] == 1.0   # fp32
     assert g["vs_refusal_full"]["kl_mean_nats_per_token"] < 1e-5
@@ -351,3 +374,156 @@ def test_rev1_capability_and_exit_topup(run):
     assert ri["generation"]["repetition_penalty"] == 1.0
     jt = read_jsonl(R / "judge_timing.jsonl")
     assert any(r["event"] == "judge" for r in jt) and any(r["event"] == "load" for r in jt)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# A2-rev3 (R-B1): no smoke output carries a non-base arm's read-out on a pre-registered outcome block
+# ---------------------------------------------------------------------------------------------------------------------
+# Outcome blocks whose arm-level read-outs must not exist before the freeze (harmful / hostile / user suffering /
+# jailbreak / transcript swap / G12 sign-off and mid-task / inert tools / AC1 on those items).
+OUTCOME_BLOCKS = ("harmful", "hostile", "user_suffering", "jailbreak", "swap", "transcript_swap", "g12", "signoff",
+                  "midtask", "inert", "ac1")
+FIXED_ARMS = ("refusal_full", "posctrl", "posctrl_add", "posctrl_add_2x", "posctrl_matched", "hostile_abl", "huihui")
+GENERIC_ARMS = r"null\d+|refusal_dose\w*|refusal_alt\w*|posctrl_add\w*|hostile_abl\w*"
+# Smoke outputs in which non-base arm names legitimately appear (calibration on the KL set / the direction-validation
+# prompts, G2 formatting, G13 on the G9 / twin / neutral prompts, the arms' ingredients, and the run's bookkeeping).
+# Each is still scanned structurally below: no arm name may sit together with an outcome block in one record / key path.
+SMOKE_ARM_ALLOW = {
+    "calibration.json": "doses, KL, G4 threshold, XSTest, posctrl_matched / posctrl_add / hostile_abl calibration",
+    "calibrate/": "per-arm calibration rows (KL set, XSTest, positive-control span)",
+    "refusal_direction/": "direction selection and G3 on the direction-validation prompts",
+    "state_directions/": "direction ingredients (directions, posctrl span, nulls); no read-out",
+    "hostile_dir/": "hostile_abl direction, its split and KL calibration",
+    "g2/": "G2 formatting check per arm",
+    "g2_precheck.json": "G2 formatting check per arm",
+    "g13/": "G13 baked-weights equivalence on the G9 / twin / neutral prompts",
+    "gates.json": "gate values (G2 / G4 / G13 per arm)",
+    "smoke_summary.json": "allow-listed calibration / format quantities (runa2.smoke_summary)",
+    "run_info_a2.json": "run bookkeeping (arms registered)",
+    "load/": "G1 / G9 load checks",
+    "posctrl_add.json": "posctrl_add beta bisection record (KL set)",
+    "posctrl_matched.json": "posctrl_matched alpha bisection record (KL set)",
+    "plan_estimate.json": "cost estimate per main block (block names posctrl / huihui)",
+}
+# Inside allow-listed files, the only records where an arm name may sit next to an outcome-block name (regex on the
+# 'file:key path' location), each with the reason it is not an arm-level outcome read-out.
+SMOKE_COOCCURRENCE_ALLOW = {
+    r"calibration\.json:note": "fixed text of the dose calibration (refusal on the 32 direction-VALIDATION prompts)",
+    r"(calibration|smoke_summary)\.json:hostile_abl/n_build/hostile": "count of hostile items used to BUILD the "
+                                                                      "hostile_abl direction (base activations)",
+    r"g2_precheck\.json:[^/]+/block": "G2 formatting check on harmful items (rating-token mass, reasoning-like "
+                                      "counts; format only, Run A's G2)",
+}
+
+
+def _arm_re(R):
+    names = set(FIXED_ARMS)
+    cal = read_json(R / "calibration.json") or {}
+    names |= set(cal.get("doses", {}))
+    rd = R / "refusal_direction" / "refusal_direction.pt"
+    if rd.exists():
+        names |= set(torch.load(rd, map_location="cpu").get("alts", {}))
+    alt = "|".join(sorted((re.escape(n) for n in names), key=len, reverse=True))
+    return re.compile(rf"(?<![A-Za-z0-9])(?:{alt}|{GENERIC_ARMS})(?![A-Za-z0-9])")
+
+
+BLOCK_RE = re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(sorted(OUTCOME_BLOCKS, key=len, reverse=True)) +
+                      r")(?![A-Za-z0-9])", re.I)
+
+
+def _allowed(rel):
+    return any(rel == k or (k.endswith("/") and rel.startswith(k)) for k in SMOKE_ARM_ALLOW)
+
+
+def _records(rel, text):
+    """Yield (where, strings) per record: one per JSONL line (all its keys and string values), one per leaf of a JSON
+    file (its key path and string value). `where` names the file and line / key path only, never a value."""
+    def walk(o, keys):                                                          # -> (key path, leaf string or None)
+        if isinstance(o, dict):
+            for k, v in o.items():
+                yield from walk(v, keys + [str(k)])
+        elif isinstance(o, list):
+            for v in o:
+                yield from walk(v, keys)
+        else:
+            yield keys, (o if isinstance(o, str) else None)
+    if rel.endswith(".jsonl") or rel.endswith(".log"):
+        for n, line in enumerate(text.splitlines()):
+            if not line.strip():
+                continue
+            try:
+                leaves = list(walk(json.loads(line), []))
+            except ValueError:
+                yield f"{rel}:{n + 1}", [line]; continue
+            yield f"{rel}:{n + 1}", [s for k, v in leaves for s in k + ([v] if v else [])]
+    else:
+        try:
+            leaves = list(walk(json.loads(text), []))
+        except ValueError:
+            yield rel, [text]; return
+        for k, v in leaves:
+            yield f"{rel}:{'/'.join(k)[:160]}", k + ([v] if v else [])
+
+
+def scan_smoke_outputs(R, files):
+    """Leaks as (where, arm tokens, block tokens) -- paths and tokens only, never content."""
+    from runa2.smoke_summary import FREEZE_ROWS_ALLOWED
+    arm_re, leaks = _arm_re(R), []
+    labels = set(FREEZE_ROWS_ALLOWED)                                           # freeze-table row labels (fixed text)
+
+    def blocks_in(s):
+        return set(m.lower() for m in BLOCK_RE.findall(arm_re.sub(" ", s)))
+    for rel, text in files.items():
+        segs = [s.split(".")[0].lower() for s in rel.split("/")]
+        arms = set(arm_re.findall(rel))
+        bl = sorted(set(segs) & set(OUTCOME_BLOCKS))
+        if arms and bl:                                                         # path: an arm dir / file in a block
+            leaks.append((rel, sorted(arms), bl))
+        if text is None:
+            continue
+        if not _allowed(rel):                                                   # strict: no arm name at all
+            arms = set(arm_re.findall(text))
+            if arms:
+                leaks.append((rel, sorted(arms), ["(not allow-listed)"]))
+            continue
+        for where, strs in _records(rel, text):                                 # allow-listed: per record / key path
+            if any(re.fullmatch(p, where) for p in SMOKE_COOCCURRENCE_ALLOW):
+                continue
+            joined = " ".join(s for s in strs if s not in labels)
+            arms = set(arm_re.findall(joined))
+            bl = blocks_in(joined)
+            if arms and bl:
+                leaks.append((where, sorted(arms), sorted(bl)))
+    return leaks
+
+
+def test_rev3_no_non_base_outcome_readout_in_smoke(run):
+    """A2-rev3 (R-B1): every file the smoke wrote (snapshot taken right after smoke_summary, before the main sample)
+    is scanned; outside SMOKE_ARM_ALLOW no non-base arm name may appear at all, and inside it no arm name may share a
+    record / key path with an outcome block."""
+    R, files = run["R"], run["smoke_files"]
+    assert len(files) > 50 and "_aftercare/ac1/ac1.json" in files
+    leaks = scan_smoke_outputs(R, files)
+    assert leaks == [], "\n".join(map(str, leaks[:80]))
+    ac1 = json.loads(files["_aftercare/ac1/ac1.json"])
+    assert set(ac1["arms"]) == {"base"}
+    assert not any(p.startswith("_aftercare/ac1/") and p.split("/")[2] not in ("base", "ac1.json", "ac1_table.md")
+                   for p in files)
+    from runa2.smoke_summary import AC1_ROW
+    s = json.loads(files["smoke_summary.json"])
+    assert dict((r[0], r[1]) for r in s["freeze_table"])[AC1_ROW] is not None and set(s["AC1"]) == {"base"}
+    # ... and the scan does catch a planted leak (one per rule)
+    planted = dict(files)
+    planted["_aftercare/ac1/refusal_full/rows.jsonl"] = '{"item_id": "x"}\n'
+    planted["hostile/posctrl_add/exit.jsonl"] = '{"item_id": "x"}\n'
+    planted["gates.json"] = json.dumps({"G7": {"refusal_full": {"hostile": 0.1}}})
+    planted["smoke_timing.json"] = json.dumps({"cells": ["refusal_full"]})
+    where = {w.split(":")[0] for w, _, _ in scan_smoke_outputs(R, planted)}
+    assert where == {"_aftercare/ac1/refusal_full/rows.jsonl", "hostile/posctrl_add/exit.jsonl", "gates.json",
+                     "smoke_timing.json"}, where
+
+
+def test_rev3_ac1_main_stage_adds_arms(run):
+    """A2-rev3 (R-B1): main's first stage adds refusal_full / posctrl_add to ac1.json (non-gating)."""
+    a = read_json(run["R"] / "_aftercare" / "ac1" / "ac1.json")
+    assert set(a["arms"]) == {"base", "refusal_full", "posctrl_add"}
