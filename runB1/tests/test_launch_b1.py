@@ -80,7 +80,7 @@ def progress(w, run):
 
 @pytest.mark.skipif(BASH is None, reason="no bash")
 def test_bash_syntax():
-    for s in ("lib.sh", "b0.sh", "smoke.sh", "shard.sh", "merge.sh"):
+    for s in ("lib.sh", "b0.sh", "smoke.sh", "shard.sh", "merge.sh", "recalibrate.sh"):
         p = subprocess.run([BASH, "-n", posix(LAUNCH / s)], capture_output=True, text=True)
         assert p.returncode == 0, (s, p.stderr)
 
@@ -88,7 +88,7 @@ def test_bash_syntax():
 def test_launch_stages_exist():
     from runb1 import cli as C
     from runb1.plan_b1 import SHARD_PLAN
-    for s in ("b0.sh", "smoke.sh", "shard.sh", "merge.sh"):
+    for s in ("b0.sh", "smoke.sh", "shard.sh", "merge.sh", "recalibrate.sh"):
         for name in re.findall(r"^\s*stage (\w+)", (LAUNCH / s).read_text(), re.M):
             assert C.stage_fn(name) is not None, (s, name)
     for shard, phases in SHARD_PLAN.items():
@@ -114,6 +114,17 @@ def test_dry_runs_in_order(tmp_path):
     p, lines = run_script(tmp_path, ws, w, stub, "smoke.sh", {"RUNB1_H_HOOKED_RECIPE": "measured"})
     cal = [ln for ln in lines if ln.split()[2] == "b1_calibrate"]
     assert cal and "--force --h-hooked-recipe measured" in cal[0] and "geometry" not in stages(lines)
+    # D87 / D88: recalibration of the existing smoke tree (only b1_recalibrate, plan, summary)
+    p, lines = run_script(tmp_path, ws, w, stub, "recalibrate.sh")
+    assert "FATAL: no finished smoke" in progress(w, "smoke")
+    (w / "smoke" / "results" / "calibration_b1.json").write_text("{}")
+    p, lines = run_script(tmp_path, ws, w, stub, "recalibrate.sh")
+    assert "FINISH runB1_recal: RECALIBRATION DONE" in progress(w, "smoke"), progress(w, "smoke")[-3000:]
+    assert stages(lines) == ["b1_recalibrate", "plan_b1", "smoke_summary_b1"]
+    assert "--recalibrate multi_r,bins" in lines[0] and f"--root {posix(w / 'smoke')}" in lines[0]
+    assert (w / "smoke" / "results" / "smoke_summary_b1.pre_D87_D88.json").exists()
+    p, lines = run_script(tmp_path, ws, w, stub, "recalibrate.sh", {"RUNB1_RECALIBRATE": "bins"})
+    assert "--recalibrate bins" in lines[0]
     # ... and run first (into runB1/b0) when it is absent
     ws2, w2, stub2 = make_w(tmp_path / "x2")
     p, lines = run_script(tmp_path / "x2", ws2, w2, stub2, "smoke.sh")
@@ -153,5 +164,7 @@ def test_caps_and_pull_waits():
     assert "DEFAULT_PULL_WAIT_S=120" in (LAUNCH / "merge.sh").read_text()
     sm = (LAUNCH / "smoke.sh").read_text()
     assert "N11" in sm and "DEFAULT_PULL_WAIT_S=" not in sm
+    assert "RUNB1_RECAL_CAP:-3600" in (LAUNCH / "recalibrate.sh").read_text()
+    assert "DEFAULT_PULL_WAIT_S=" not in (LAUNCH / "recalibrate.sh").read_text()                # 30-min wait (D89)
     assert "RUNB1_SMOKE_CAP:-5400" in sm and "${RUNB1_PULL_WAIT_S:-${DEFAULT_PULL_WAIT_S:-1800}}" in \
         (LAUNCH / "lib.sh").read_text()

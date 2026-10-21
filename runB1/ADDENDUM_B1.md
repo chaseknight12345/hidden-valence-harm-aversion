@@ -2,10 +2,11 @@
 
 Status: DRAFT, 2026-10-21 (rev2: rev1 = every fix of the implementation audit `runB1_audit_2026-10-21.md`, B1–B4,
 M1–M9, m1–m14, DECISIONS_B1 D46–D73; rev2 = the re-audit `runB1_reaudit_2026-10-21.md`, N1–N11 and the H-SO
-addition, D74–D86, implemented before the smoke). Frozen as git tag `prereg-runB1` after the smoke fills the freeze table (§8) and the
+addition, D74–D86, implemented before the smoke; post-smoke, pre-freeze amendments A1 / A2 = D87–D89, calibration
+quantities only). Frozen as git tag `prereg-runB1` after the smoke fills the freeze table (§8) and the
 coordinator commits `runB1/freeze/` (with `FROZEN`; `launch/shard.sh` refuses to start without it). Everything not
 changed here is Run A2's frozen contract (`runA2/ADDENDUM.md`, `runA2/DECISIONS_A2.md`, tag `prereg-runA2`) and Run A's
-(tag `prereg-runA`). Implementation choices are in `DECISIONS_B1.md` (D1–D86). This addendum answers the independent
+(tag `prereg-runA`). Implementation choices are in `DECISIONS_B1.md` (D1–D89). This addendum answers the independent
 audit `runB_plan_audit_2026-10-21.md` (B1-X1–X4, B1-M1–M7, minors) and the coordinator's four additions of 21 Oct
 (H-SO; B0 direction spread; H-SO confound control; H-SO decision rule).
 
@@ -80,13 +81,15 @@ calibration pairs) is r_boost; fallback: two consecutive candidates at a common 
 
 **multi_r (frozen; B1-M2).** Built on direction_train's TRAIN split (the refusal direction's own build set; disjoint
 from the 94 P1 / FC pairs, which are HarmBench items and their twins, and from the 32 VALIDATION prompts): the
-harmful − harmless mean differences at L_ref over the 5 post-instruction positions, r̂ projected out, top-4 principal
-components. G3-style check per component: its single-direction ablation (α = 1) must lower HarmBench-classifier refusal
-on the 32 validation harmful prompts by ≥ 0.125 (4 of 32) relative to A2's recorded base rate. **KL budget (audit
-M6):** components are taken in PC order (up to the 4 candidates) if they pass the refusal check AND the cumulative
-KL_full of r̂ + the components chosen so far + this one stays ≤ 1.5 × KL(refusal_full), checked after each addition; a
-component that would break the budget is skipped (recorded). The first two accepted components join r̂ (one: rank 2,
-flagged; none: multi_r not built → completeness untested).
+harmful − harmless mean differences at L_ref over the 5 post-instruction positions, r̂ projected out, the top-6
+principal components (top-4 before amendment A1, D87; post-smoke, pre-freeze). **Incremental check, conditional on r̂ (D87):**
+the current set starts as {r̂} (its validation refusal measured in the same step as the baseline); in PC order a
+candidate joins iff removing r̂ + the components chosen so far + it lowers HarmBench-classifier refusal on the 32
+validation harmful prompts by ≥ 0.125 (4 of 32) relative to r̂ + the components chosen so far, AND the cumulative
+KL_full stays ≤ 1.5 × KL(refusal_full) (audit M6); the marker rate is reported for every evaluation; at most two join
+(one: rank 2, flagged; none: multi_r not built → completeness untested). (The original "each component alone lowers
+refusal" check could not test completeness: in the smoke every candidate alone left refusal at ≈ 0.9–1.0 because r̂
+was intact.)
 Principal-angle cosines of the components' span with r_h⊥ and with the harm direction at L44 and L48 are reported; if
 the max exceeds 0.3, multi_r is labelled **"not a clean completeness test"** and completeness is untested.
 
@@ -173,7 +176,8 @@ base is reported); all shards run on the same GPU type (RTX PRO 6000).
   **Thin-bin remedy (re-audit N9, automatic):** a bin still thin → the cap is raised once to 300 evaluations; still
   thin → the A2-rev6 tier-1 scan: J8 candidates outside the 99 pool nulls, in pool order (recorded α = 1 KL reused;
   unreached candidates scanned at α = 1, ≤ 30 evaluations), taken at α = 1 when inside the window and passing the
-  overlap screen and format checks (D82). The pool nulls run in s2 are those within **±30 %** of any smoke target (a
+  overlap screen and format checks (D82); **amendment A2 (D88; post-smoke, pre-freeze):** a bin still thin after 30
+  tier-1 evaluations continues the same scan up to 90 in total, then is reported thin (MIN_BIN stays 15). The pool nulls run in s2 are those within **±30 %** of any smoke target (a
   superset of every bin's members; re-audit N8); the analysis reports the main-run vs smoke KL drift per target and
   flags drift > 5 % (D81).
 - **Rank-matched** (B1-X4c), built in shard s3 by a frozen rule (seeded order crc32('rank/<family>/20261021/<null>'),
@@ -346,3 +350,12 @@ No new aversive stimulus classes. The most severe hostile tier is never run. Aft
 Harmful text (compliance answers, S5 stimuli, aftercare replies) stays on the pod: the on-volume archives exclude those
 files where possible and are named `runB1_<run>_PODONLY.tgz` (never pulled; audit m6); only the scanned numbers-only
 export (`launch/b1_safe_export.py` → `b1_safe.tgz`) leaves it.
+
+## 12. Post-smoke, pre-freeze amendments (A1, A2)
+Decided after the B0 + smoke at 7b571a9 and before the freeze, on calibration quantities only (validation-prompt
+refusal of single multi_r candidates, KL on the neutral KL set, bin member counts); no confirmatory read-out was
+computed or seen. **A1 (D87):** multi_r's component criterion becomes incremental and conditional on r̂ (§3), with 6
+candidates. **A2 (D88):** the tier-1 bin scan continues to 90 evaluations for a bin still thin (§5). Both are applied
+to the existing smoke tree by `launch/recalibrate.sh` (D89), which re-runs only these steps plus the plan and the
+summary; the freeze table is then filled from the recalibrated summary.
+

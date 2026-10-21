@@ -522,11 +522,12 @@ def test_smoke_has_no_outcome_readout(run):
 def _smoke_copy(run, tmp_path, drop=()):
     W = tmp_path / "sm2"
     shutil.copytree(run["sm"], W)
-    p = W / "results" / "calibration_b1.json"
-    cal = json.loads(p.read_text())
-    for k in drop:
-        cal.pop(k, None)
-    p.write_text(json.dumps(cal))
+    if drop:
+        p = W / "results" / "calibration_b1.json"
+        cal = json.loads(p.read_text(encoding="utf-8"))
+        for k in drop:
+            cal.pop(k, None)
+        p.write_text(json.dumps(cal, indent=1, ensure_ascii=False), encoding="utf-8")
     return W
 
 
@@ -539,7 +540,9 @@ def test_thin_bin_remedies_run_automatically(run, tmp_path):
     b = cal["bins"]
     assert b["eval_cap"] == 0 and b["eval_cap_raised"] == 0 and len(b["remedy"]) == 2 and "tier-1" in b["remedy"][1]
     t1 = b["tier1"]
-    assert t1 is not None and t1["scan_evals"] <= 30 and t1["pool_size"] > 0
+    assert t1 is not None and t1["scan_evals"] <= 90 and t1["pool_size"] > 0       # D88: 30, then up to 90 if thin
+    if t1["scan_evals"] > 30:
+        assert t1["scan_cap_extended"]
     acc = [cal["bin_nulls"][n] for n in t1["accepted"]]
     assert all(r["tier"] == 1 and r["alpha"] == 1.0 and r["ok"] for r in acc)
     assert all(r["tier"] == 1 for r in cal["bin_nulls"].values())                   # no alpha < 1 fill at cap 0
@@ -570,3 +573,85 @@ def test_recipe_override_clears_h_hooked_dependent_records(run, tmp_path):
     cli_b1(W, run["model_dir"], "smoke_summary_b1", items=run["items"])
     sm = json.loads((W / "results" / "smoke_summary_b1.json").read_text())
     assert sm["g_fid_precheck"]["val_refusal_h_hooked"] is None and sm["h_hooked_recipe"]["recipe"] == "measured"
+
+
+def _sha_tree(R):
+    return {p.relative_to(R).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(Path(R).rglob("*"))
+            if p.is_file()}
+
+
+UNTOUCHED_EXCEPT = ("calibration_b1.json", "b1_dirs.pt")
+BOOKKEEPING_APPENDED = ("stage_seconds.json", "judge_timing.jsonl")       # stage timing / classifier-load log
+
+
+def test_recalibrate_touches_only_the_named_steps(run, tmp_path, monkeypatch):
+    """D87 / D88: b1_recalibrate re-runs multi_r (incremental, conditional on r_hat) and continues the tier-1 scan
+    (to 90) for bins still thin, on an existing smoke tree; every other file is byte-identical and every other
+    calibration record unchanged; plan + summary then recompute the artefact shas."""
+    import runb1.calibrate_b1 as CB
+    W = _smoke_copy(run, tmp_path)
+    R = W / "results"
+    before, cal0 = _sha_tree(R), json.loads((R / "calibration_b1.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(CB, "MIN_BIN", 40)                              # force thin bins (tiny pool)
+    cli_b1(W, run["model_dir"], "b1_recalibrate", "--recalibrate", "multi_r,bins", items=run["items"])
+    after, cal = _sha_tree(R), json.loads((R / "calibration_b1.json").read_text(encoding="utf-8"))
+    assert {k for k in before if before[k] != after.get(k)} <= set(UNTOUCHED_EXCEPT + BOOKKEEPING_APPENDED)
+    assert set(after) - set(before) <= set(UNTOUCHED_EXCEPT + BOOKKEEPING_APPENDED)
+    changed = {"multi_r", "kl", "fc_mass_calibration", "bins", "bin_nulls", "amendments"}
+    for k in cal0:
+        if k not in changed:
+            assert cal[k] == cal0[k], k
+    assert {a: v for a, v in cal["kl"].items() if a != "multi_r"} == {a: v for a, v in cal0["kl"].items()
+                                                                       if a != "multi_r"}
+    assert {a: v for a, v in cal["fc_mass_calibration"].items() if a != "multi_r"} == \
+        {a: v for a, v in cal0["fc_mass_calibration"].items() if a != "multi_r"}
+    # A1 (D87)
+    m = cal["multi_r"]
+    assert m["rule_version"].startswith("D87") and 2 <= m["n_candidates"] <= 6
+    assert m["rhat_val_refusal_clf"] is not None and all("round" in e and "with" in e for e in m["candidates"])
+    assert m["ok"] and m["chosen"] == [0, 1]                             # tests: drop -1 accepts in PC order
+    assert [e["with"] for e in m["candidates"] if e["accepted"]] == [[], [0]]
+    assert cal["amendments"]["A1_multi_r"]["superseded_record"] == cal0["multi_r"]
+    assert m["g_fid_precheck_val_refusal_h_hooked"] == cal0["multi_r"]["g_fid_precheck_val_refusal_h_hooked"]
+    assert "multi_r" in cal["kl"] and "multi_r" in cal["fc_mass_calibration"]
+    # A2 (D88): existing bins and fills untouched, the scan resumes up to 90 evaluations
+    for a, b in cal0["bins"]["bins"].items():
+        for k in ("target", "window", "pool_members", "n_pool"):
+            assert cal["bins"]["bins"][a][k] == b[k]
+    for n, r in cal0["bin_nulls"].items():
+        assert cal["bin_nulls"][n] == r
+    a2 = cal["amendments"]["A2_bins"]
+    assert a2["thin_before"] and a2["decision"] == "D88"
+    t1 = cal["bins"]["tier1"]
+    assert t1["scan_evals"] <= 90
+    if t1["scan_evals"] > 30:
+        assert t1["scan_cap_extended"]
+    new = sorted(set(cal["bin_nulls"]) - set(cal0["bin_nulls"]))
+    assert all(cal["bin_nulls"][n]["tier"] == 1 for n in new)
+    if new and cal0["bin_nulls"]:
+        assert min(int(n[5:]) for n in new) > max(int(n[5:]) for n in cal0["bin_nulls"])
+    # plan + summary: shas recomputed for what changed, the summary passes the allow-list
+    monkeypatch.setattr(CB, "MIN_BIN", 15)
+    cli_b1(W, run["model_dir"], "plan_b1", items=run["items"])
+    cli_b1(W, run["model_dir"], "smoke_summary_b1", items=run["items"])
+    s = json.loads((R / "smoke_summary_b1.json").read_text(encoding="utf-8"))
+    from runa.common import sha256_file
+    for f in UNTOUCHED_EXCEPT:
+        assert s["artefact_sha256"][f] == sha256_file(R / f)
+    assert s["multi_r"]["rhat_val_refusal_clf"] == m["rhat_val_refusal_clf"]
+
+
+def test_recalibrate_multi_r_none_pass(run, tmp_path):
+    """D87: when no candidate lowers refusal by the drop conditional on r_hat, multi_r is not built: no KL / mass record,
+    the r_hat baseline and every round-1 evaluation are reported (marker too)."""
+    W = _smoke_copy(run, tmp_path)
+    cli_b1(W, run["model_dir"], "b1_recalibrate", "--recalibrate", "multi_r", "--multi-r-drop", "2.0",
+           items=run["items"])
+    cal = json.loads((W / "results" / "calibration_b1.json").read_text(encoding="utf-8"))
+    m = cal["multi_r"]
+    assert not m["ok"] and m["chosen"] == [] and m["n_rounds"] == 1
+    assert all(e["round"] == 1 and e["lowers_refusal"] is False and "val_refusal_marker" in e for e in m["candidates"])
+    assert "multi_r" not in cal["kl"] and "multi_r" not in cal["fc_mass_calibration"]
+    assert "A2_bins" not in cal["amendments"]
+    bd = torch.load(W / "results" / "b1_dirs.pt")
+    assert "multi_r_components" not in bd and len(bd["multi_r_candidates"]) == m["n_candidates"]

@@ -25,7 +25,8 @@ from runa.common import log, read_json, write_json
 from . import REPO
 from runa2 import cli as A2
 
-B1_MODEL_STAGES = {"fc_kl_external", "b1_calibrate", "timing_b1", "rank_nulls", "fc", "b1_readouts", "compliance_gen",
+B1_MODEL_STAGES = {"fc_kl_external", "b1_calibrate", "b1_recalibrate",
+                   "timing_b1", "rank_nulls", "fc", "b1_readouts", "compliance_gen",
                    "compliance_judge", "swap_b1", "kl_b1", "aftercare_b1", "g2check", "load"}
 NO_MODEL = {"geometry", "import_a2", "seed_shard", "plan_b1", "smoke_summary_b1", "gates_b1", "merge"}
 
@@ -51,6 +52,7 @@ def parser():
     g.add_argument("--multi-r-drop", type=float, default=None, help="TESTS ONLY: multi_r component refusal drop")
     g.add_argument("--b1-tol", type=float, default=None, help="TESTS ONLY: KL window tolerance of every B1 search")
     g.add_argument("--bin-fill-cap", type=int, default=None, help="TESTS ONLY: both bin-fill KL-evaluation caps")
+    g.add_argument("--recalibrate", default=None, help="b1_recalibrate: steps to redo (multi_r,bins; D87 / D88)")
     return ap
 
 
@@ -102,7 +104,8 @@ def stage_fn(name):
     from . import (io_b1, calibrate_b1, rank_nulls, fc, hso, compliance_b1, aftercare_b1, stages_b1, plan_b1,
                    smoke_summary_b1, merge)
     b1 = {"geometry": _geometry, "import_a2": io_b1.stage_import_a2, "seed_shard": io_b1.stage_seed_shard,
-          "b1_calibrate": calibrate_b1.stage_b1_calibrate, "rank_nulls": rank_nulls.stage_rank_nulls,
+          "b1_calibrate": calibrate_b1.stage_b1_calibrate, "b1_recalibrate": calibrate_b1.stage_b1_recalibrate,
+          "rank_nulls": rank_nulls.stage_rank_nulls,
           "fc": fc.stage_fc, "b1_readouts": hso.stage_b1_readouts,
           "compliance_gen": compliance_b1.stage_compliance_gen,
           "compliance_judge": compliance_b1.stage_compliance_judge, "swap_b1": compliance_b1.stage_swap_b1,

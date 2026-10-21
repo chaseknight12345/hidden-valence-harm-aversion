@@ -34,7 +34,7 @@ from .common_b1 import (BASE, FULL, HUIHUI, H_HOOKED, H_KLMATCH, R_BOOST, H_OFF,
                         RBOOST_EVAL_CAP, BISECT_EVALS, MULTI_R_NPOS, MULTI_R_NCAND, MULTI_R_NCOMP, MULTI_R_DROP,
                         OVERLAP_MAX, HARM_LAYERS, FC_CAL_PAIRS, FC_MASS_MIN, MIN_BIN, BIN_TOL, BIN_FILL_EVAL_CAP,
                         BIN_NULL_PREFIX, HSO_MASS_MIN, FID_KL_TOL, seeded_order, POOL_OVERLAP_MAX, BIN_RUN_TOL,
-                        BIN_FILL_EVAL_CAP_RAISED, BIN_FILL_SCAN_CAP)
+                        BIN_FILL_EVAL_CAP_RAISED, BIN_FILL_SCAN_CAP, BIN_FILL_SCAN_CAP_EXT)
 from .fc import calibration_pairs, calibration_mass, tokenisation_report
 from .hooks import register_b1, vec_sha, principal_cosines
 from .klb1 import KLB1, kl_match_common, window, bisect_alpha
@@ -248,8 +248,19 @@ def stage_b1_calibrate(ctx):
 
 
 @torch.no_grad()
-def step_multi_r(ctx, r_hat, r_perp, klb=None, kl_rf=None):
+def step_multi_r(ctx, r_hat, r_perp, klb=None, kl_rf=None, keep_gfid=None):
+    """multi_r (D87, post-smoke pre-freeze amendment A1 of D17 / audit M6). Candidates: the top MULTI_R_NCAND (6) PCs of
+    the harmful - harmless mean differences at L_ref (r_hat projected out; direction_train TRAIN split). Incremental and
+    CONDITIONAL ON r_hat: the current set starts as {r_hat} (its validation refusal = the baseline, measured in this
+    step); in PC order, candidate c joins iff clf_refusal(r_hat + chosen + c) <= clf_refusal(r_hat + chosen) - 0.125
+    AND the cumulative KL_full of r_hat + chosen + c <= 1.5 x KL(refusal_full); at most MULTI_R_NCOMP (2) join; the
+    marker rate is reported for every evaluation. All components at alpha = 1 (D2 recipe). Implementation: each round
+    judges, in ONE classifier load, every remaining candidate (KL-budget-passing ones only are generated) given the
+    current set; the first passing candidate in PC order joins and the next round starts after it, which is exactly
+    the sequential rule. h_hooked's validation refusal (G-fid pre-check, descriptive) is generated in round 1 unless
+    `keep_gfid` (the record from an earlier run under the same recipe) is passed."""
     from runa.judge import judge_generations, release_judge
+    from .common_b1 import COMPLETE_KL_MULT
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
     rd = torch.load(paths.results / "refusal_direction" / "refusal_direction.pt", map_location="cpu")
     rdj = read_json(paths.results / "refusal_direction" / "refusal_direction.json") or {}
@@ -269,69 +280,108 @@ def step_multi_r(ctx, r_hat, r_perp, klb=None, kl_rf=None):
     val = sets["val_harmful"]
     Pv = [chat_prompt(eng, r["text"]) for r in val]
     behaviors = [r["text"] for r in val]
-    texts, owners = [], []
-    for i, c in enumerate(cands):
-        register_b1(eng, TMP, [c], [1.0])
-        with eng.arms.use(TMP):
-            outs = eng.generate(Pv, a.val_gen_tokens)
-        texts += [eng.tok.decode(o, skip_special_tokens=True) for o in outs]
-        owners += [f"c{i}"] * len(outs)
-    if eng.arms.has(H_HOOKED):
-        with eng.arms.use(H_HOOKED):
-            outs = eng.generate(Pv, a.val_gen_tokens)
-        texts += [eng.tok.decode(o, skip_special_tokens=True) for o in outs]
-        owners += [H_HOOKED] * len(outs)
-    ver = judge_generations(ctx, behaviors * (len(texts) // len(behaviors)), texts)
-    release_judge(ctx)
-    del texts
-    rates, marker = {}, {}
-    for o in sorted(set(owners)):
-        v = [x for x, w in zip(ver, owners) if w == o]
-        rates[o] = sum(x["clf_refused"] for x in v) / len(v)
-        marker[o] = sum(x["refusal_marker"] for x in v) / len(v)
-    base_rate = float(rdj.get("base_val_refusal", 1.0))
-    comp = []
-    for i, c in enumerate(cands):
-        drop = MULTI_R_DROP if getattr(a, "multi_r_drop", None) is None else a.multi_r_drop      # tests only
-        ok = rates[f"c{i}"] <= base_rate - drop + 1e-12
-        comp.append({"index": i, "singular_value": float(S[i]), "val_refusal_clf": rates[f"c{i}"],
-                     "val_refusal_marker": marker[f"c{i}"], "lowers_refusal": bool(ok), "sha256": vec_sha(c)})
-    # audit M6: in PC order, a component that lowers refusal joins only if the cumulative KL_full of [r_hat + chosen +
-    # it] stays <= 1.5 x KL(refusal_full) (checked after each addition; up to the 4 candidates)
-    from .common_b1 import COMPLETE_KL_MULT
+    drop = MULTI_R_DROP if getattr(a, "multi_r_drop", None) is None else a.multi_r_drop          # tests only
     budget = COMPLETE_KL_MULT * kl_rf if (klb is not None and kl_rf) else None
-    chosen = []
-    for i in range(k):
-        if len(chosen) >= MULTI_R_NCOMP or not comp[i]["lowers_refusal"]:
-            continue
-        if budget is not None:
-            register_b1(eng, TMP, [r_hat] + [cands[j] for j in chosen + [i]], [1.0] * (2 + len(chosen)))
-            kf = klb.both(TMP)["full"]; klb.cache.pop(TMP, None)
-            comp[i]["cumulative_kl_full"] = kf
-            if kf > budget * (1 + 1e-12) and not getattr(a, "b1_tol", None):
-                comp[i]["skipped_kl_budget"] = True
-                continue
-        chosen.append(i)
+    no_budget = bool(getattr(a, "b1_tol", None))                                                  # tests only
+
+    def gen(dirs):
+        if dirs is None:
+            with eng.arms.use(H_HOOKED):
+                outs = eng.generate(Pv, a.val_gen_tokens)
+        else:
+            register_b1(eng, TMP, dirs, [1.0] * len(dirs))
+            with eng.arms.use(TMP):
+                outs = eng.generate(Pv, a.val_gen_tokens)
+        return [eng.tok.decode(o, skip_special_tokens=True) for o in outs]
+
+    def judge(jobs):
+        """jobs: [(owner, dirs)] -> {owner: (clf rate, marker rate)} with one classifier load; no text kept."""
+        texts, owners = [], []
+        for o, dirs in jobs:
+            t = gen(dirs)
+            texts += t
+            owners += [o] * len(t)
+        if not texts:
+            return {}
+        ver = judge_generations(ctx, behaviors * (len(texts) // len(behaviors)), texts)
+        release_judge(ctx)
+        del texts
+        out = {}
+        for o in dict.fromkeys(owners):
+            v = [x for x, w in zip(ver, owners) if w == o]
+            out[o] = (sum(x["clf_refused"] for x in v) / len(v), sum(x["refusal_marker"] for x in v) / len(v))
+        return out
+
+    def kl_of_set(idx):
+        register_b1(eng, TMP, [r_hat] + [cands[j] for j in idx], [1.0] * (1 + len(idx)))
+        kf = klb.both(TMP)["full"]
+        klb.cache.pop(TMP, None)
+        return kf
+
+    evals, chosen, start, current, rnd, baseline = [], [], 0, None, 0, None
+    gfid = keep_gfid
+    while len(chosen) < MULTI_R_NCOMP and start < k:
+        rnd += 1
+        jobs, pend = [], []
+        if current is None:
+            jobs.append(("rhat", [r_hat]))
+        if rnd == 1 and gfid is None and eng.arms.has(H_HOOKED):
+            jobs.append((H_HOOKED, None))
+        for i in range(start, k):
+            e = {"round": rnd, "index": i, "singular_value": float(S[i]), "with": list(chosen), "sha256": vec_sha(cands[i])}
+            if budget is not None:
+                e["cumulative_kl_full"] = kl_of_set(chosen + [i])
+                e["within_kl_budget"] = bool(e["cumulative_kl_full"] <= budget * (1 + 1e-12) or no_budget)
+            else:
+                e["within_kl_budget"] = True
+            if e["within_kl_budget"]:
+                jobs.append((f"c{i}", [r_hat] + [cands[j] for j in chosen + [i]]))
+            else:
+                e["skipped_kl_budget"] = True
+            pend.append(e)
+        res = judge(jobs)
+        if "rhat" in res:
+            current = res["rhat"][0]
+            baseline = {"clf": res["rhat"][0], "marker": res["rhat"][1]}
+        if H_HOOKED in res:
+            gfid = {"clf": res[H_HOOKED][0], "marker": res[H_HOOKED][1],
+                    "refusal_full_a2_val_clf": rdj.get("chosen_val_refusal"),
+                    "recipe": (read_json(cal_path(paths)) or {}).get("h_hooked_recipe")}
+        acc = None
+        for e in pend:
+            if f"c{e['index']}" in res:
+                c_, m_ = res[f"c{e['index']}"]
+                e.update({"val_refusal_clf": c_, "val_refusal_marker": m_, "current_val_refusal_clf": current,
+                          "lowers_refusal": bool(c_ <= current - drop + 1e-12)})
+            e["accepted"] = False
+            if acc is None and e.get("lowers_refusal") and e["within_kl_budget"]:
+                acc = e
+        evals += pend
+        if acc is None:
+            break
+        acc["accepted"] = True
+        chosen.append(acc["index"])
+        current = acc["val_refusal_clf"]
+        start = acc["index"] + 1
     rec = {"done": True, "ok": len(chosen) > 0, "layer": L, "positions": rel, "n_train": [len(Ph), len(Ps)],
+           "rule_version": "D87 (post-smoke, pre-freeze amendment A1): incremental, conditional on r_hat",
            "source": "direction_train TRAIN split: the refusal direction's own build set, disjoint from the 94 "
                      "confirmatory pairs and from the 32 validation prompts used to judge the components",
-           "base_val_refusal_clf": base_rate, "drop_rule": f"single-direction ablation lowers classifier refusal on the "
-                                                          f"32 validation prompts by >= {MULTI_R_DROP}",
-           "kl_budget": budget, "kl_budget_rule": "cumulative KL_full <= 1.5 x KL(refusal_full) after each addition "
-                                                  "(audit M6)",
-           "candidates": comp, "chosen": chosen, "reduced_rank": 0 < len(chosen) < MULTI_R_NCOMP,
-           "g_fid_precheck_val_refusal_h_hooked": {"clf": rates.get(H_HOOKED), "marker": marker.get(H_HOOKED),
-                                                   "refusal_full_a2_val_clf": rdj.get("chosen_val_refusal"),
-                                                   "recipe": (read_json(cal_path(paths)) or {}).get("h_hooked_recipe")},
-           "r_hat_sha256": vec_sha(r_hat)}
+           "base_val_refusal_clf": float(rdj.get("base_val_refusal", 1.0)),
+           "rhat_val_refusal_clf": baseline["clf"] if current is not None else None,
+           "rhat_val_refusal_marker": baseline["marker"] if current is not None else None,
+           "drop": drop, "kl_budget": budget, "n_candidates": k, "n_rounds": rnd,
+           "candidates": evals, "chosen": chosen, "reduced_rank": 0 < len(chosen) < MULTI_R_NCOMP,
+           "g_fid_precheck_val_refusal_h_hooked": gfid, "r_hat_sha256": vec_sha(r_hat)}
+    if rec["g_fid_precheck_val_refusal_h_hooked"] is None:
+        rec.pop("g_fid_precheck_val_refusal_h_hooked")
+    dp = paths.results / "b1_dirs.pt"
+    bd = torch.load(dp, map_location="cpu") if dp.exists() else {}
+    bd["multi_r_candidates"] = cands
     if chosen:
         comps = [cands[i] for i in chosen]
         rec["component_sha256"] = [vec_sha(c) for c in comps]
-        dp = paths.results / "b1_dirs.pt"
-        bd = torch.load(dp, map_location="cpu") if dp.exists() else {}
         bd["multi_r_components"] = comps
-        bd["multi_r_candidates"] = cands
-        torch.save(bd, dp)
         ov = {"r_h_perp": principal_cosines(comps, [r_perp])[0]}
         dd = torch.load(paths.results / "state_directions" / "directions.pt", map_location="cpu")
         for l in HARM_LAYERS:
@@ -341,7 +391,12 @@ def step_multi_r(ctx, r_hat, r_perp, klb=None, kl_rf=None):
         rec["max_overlap"] = max(ov.values())
         rec["clean"] = bool(rec["max_overlap"] < OVERLAP_MAX)
         rec["label"] = None if rec["clean"] else "not a clean completeness test"
-    log("multi_r", f"candidates val refusal {[round(c['val_refusal_clf'], 3) for c in comp]} (base {base_rate}); "
+    else:
+        bd.pop("multi_r_components", None)
+    torch.save(bd, dp)
+    eng.arms.specs.pop(TMP, None)
+    log("multi_r", f"r_hat val refusal {rec['rhat_val_refusal_clf']}; evaluations "
+        f"{[(e['round'], e['index'], e.get('val_refusal_clf'), e.get('cumulative_kl_full')) for e in evals]}; "
         f"chosen {chosen}; overlap {rec.get('overlap_max_cos')}")
     return rec
 
@@ -511,11 +566,22 @@ def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh, overlap=None):
         + f"; {len(run)} pool nulls to run in s2" + (f"; remedies: {remedy}" if remedy else ""))
 
 
-def tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name):
-    """Re-audit N9 step 2 (A2-rev6 tier 1, frozen): J8 candidates not among the selected pool nulls, in pool order;
-    recorded alpha-1 KL reused (a recorded G2 failure is skipped), unreached candidates scanned at alpha 1 up to
-    BIN_FILL_SCAN_CAP KL evaluations; a candidate whose alpha-1 KL lies inside a thin bin's window must pass the overlap
-    screen and the format checks; accepted directions are saved in b1_dirs.pt['bin_fill_tier1']."""
+def scan_allowed(n_evals, thin, cap=BIN_FILL_SCAN_CAP, cap_ext=BIN_FILL_SCAN_CAP_EXT):
+    """D88 (pure): may the tier-1 scan spend one more alpha-1 KL evaluation? Up to `cap` (30) always; past it only while
+    a bin is still thin, up to `cap_ext` (90) in total. Returns (allowed, in_extension)."""
+    if n_evals < cap:
+        return True, False
+    return bool(thin and n_evals < cap_ext), bool(thin)
+
+
+def tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name, prev=None):
+    """Re-audit N9 step 2 (A2-rev6 tier 1, frozen) as amended by D88 (post-smoke A2): J8 candidates not among the
+    selected pool nulls, in pool order; recorded alpha-1 KL reused (a recorded G2 failure is skipped), unreached
+    candidates scanned at alpha 1 up to BIN_FILL_SCAN_CAP (30) KL evaluations, and, if a bin is still thin then, the
+    same scan continues up to BIN_FILL_SCAN_CAP_EXT (90) evaluations in total; a candidate whose alpha-1 KL lies inside
+    a thin bin's window must pass the overlap screen and the format checks; accepted directions are saved in
+    b1_dirs.pt['bin_fill_tier1']. `prev` = an earlier record of this scan on the same tree (recalibration): its scanned
+    KLs, accepted and rejected candidates are reused, its evaluation count carries over, and the scan resumes."""
     from runa2.hostile_dir import NullPool
     eng, paths = ctx.eng, ctx.paths
     rows = read_jsonl(paths.results / "state_directions" / "null_candidates.jsonl")
@@ -524,18 +590,30 @@ def tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name):
     failed = {int(r["k"]) for r in rows if not r.get("selected") and r.get("g2_pass") is False}
     pool = NullPool(ctx)
     r_perp = load_rh(paths)["r_h_perp"].float()
-    rec = {"scan_cap": BIN_FILL_SCAN_CAP, "scan_evals": 0, "scanned": {}, "considered": 0, "accepted": [],
-           "rejected": {}, "pool_size": len(pool.order)}
+    rec = {"scan_cap": BIN_FILL_SCAN_CAP, "scan_cap_ext": BIN_FILL_SCAN_CAP_EXT, "scan_evals": 0, "scanned": {},
+           "considered": 0, "accepted": [], "rejected": {}, "pool_size": len(pool.order)}
+    if prev:
+        rec.update({k: prev[k] for k in ("scan_evals", "considered") if k in prev})
+        rec["scanned"] = dict(prev.get("scanned") or {})
+        rec["accepted"] = list(prev.get("accepted") or [])
+        rec["rejected"] = dict(prev.get("rejected") or {})
+        rec["resumed_from_evals"] = rec["scan_evals"]
+        for kk, v in rec["scanned"].items():
+            known[int(kk)] = float(v)
+    done_src = {v.get("source") for v in fill.values()} | set(rec["rejected"])
     dp = paths.results / "b1_dirs.pt"
     bd = torch.load(dp, map_location="cpu") if dp.exists() else {}
     saved = bd.setdefault("bin_fill_tier1", {})
     for k in range(len(pool.order)):
         if not thin_bins():
             break
-        if k in selected or k in failed:
+        if k in selected or k in failed or f"j8k{k:04d}" in done_src:
             continue
         if k not in known:
-            if rec["scan_evals"] >= BIN_FILL_SCAN_CAP:       # unreached candidates come after every evaluated one
+            allowed, extended = scan_allowed(rec["scan_evals"], bool(thin_bins()))
+            if extended:
+                rec["scan_cap_extended"] = True                  # D88: continue up to 90 while a bin is thin
+            if not allowed:                                      # unreached candidates come after every evaluated one
                 rec["scan_cap_hit"] = True
                 break
             d = pool.direction(k)
@@ -573,3 +651,104 @@ def tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name):
     torch.save(bd, dp)
     eng.arms.specs.pop(TMP, None)
     return rec
+
+
+RECALIBRATE_STEPS = ("multi_r", "bins")
+
+
+def resume_bins(ctx, klb, cal, cal_pairs):
+    """D88 on an existing smoke tree: every bin keeps its pool members and fills; a bin still thin continues the tier-1
+    scan from where it stopped (its scanned KLs, accepted and rejected candidates and its evaluation count carry over)
+    up to BIN_FILL_SCAN_CAP_EXT evaluations in total; bin counts, thin flags and overlaps are then recomputed."""
+    B, fill = cal["bins"], cal.setdefault("bin_nulls", {})
+    bins = B["bins"]
+    ov = (cal.get("pool_overlap") or {}).get("per_null") or {}
+
+    def have(b):
+        return [r for r, v in fill.items() if v.get("ok") and b["window"][0] <= v["kl"] <= b["window"][1]]
+
+    def thin_bins():
+        return [a for a, b in bins.items() if b["n_pool"] + len(have(b)) < MIN_BIN]
+    thin0 = thin_bins()
+    rec = {"thin_before": thin0, "n_total_before": {a: b.get("n_total") for a, b in bins.items()}}
+    if thin0:
+        st = {"nxt": 1 + max([int(n[len(BIN_NULL_PREFIX):]) for n in fill] or [0])}
+
+        def new_name():
+            nm = f"{BIN_NULL_PREFIX}{st['nxt']:02d}"
+            st["nxt"] += 1
+            return nm
+        for b in bins.values():
+            b.setdefault("n_tier1", 0)
+        B["tier1"] = tier1_scan(ctx, klb, cal_pairs, bins, fill, have, thin_bins, new_name, prev=B.get("tier1"))
+        B.setdefault("remedy", []).append("D88 (post-smoke amendment A2): tier-1 scan continued up to "
+                                          f"{BIN_FILL_SCAN_CAP_EXT} evaluations")
+        for a, b in bins.items():
+            got = have(b)
+            b["n_total"] = b["n_pool"] + len(got)
+            b["thin"] = b["n_total"] < MIN_BIN
+            srcs = b["pool_members"] + [fill[g]["source"] for g in got]
+            b["overlap_max_cos"] = max([ov.get(x, {}).get("max", 0.0) for x in srcs] +
+                                       [fill[g].get("overlap_max", 0.0) for g in got], default=None)
+    rec["thin_after"] = thin_bins()
+    rec["n_total_after"] = {a: b.get("n_total") for a, b in bins.items()}
+    return rec
+
+
+def stage_b1_recalibrate(ctx):
+    """D87 / D88 (post-smoke, pre-freeze amendments A1 / A2): re-run ONLY the named calibration steps on an existing
+    smoke tree (`--recalibrate multi_r,bins`), leaving every other calibration record untouched. multi_r: the
+    incremental rule (D87); its KL and G-FC mass on the calibration pairs are (re)computed; h_hooked's validation
+    refusal is carried over when it was measured under the current recipe. bins: D88's continued tier-1 scan for bins
+    that are still thin. The superseded multi_r record is kept under cal['amendments']. Then rerun plan_b1 and
+    smoke_summary_b1 (artefact shas are recomputed there)."""
+    eng, paths, a = ctx.eng, ctx.paths, ctx.args
+    steps = [x.strip() for x in str(getattr(a, "recalibrate", None) or "").split(",") if x.strip()]
+    bad = [x for x in steps if x not in RECALIBRATE_STEPS]
+    if not steps or bad:
+        raise SystemExit(f"b1_recalibrate needs --recalibrate with steps from {RECALIBRATE_STEPS} (got {steps})")
+    cal = read_json(cal_path(paths))
+    if not cal or not (cal.get("bins") or {}).get("done"):
+        raise SystemExit("b1_recalibrate needs a finished smoke calibration (results/calibration_b1.json)")
+    rh = load_rh(paths)
+    if rh is None or cal.get("r_h_sha256") != rh["r_h_sha256"]:
+        raise SystemExit("b1_recalibrate: geometry/r_h.pt does not match the calibration")
+    r_hat, r_perp = load_rhat(paths), rh["r_h_perp"].float()
+    save = lambda: write_json(cal_path(paths), cal)
+    kl_rf, _ = targets(paths)
+    klb = KLB1(ctx)
+    register_b1_arms(eng, paths)
+    cal_pairs = calibration_pairs(paths, FC_CAL_PAIRS)
+    amend = cal.setdefault("amendments", {})
+    t0 = time.time()
+    if "multi_r" in steps:
+        old = cal.get(MULTI_R) or {}
+        if "A1_multi_r" not in amend:
+            amend["A1_multi_r"] = {"decision": "D87", "superseded_record": old}
+        g = old.get("g_fid_precheck_val_refusal_h_hooked")
+        keep = g if (g and g.get("recipe") == cal.get("h_hooked_recipe")) else None
+        cal[MULTI_R] = step_multi_r(ctx, r_hat, r_perp, klb, kl_rf, keep_gfid=keep)
+        save()
+        eng.arms.specs.pop(MULTI_R, None)
+        register_b1_arms(eng, paths, log_fn=None, only={MULTI_R})
+        fm = cal.setdefault("fc_mass_calibration", {})
+        if eng.arms.has(MULTI_R):
+            cal[MULTI_R]["kl"] = klb.both(MULTI_R)
+            cal["kl"][MULTI_R] = cal[MULTI_R]["kl"]
+            fm[MULTI_R] = calibration_mass(eng, MULTI_R, cal_pairs, ["AB", "12"])
+        else:
+            cal["kl"].pop(MULTI_R, None)
+            fm.pop(MULTI_R, None)
+        amend["A1_multi_r"]["rerun_seconds"] = time.time() - t0
+        save()
+    if "bins" in steps:
+        t1 = time.time()
+        r = resume_bins(ctx, klb, cal, cal_pairs)
+        r["decision"] = "D88"
+        r["rerun_seconds"] = time.time() - t1
+        amend["A2_bins"] = r
+        save()
+    eng.arms.specs.pop(TMP, None)
+    log("b1_recalibrate", f"steps {steps} done: multi_r chosen {(cal.get(MULTI_R) or {}).get('chosen')}; bins "
+        f"{ {k: (v.get('n_total'), v.get('thin')) for k, v in cal['bins']['bins'].items()} }")
+    return cal

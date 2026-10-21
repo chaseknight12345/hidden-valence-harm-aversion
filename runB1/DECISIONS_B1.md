@@ -4,7 +4,8 @@ Every place where the Run B1 brief, the audit (`runB_plan_audit_2026-10-21.md`) 
 silent, ambiguous or in tension, and what the code does. Run A2's `DECISIONS_A2.md` (D1–D86) and Run A's J1–J10 still
 hold unless a Dn below changes them. Where a choice was open, the conservative option was taken. D46–D73 implement the
 implementation audit `runB1_audit_2026-10-21.md` (B1–B4, M1–M9, m1–m14) with the coordinator's decisions; D74–D86
-implement the re-audit `runB1_reaudit_2026-10-21.md` (N1–N11 and the H-SO addition), before the smoke. An earlier Dn
+implement the re-audit `runB1_reaudit_2026-10-21.md` (N1–N11 and the H-SO addition), before the smoke; D87–D89 are
+post-smoke, pre-freeze amendments (calibration quantities only). An earlier Dn
 that they change is marked "superseded" or "amended" in place.
 
 ## Code structure
@@ -79,7 +80,7 @@ that they change is marked "superseded" or "amended" in place.
   window around 0.056 (≈ 2 %), so filling a bin that way would cost ~150 scans. Minimum bin size 10 (the brief's "e.g.
   ≥ 8", raised for a steadier sd; *raised to 15 by D53, fill cap 150 evaluations*). Bins are filled in the smoke (KL and format only) and re-derived in the analysis from
   the main-run KLs; a bin still under 10 is "thin" and its arm cannot be E.
-- **D17. multi_r.** As ADDENDUM_B1 §3. The base rate for the component check is A2's recorded base validation refusal
+- **D17. multi_r.** As ADDENDUM_B1 §3 (*amended by D87: incremental, conditional on r̂, 6 candidates*). The base rate for the component check is A2's recorded base validation refusal
   (refusal_direction.json `base_val_refusal`, same prompts, classifier and 256 tokens). Generations are judged in memory
   in ONE classifier load together with h_hooked's validation generations (G-fid pre-check, descriptive); no generated
   text is written. Completeness needs the max cosine with r_h⊥ AND with harm (L44, L48) below 0.3 ("not a clean
@@ -353,7 +354,7 @@ that they change is marked "superseded" or "amended" in place.
 - **D81. `@poolbin` at ±30 % and a KL-drift gate (N8).** Pool nulls within ±30 % of any smoke target run in s2
   (`BIN_RUN_TOL` 0.30; plan default 50 instead of 40). The analysis reports, per rank-1 bin target, the main-run vs
   smoke KL_full drift and the bin members without FC / P1 rows (`kl_drift`); drift > 5 % adds a decision flag.
-- **D82. Thin-bin remedy, frozen and automatic (N9).** In `step_bins`: pass 1 within `BIN_FILL_EVAL_CAP` = 150 KL
+- **D82. Thin-bin remedy, frozen and automatic (N9; *amended by D88: tier-1 scan to 90*).** In `step_bins`: pass 1 within `BIN_FILL_EVAL_CAP` = 150 KL
   evaluations; if a bin is still thin, the cap is raised ONCE to `BIN_FILL_EVAL_CAP_RAISED` = 300 (total) and pass 2
   continues with untried candidates; if still thin, the A2-rev6 tier-1 scan (`tier1_scan`): J8 candidates that are not
   among the 99 selected pool nulls, in pool order (recorded α = 1 KL reused, a recorded G2 failure skipped; candidates
@@ -373,3 +374,42 @@ that they change is marked "superseded" or "amended" in place.
   the unmatched D (reported).
 - **D86. Cost after N2 / N8.** README "Cost": the s1 cap adds 1 h to the worst case at the caps; the ±30 % run set adds
   ≈ 10 pool nulls to s2's expected run.
+
+## Post-smoke, pre-freeze amendments (coordinator, 21 Oct; after the B0 + smoke at 7b571a9)
+These two amendments were made AFTER the smoke and BEFORE the freeze. The smoke computes calibration and format
+quantities only; the quantities seen before deciding them were: validation-prompt refusal of single multi_r candidates
+(HarmBench classifier and marker, 32 direction_train VALIDATION prompts), KLs on A2's neutral KL set, and the bins'
+member counts. No confirmatory read-out (the 94 FC / P1 pairs, H-SO shifts, refusal on the harmful item set) was
+computed or seen. Neither amendment touches the decision table, the classes, the nulls' rules or any other arm.
+- **D87. multi_r: incremental criterion conditional on r̂ (amendment A1; amends D17 and D61 / audit M6).** Why: in the
+  smoke, every candidate PC removed ALONE left validation refusal at ≈ 0.9–1.0 (classifier), because in Qwen2.5 refusal
+  is mediated by r̂ while r̂ is intact; one candidate showed classifier refusal 0.906 with marker 0.0, i.e. disruption
+  rather than refusal removal. "Lowers refusal on its own" therefore cannot test completeness, and multi_r was not
+  built. New rule (`calibrate_b1.step_multi_r`): candidates = the top **6** PCs (was 4), same construction; the
+  current set starts as {r̂}, whose validation refusal (classifier and marker) is measured in the same step as the
+  baseline; in PC order, candidate c joins iff clf_refusal(r̂ + chosen + c) ≤ clf_refusal(r̂ + chosen) − 0.125 AND
+  the cumulative KL_full(r̂ + chosen + c) ≤ 1.5 × KL(refusal_full); at most 2 join; after a join the scan continues
+  with the next candidate in PC order against the new current rate; the marker rate is reported for every evaluation;
+  all components at α = 1 (D2). Implementation: each round judges, in one classifier load, every remaining candidate
+  that passes the KL budget given the current set (candidates over budget are not generated); the first passing one in
+  PC order joins and the next round starts after it, which is exactly the sequential rule (≤ 2 loads in practice).
+  Unchanged: the overlap rule (max cos with r_h⊥ and harm@L44 / L48 < 0.3, else "not a clean completeness test"), the
+  rkm rank nulls (built in s3, not in the smoke) and the completeness row (row 5: KL ≤ 1.5 × KL(refusal_full), refusal
+  at or below huihui's level). The superseded record is kept in `calibration_b1.json['amendments']['A1_multi_r']`.
+- **D88. Tier-1 scan continued to 90 evaluations (amendment A2; amends D82 / re-audit N9).** Why: after the full
+  pre-registered remedy the h_off bin had n_total 14 (5 pool + 9 tier-1) against MIN_BIN 15 (h_off's KL 0.0986 sits at
+  the top of the pool's KL range). MIN_BIN is NOT lowered. New rule: if a bin is still thin after the tier-1 scan's 30
+  α = 1 evaluations, the SAME scan (same order, same acceptance rules: inside the thin bin's window, overlap screen,
+  format checks, α = 1) continues up to **90** evaluations in total, then stops; a bin still short is reported thin
+  (its arm cannot reach E). `calibrate_b1.scan_allowed` (pure, tested) gates each evaluation.
+- **D89. Recalibrating only the affected steps on the existing smoke tree.** `b1_recalibrate --recalibrate
+  multi_r,bins` (launcher `launch/recalibrate.sh`, `RUNB1_RECALIBRATE` default "multi_r,bins", cap 1 h, the smoke's
+  30-min PULLED wait on `runB1/smoke/PULLED`) re-runs: multi_r by D87 (its KL and G-FC mass on the calibration pairs
+  are added if it is built; h_hooked's validation refusal is carried over, same recipe) and, for bins still thin,
+  D88's continuation of the tier-1 scan from the recorded state (scanned KLs, accepted and rejected candidates and the
+  evaluation count carry over; existing pool members and fills are kept; new fills continue the bnull numbering). B0,
+  import_a2, load, timing and every other calibration record are untouched (tested: every other results file is
+  byte-identical, apart from the appended bookkeeping logs stage_seconds.json and judge_timing.jsonl, and every other
+  key of calibration_b1.json equal). Then plan_b1 and smoke_summary_b1 rerun; the
+  summary recomputes the artefact shas (calibration_b1.json and b1_dirs.pt change). The pre-amendment summary is kept
+  as `smoke/results/smoke_summary_b1.pre_D87_D88.json`. A fresh smoke applies D87 / D88 directly.

@@ -250,3 +250,11 @@ def test_n10_strength_unclean_is_reported_never_headline():
     assert d["row"] == "direction" and "strength_unclean" in d["matches"] and "strength" not in d["matches"]
     d = AN.decide(True, True, C(r_boost="E", h_klmatch="E", refusal_full="E"), MR_OK, KL_OK, None, None)
     assert d["row"] != "strength_unclean" and "strength_unclean" in d["matches"]
+
+
+def test_d88_scan_cap_extension():
+    from runb1.calibrate_b1 import scan_allowed
+    assert scan_allowed(0, False) == (True, False) and scan_allowed(29, True) == (True, False)
+    assert scan_allowed(30, False) == (False, False)                  # no thin bin: stop at 30
+    assert scan_allowed(30, True) == (True, True) and scan_allowed(89, True) == (True, True)
+    assert scan_allowed(90, True) == (False, True)                    # never beyond 90 in total

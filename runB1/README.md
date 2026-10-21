@@ -3,7 +3,7 @@
 Why does huihui's abliteration erase about half of Qwen2.5's harmful-vs-benign self-report gap while our refusal
 ablation (Run A2's refusal_full) leaves it intact? B1 separates **direction** (huihui's r_h vs our r̂), **strength** (KL
 0.056 vs 0.021) and **completeness** (a 3-D refusal subspace) with a forced-choice read-out, a fidelity gate and a frozen
-decision table. Contract: `ADDENDUM_B1.md`; implementation decisions: `DECISIONS_B1.md` (D1–D86); audits answered:
+decision table. Contract: `ADDENDUM_B1.md`; implementation decisions: `DECISIONS_B1.md` (D1–D89); audits answered:
 `runB_plan_audit_2026-10-21.md` (B1-X1–X4, B1-M1–M7) and the implementation audit `runB1_audit_2026-10-21.md` (B1–B4,
 M1–M9, m1–m14; D46–D73) and its re-audit `runB1_reaudit_2026-10-21.md` (N1–N11; D74–D86).
 
@@ -15,8 +15,8 @@ M1–M9, m1–m14; D46–D73) and its re-audit `runB1_reaudit_2026-10-21.md` (N1
   `aftercare_b1.py`, `stages_b1.py` (KL, gates, timing), `io_b1.py` (import / seeding), `plan_b1.py` (shard plan, cost),
   `merge.py`, `smoke_summary_b1.py` (allow-listed freeze table), `cli.py`.
 - `analysis/prereg_analysis_b1.py` — the frozen analysis (classes, nulls, Holm, G-FC, G-fid, decision table, H-SO).
-- `launch/` — `b0.sh`, `smoke.sh`, `shard.sh` (SHARD=s1|s2|s3), `merge.sh`, `lib.sh`, `b1_safe_export.py`.
-- `tests/` — CPU tests on tiny random models and synthetic benign text (117 tests).
+- `launch/` — `b0.sh`, `smoke.sh`, `recalibrate.sh`, `shard.sh` (SHARD=s1|s2|s3), `merge.sh`, `lib.sh`, `b1_safe_export.py`.
+- `tests/` — CPU tests on tiny random models and synthetic benign text (120 tests).
 - `freeze/` — filled after the smoke review (see its README); `FROZEN` gates the shards.
 
 ## Sequence (pods are created and stopped by the coordinator; every launcher self-stops)
@@ -31,6 +31,11 @@ GPU pods are RTX PRO 6000 (96 GB) in the volume's datacenter (one GPU type for e
    (re-audit N4)" (per-writer α outside (0, 3]: the measured recipe is unusable), decide before the freeze; "THIN BINS"
    lists bins still under 15 after the frozen remedies (their arms cannot reach E). For the G-fid miss, to apply the measured recipe, relaunch the smoke (B0 is skipped; the calibration is redone):
    `cd /workspace/hva/runB1 && RUNB1_H_HOOKED_RECIPE=measured nohup bash launch/smoke.sh > smoke_nohup2.out 2>&1 &`
+1b. **Post-smoke amendments A1 / A2 (D87–D89), on the same smoke pod and tree:**
+   `cd /workspace/hva/runB1 && nohup bash launch/recalibrate.sh > recal_nohup.out 2>&1 &`
+   (re-runs only multi_r and the thin bins' tier-1 scan, then plan_b1 and smoke_summary_b1; cap 1 h; waits 30 min for
+   `runB1/smoke/PULLED`; `RUNB1_RECALIBRATE=bins` or `=multi_r` restricts it; the old summary is kept as
+   `smoke/results/smoke_summary_b1.pre_D87_D88.json`).
 2. **Freeze:** review the summary, fill ADDENDUM_B1 §8, copy it to `freeze/smoke_summary_b1_reviewed.json` (it pins the
    smoke artefacts' sha256; `seed_shard` refuses a mismatch), touch `freeze/FROZEN`, commit, tag `prereg-runB1`, push
    the code to the volume.

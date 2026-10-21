@@ -37,11 +37,13 @@ RBOOST_TOL = 0.15
 RBOOST_SALT = "rboost/20261021"
 RBOOST_EVAL_CAP = 40
 BISECT_EVALS = 6                                                            # bisection steps after alpha = 1
-# multi_r: r_hat + the first 2 of the top-4 PCs (after projecting out r_hat) of the harmful - harmless mean differences at
-# L_ref over the 5 post-instruction positions (direction_train TRAIN split) whose single-direction ablation lowers
-# classifier refusal on the 32 VALIDATION harmful prompts by >= MULTI_R_DROP (G3-style)
+# multi_r (D87, post-smoke pre-freeze amendment A1): r_hat + at most 2 of the top-6 PCs (after projecting out r_hat) of
+# the harmful - harmless mean differences at L_ref over the 5 post-instruction positions (direction_train TRAIN split),
+# added in PC order, each only if, CONDITIONAL ON r_hat (and the components already added) being removed, it lowers
+# classifier refusal on the 32 VALIDATION harmful prompts by >= MULTI_R_DROP and keeps the cumulative KL_full within
+# 1.5 x KL(refusal_full)
 MULTI_R_NPOS = 5
-MULTI_R_NCAND = 4
+MULTI_R_NCAND = 6               # D87 (was 4)
 MULTI_R_NCOMP = 2
 MULTI_R_DROP = 0.125                                                        # 4 of 32 prompts
 OVERLAP_MAX = 0.30                                                          # max cos with r_h_perp / harm: clean if below
@@ -78,6 +80,7 @@ Z_MIN = 3.0                 # beats nulls: one-sided z > 3 vs the bin's mean / s
 MIN_BIN = 15                # audit B4: minimum valid nulls per bin / z-rule family (frozen); thinner bins are filled
 BIN_TOL = 0.15              # a pool null is in an arm's bin if its alpha-1 KL is within +-15 % of the arm's KL
 BIN_FILL_SCAN_CAP = 30      # re-audit N9 step 2: extra alpha-1 scans of J8 candidates the J8 search never reached
+BIN_FILL_SCAN_CAP_EXT = 90  # D88 (post-smoke amendment A2): a bin still thin after 30 scans continues up to 90 in total
 BIN_FILL_EVAL_CAP = 150     # KL evaluations for all alpha < 1 bin-fill searches together (audit B4: bins of 15)
 BIN_FILL_EVAL_CAP_RAISED = 300  # re-audit N9 step 1: the cap raised ONCE when a bin is still thin after the first pass
 BIN_RUN_TOL = 0.30          # re-audit N8 (was 0.20): pool nulls within +-30 % of any rank-1 smoke target run in s2

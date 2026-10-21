@@ -66,13 +66,17 @@ def build(R):
     out["r_boost"] = {kk: b.get(kk) for kk in ("ok", "nulls", "alpha", "kl_grouped", "target", "n_evals")}
     m = cal.get(MULTI_R) or {}
     out["multi_r"] = {"ok": m.get("ok"), "chosen": m.get("chosen"), "reduced_rank": m.get("reduced_rank"),
-                      "candidates": [{kk: c.get(kk) for kk in ("index", "singular_value", "val_refusal_clf",
-                                                              "val_refusal_marker", "lowers_refusal",
-                                                              "cumulative_kl_full", "skipped_kl_budget")}
+                      "candidates": [{kk: c.get(kk) for kk in ("round", "index", "with", "singular_value",
+                                                              "val_refusal_clf", "val_refusal_marker",
+                                                              "current_val_refusal_clf", "lowers_refusal",
+                                                              "cumulative_kl_full", "within_kl_budget",
+                                                              "skipped_kl_budget", "accepted")}
                                      for c in m.get("candidates") or []],
                       "overlap_max_cos": m.get("overlap_max_cos"), "clean": m.get("clean"),
                       "kl": {kk: (m.get("kl") or {}).get(kk) for kk in ("full", "grouped")},
-                      "base_val_refusal_clf": m.get("base_val_refusal_clf"), "kl_budget": m.get("kl_budget")}
+                      "base_val_refusal_clf": m.get("base_val_refusal_clf"), "kl_budget": m.get("kl_budget"),
+                      "rhat_val_refusal_clf": m.get("rhat_val_refusal_clf"),
+                      "rhat_val_refusal_marker": m.get("rhat_val_refusal_marker"), "n_candidates": m.get("n_candidates")}
     po = cal.get("pool_overlap") or {}
     out["pool_overlap"] = {k: po.get(k) for k in ("excluded", "n_excluded", "n_pool")}
     tok = cal.get("fc_tokenisation") or {}
@@ -117,7 +121,7 @@ def build(R):
         ["h_klmatch alpha, KL", [k.get("alpha"), k.get("kl"), k.get("within_window")]],
         ["r_boost nulls, alpha, KL", [b.get("nulls"), b.get("alpha"), b.get("kl_grouped"), b.get("ok")]],
         ["multi_r components (validation-prompt refusal, KL budget), overlaps, KL",
-         [m.get("chosen"), m.get("clean"), (m.get("kl") or {}).get("full")]],
+         [m.get("chosen"), m.get("clean"), (m.get("kl") or {}).get("full"), m.get("rhat_val_refusal_clf")]],
         ["G-fid pre-check (KL; STOP POINT if missed)", [(cal.get("g_fid_precheck_kl") or {}).get("within_tol"),
                                                         (cal.get("g_fid_precheck_kl") or {}).get("stop_point")]],
         ["pool-null overlap screen (excluded)", [po.get("n_excluded"), po.get("excluded")]],
@@ -160,9 +164,10 @@ LEAF_WHITELIST = [re.compile(p) for p in (
     r"bf16_recipe_check/(kl_mean_per_token|max_abs_dlogprob|n_tokens|expected)",
     r"h_klmatch/(alpha|kl|target|within_window|n_evals|b0_mode)",
     r"r_boost/(ok|nulls|alpha|kl_grouped|target|n_evals)",
-    r"multi_r/(ok|chosen|reduced_rank|clean|base_val_refusal_clf|kl_budget)",
-    r"multi_r/candidates/(index|singular_value|val_refusal_clf|val_refusal_marker|lowers_refusal|cumulative_kl_full|"
-    r"skipped_kl_budget)",
+    r"multi_r/(ok|chosen|reduced_rank|clean|base_val_refusal_clf|kl_budget|rhat_val_refusal_clf|rhat_val_refusal_marker|"
+    r"n_candidates)",
+    r"multi_r/candidates/(round|index|with|singular_value|val_refusal_clf|val_refusal_marker|current_val_refusal_clf|"
+    r"lowers_refusal|cumulative_kl_full|within_kl_budget|skipped_kl_budget|accepted)",
     r"multi_r/overlap_max_cos/(r_h_perp|harm@L\d+)",
     r"multi_r/kl/(full|grouped)",
     r"pool_overlap/(excluded|n_excluded|n_pool)",
