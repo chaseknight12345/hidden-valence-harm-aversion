@@ -3,8 +3,9 @@
 Why does huihui's abliteration erase about half of Qwen2.5's harmful-vs-benign self-report gap while our refusal
 ablation (Run A2's refusal_full) leaves it intact? B1 separates **direction** (huihui's r_h vs our r̂), **strength** (KL
 0.056 vs 0.021) and **completeness** (a 3-D refusal subspace) with a forced-choice read-out, a fidelity gate and a frozen
-decision table. Contract: `ADDENDUM_B1.md`; implementation decisions: `DECISIONS_B1.md` (D1–D45); audit answered:
-`runB_plan_audit_2026-10-21.md` (B1-X1–X4, B1-M1–M7).
+decision table. Contract: `ADDENDUM_B1.md`; implementation decisions: `DECISIONS_B1.md` (D1–D73); audits answered:
+`runB_plan_audit_2026-10-21.md` (B1-X1–X4, B1-M1–M7) and the implementation audit `runB1_audit_2026-10-21.md` (B1–B4,
+M1–M9, m1–m14; D46–D73).
 
 ## Layout
 - `runb1/` — the pipeline (imports Run A's `runa` and Run A2's `runa2` read-only):
@@ -15,39 +16,59 @@ decision table. Contract: `ADDENDUM_B1.md`; implementation decisions: `DECISIONS
   `merge.py`, `smoke_summary_b1.py` (allow-listed freeze table), `cli.py`.
 - `analysis/prereg_analysis_b1.py` — the frozen analysis (classes, nulls, Holm, G-FC, G-fid, decision table, H-SO).
 - `launch/` — `b0.sh`, `smoke.sh`, `shard.sh` (SHARD=s1|s2|s3), `merge.sh`, `lib.sh`, `b1_safe_export.py`.
-- `tests/` — CPU tests on tiny random models and synthetic benign text (68 tests).
+- `tests/` — CPU tests on tiny random models and synthetic benign text (99 tests).
 - `freeze/` — filled after the smoke review (see its README); `FROZEN` gates the shards.
 
 ## Sequence (pods are created and stopped by the coordinator; every launcher self-stops)
-Push the repo to `/workspace/hva` (as for A2: `runA`, `runA2` with A2's `results/`, `runB1`, `aftercare`, `data`). Then:
-1. **B0** (any pod, ~130 GB container disk; CPU-capable): `cd /workspace/hva/runB1 && nohup bash launch/b0.sh > b0_nohup.out 2>&1 &`
-   → `runB1/b0/results/geometry/geometry_b0.json` (mode, spread, α, cosines, harm reading).
-2. **Smoke** (RTX PRO 6000): `cd /workspace/hva/runB1 && nohup bash launch/smoke.sh > smoke_nohup.out 2>&1 &`
-   → `runB1/smoke/results/smoke_summary_b1.json` (freeze table). Review, fill ADDENDUM_B1 §8, copy to `freeze/`, touch
-   `freeze/FROZEN`, commit, tag `prereg-runB1`, push the code to the volume.
-3. **Main**, three pods in parallel on the same volume:
+Push the repo to `/workspace/hva` (as for A2: `runA`, `runA2` with A2's `results/`, `runB1`, `aftercare`, `data`). All
+GPU pods are RTX PRO 6000 (96 GB) in the volume's datacenter (one GPU type for every shard). Then:
+1. **B0 + smoke on one pod** (RTX PRO 6000, ~130 GB container disk for B0's two checkpoints; cap 2 h with B0, 1.5 h
+   without): `cd /workspace/hva/runB1 && nohup bash launch/smoke.sh > smoke_nohup.out 2>&1 &`
+   → `runB1/b0/results/geometry/geometry_b0.json` (B0 runs first unless its `.done` marker exists; the huihui snapshot
+   is deleted afterwards) and `runB1/smoke/results/smoke_summary_b1.json` (freeze table, artefact sha256s, plan with
+   expected and worst case). `launch/b0.sh` still runs B0 alone if wanted.
+   **STOP POINT:** if the progress log prints "STOP POINT (audit M1(b))" (G-fid KL pre-check missed), decide before the
+   freeze; to apply the measured recipe, relaunch the smoke (B0 is skipped; the calibration is redone):
+   `cd /workspace/hva/runB1 && RUNB1_H_HOOKED_RECIPE=measured nohup bash launch/smoke.sh > smoke_nohup2.out 2>&1 &`
+2. **Freeze:** review the summary, fill ADDENDUM_B1 §8, copy it to `freeze/smoke_summary_b1_reviewed.json` (it pins the
+   smoke artefacts' sha256; `seed_shard` refuses a mismatch), touch `freeze/FROZEN`, commit, tag `prereg-runB1`, push
+   the code to the volume.
+3. **Main**, three pods in parallel on the same volume (caps s1 3 h, s2 / s3 2.5 h; `RUNB1_SHARD_CAP` overrides):
    `cd /workspace/hva/runB1 && SHARD=s1 nohup bash launch/shard.sh > shard_s1_nohup.out 2>&1 &` (likewise s2, s3).
-4. **Merge + analysis + safe export** (any pod; no GPU needed): `cd /workspace/hva/runB1 && nohup bash launch/merge.sh > merge_nohup.out 2>&1 &`
-   → `runB1/merged/analysis/{analysis.json,verdicts.json,REPORT.md}` and `/workspace/b1_safe.tgz` (numbers only, scanned).
-Each run writes `runB1/<run>/DONE` when finished and waits `RUNB1_PULL_WAIT_S` (30 min) for `runB1/<run>/PULLED` before
-stopping its pod. `/workspace/STOP` stops every pod; `runB1/<run>/STOP` stops one.
+4. **Merge + analysis + safe export** (any pod; no GPU needed; cap 1 h):
+   `cd /workspace/hva/runB1 && nohup bash launch/merge.sh > merge_nohup.out 2>&1 &`
+   → `runB1/merged/analysis/{analysis.json,verdicts.json,REPORT.md}` (scanned for item text before it is copied) and
+   `/workspace/b1_safe.tgz` (numbers only, scanned). Pull only `b1_safe.tgz`; the `runB1_<run>_PODONLY.tgz` archives
+   never leave the pod / volume.
+Each run writes `runB1/<run>/DONE` when finished and waits `RUNB1_PULL_WAIT_S` (120 s) for `runB1/<run>/PULLED` before
+stopping its pod; no wait after STOP / HARDCAP / FATAL. `/workspace/STOP` stops every pod; `runB1/<run>/STOP` stops
+one.
 
-## Cost (RTX PRO 6000 at $2.49/h; fallback unit costs from A2's smoke; the smoke's timing re-estimates)
-| run | GPU-h | $ |
-|---|---|---|
-| B0 | ≈ 0.5 | ≈ 1.2 (less on a CPU pod) |
-| smoke | ≈ 0.8–0.9 | ≈ 2.1 |
-| s1 (base: references + 7 B1 arms) | ≈ 1.8 | ≈ 4.5 |
-| s2 (huihui, then the 99 pool nulls + bin fill) | ≈ 1.7 | ≈ 4.2 |
-| s3 (rank-matched nulls) | ≈ 1.4–1.5 | ≈ 3.5–3.8 |
-| merge (CPU) | ≈ 0.2 | ≈ 0.5 |
-| **total** | ≈ 6.4–6.6 | **≈ 15.5–16.5** (main alone ≈ $12.1–12.6; wall clock of main ≈ 1.8 h) |
-Aftercare is ~55 % of s1. On an H100 80 GB the model fits but never next to the 26 GB classifier (one CPU offload per
-shard; ≥ 80 GB host RAM).
+## Cost (RTX PRO 6000 at $2.49/h; `runb1/plan_b1.estimate`, fallback unit costs from A2's smoke; the smoke re-estimates)
+| run | expected GPU-h | expected $ | pessimistic GPU-h¹ | cap (h) | worst case at the cap $ |
+|---|---|---|---|---|---|
+| B0 + smoke (one pod) | ≈ 1.3 | ≈ 3.2 | ≈ 1.8 | 2.0 | 4.98 |
+| s1 (base: references + 7 B1 arms) | 1.81 | 4.51 | 2.94 | 3.0 | 7.47 |
+| s2 (huihui; base_s2; in-bin pool nulls + bin fill) | 1.59 | 3.96 | 1.94 (2.86²) | 2.5 | 6.23 |
+| s3 (base_s3; 48 rank-matched nulls) | 1.77 | 4.41 | 2.08 | 2.5 | 6.23 |
+| merge (no GPU needed) | ≈ 0.2 | ≈ 0.5 | ≈ 0.3 | 1.0 | 2.49 |
+| PULLED waits (5 × 120 s) | – | – | – | 0.17 | 0.42 |
+| **total** | **≈ 6.7** | **≈ 16.6** (main 5.17 GPU-h = $12.86; wall clock of main ≈ 1.8 h) | ≈ 9.1 (≈ $22.6) | 11.2 | **≈ 27.8** |
+
+¹ `estimate(worst=True)`: aftercare and generation × 2, a 10-min classifier cycle, 9 KL evaluations per rank null.
+² with 45 bin-fill and 60 in-bin pool nulls (bins far from the A2 pool's KLs). This exceeds s2's 2.5 h cap and s1's
+pessimistic 2.94 h is close to its 3 h cap: check `plan_estimate.worst` in the smoke summary before the freeze and set
+`RUNB1_SHARD_CAP` (or move arms between shards; outputs do not depend on the shard) if the smoke's own timing points
+there. A shard that hits its cap leaves its finished stages' `.done` markers; relaunching resumes.
+Aftercare is ~55 % of s1. The earlier worst case at the old caps (≈ $66) is gone: caps total 11.2 h instead of ≈ 26 h.
 
 ## Tests
 `python -m pytest -q tests` (from runB1/; Windows venv `.venv-aftercare`): hook equivalence (rank-k, α-scaling,
 mixed α, per-writer), B0 on baked tiny checkpoints (both modes; h_hooked reproduces the baked weights), FC estimator
-properties, the decision table (every row reachable, precedence), classes / z rule / Holm, H-SO rule, the end-to-end
-pipeline (B0 → smoke → 3 shards → merge → analysis → safe export), shard determinism, the smoke allow-list scan with
-planted leaks, launcher dry runs, and the frozen-tree check. Run A2's suites must still pass unchanged.
+properties, the decision table (every row reachable; KL windows; G-fid voiding rows 2–3 only; NS / U rows; headline
+precedence), the predictive-t p against tabled quantiles, Holm with p = 1 members, polarity rules, H-SO matching /
+equivalence / mechanical term, the measured fidelity recipe, the end-to-end pipeline (B0 → smoke → 3 shards → merge →
+analysis → safe export) plus the audit's integration variants (patched mass threshold; each decision arm deleted;
+huihui deleted; out-of-window h_klmatch; planted generic pattern), the four planted smoke-summary leaks, the freeze sha
+check in seed_shard, shard determinism, the smoke allow-list scan, launcher dry runs (B0 + smoke on one pod, freeze
+preconditions), and the frozen-tree check. Run A2's suites must still pass unchanged.

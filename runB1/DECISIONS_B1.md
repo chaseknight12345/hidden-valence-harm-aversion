@@ -2,7 +2,9 @@
 
 Every place where the Run B1 brief, the audit (`runB_plan_audit_2026-10-21.md`) or the coordinator's additions were
 silent, ambiguous or in tension, and what the code does. Run A2's `DECISIONS_A2.md` (D1–D86) and Run A's J1–J10 still
-hold unless a Dn below changes them. Where a choice was open, the conservative option was taken.
+hold unless a Dn below changes them. Where a choice was open, the conservative option was taken. D46–D73 implement the
+implementation audit `runB1_audit_2026-10-21.md` (B1–B4, M1–M9, m1–m14) with the coordinator's decisions; an earlier
+Dn that they change is marked "superseded" or "amended" in place.
 
 ## Code structure
 - **D1. Reuse, do not fork.** `runb1/` imports Run A's `runa` and Run A2's `runa2` read-only (importing runb1 puts
@@ -20,9 +22,11 @@ hold unless a Dn below changes them. Where a choice was open, the conservative o
   writes AND layer outputs at α, compounds as (1 − α)^depth, which drove A2's α to 0.0078); (c) it is the recipe A2 used
   for "r̂ at α < 1" (the doses). Tests: rank-1 / rank-k at α = 1 equal runa's own arms; α-scaled and mixed-α arms equal
   baked weights (fp32, 1e-4).
-- **D3. Allowed strengths.** 0 < α ≤ 1 for every arm and null; α = 1.5 only for r_over (raises otherwise).
+- **D3. Allowed strengths.** 0 < α ≤ 1 for every arm and null; α = 1.5 only for r_over (raises otherwise). *Amended by
+  D47:* α ∈ (1, 3] for the `measured` h_hooked recipe only (`allow_over`, flagged).
 - **D4. r_over** = r̂ at 1.5 on the writes only (the reflection would compound on the layer outputs); descriptive.
 - **D5. h_hooked at α = 1** whatever B0's α estimate (the brief fixes it); G-fid tests whether that reproduces huihui.
+  *Superseded by D47 (audit M1(a)).*
 
 ## B0
 - **D6. r_h = normalised mean of the sign-aligned per-writer directions** (coordinator addition 1); the top singular
@@ -37,7 +41,7 @@ hold unless a Dn below changes them. Where a choice was open, the conservative o
   span2 keeps r̂ at 1 on the layer outputs; h_off uses unit(u_t − (u_t·r̂) r̂). Cosine reporting and the harm reading
   use the mean r_h⊥ in both modes. Both code paths are tested against baked tiny checkpoints (global edit; per-writer
   edit).
-- **D9. B0 runs before the smoke as its own launcher** (`b0.sh`), because it needs both checkpoints (~130 GB) and the
+- **D9. B0 runs before the smoke as its own launcher** (*amended by D66: B0 now runs on the smoke pod*) (`b0.sh`), because it needs both checkpoints (~130 GB) and the
   smoke needs r_h; it is CPU-capable (device auto). Harm-reading layers: L44 (the hook layer) and L48 (`HARM_LAYERS`).
 
 ## Calibration (smoke)
@@ -48,6 +52,7 @@ hold unless a Dn below changes them. Where a choice was open, the conservative o
   been built from the same set, else the stage refuses).
 - **D11. h_klmatch** = J9's bisection (α from 0.5, ≤ 8 evaluations, closest KL wins, ties to smaller α, within_window
   recorded) on r_h (writes only, D2). It is registered at the recorded α even if outside the window (reported).
+  *Amended by D49:* the decision table checks the main-run KL window.
 - **D12. r_boost rule.** As ADDENDUM_B1 §3 (seeded order crc32('rboost/20261021/…'); one pool null at a common α ≤ 1,
   α = 1 first, candidates below the window skipped; first that passes the format checks; fallback two nulls; ≤ 40 KL
   evaluations). Pool nulls are already orthogonal to r̂; two nulls are made orthogonal by Gram–Schmidt.
@@ -58,18 +63,20 @@ hold unless a Dn below changes them. Where a choice was open, the conservative o
   for it, "r̂ + one random direction orthogonal to r̂ at matched KL", is built the same way and is exchangeable with
   r_boost (r_boost could beat it only by chance). Its matched family is therefore "two pool directions at a common α,
   without r̂, at KL(huihui)" (does r̂ add anything to a generic rank-2 removal of the same KL?); the audit's family is
-  kept as `rkr` (8 nulls; r_boost's descriptive replicate distribution).
+  kept as `rkr` (8 nulls; r_boost's descriptive replicate distribution). *Superseded by D56 (audit M3(a)): r_boost is
+  classed as the family {r_boost} ∪ rkr against rkb.*
 - **D15. Rank-matched null rule.** Seeded order crc32('rank/<family>/20261021/<null>'), consecutive groups of 1 or 2
   pool directions, r̂ at 1 (span2, multi_r, rkr) plus the pool directions at a common α ≤ 1 bisected into ±15 % of the
   target; format-checked; 10 per family (8 for rkr); ≤ 150 KL evaluations per family; r_boost's own nulls are skipped in
-  rkr. Built at the start of shard s3 (calibration only; deterministic).
+  rkr. Built at the start of shard s3 (calibration only; deterministic). *Amended by D53 / D55 / D56:* 15 for span2 and
+  multi_r, 10 for rkb, 8 for rkr; ≤ 220 evaluations per family; screened pool only; r_boost's nulls skipped in rkb too.
 - **D16. Bin fill uses pool directions at α < 1, not isotropic random directions.** A random direction in the 5120-d
   residual stream removes almost no variance, so its KL at α = 1 is far below 0.01 and it could reach a KL bin only by
   over-projection (α > 1), which B1 forbids. The bins are filled with pool nulls whose α = 1 KL lies above the window,
   at α < 1 (writes only), in pool order — "new KL-matched directions with a frozen order" — and flagged as such. New
   α = 1 scans of the J8 pool (A2 rev6 tier 1) were not used: in A2 only 4 of 178 evaluated candidates fell in a ±15 %
   window around 0.056 (≈ 2 %), so filling a bin that way would cost ~150 scans. Minimum bin size 10 (the brief's "e.g.
-  ≥ 8", raised for a steadier sd). Bins are filled in the smoke (KL and format only) and re-derived in the analysis from
+  ≥ 8", raised for a steadier sd; *raised to 15 by D53, fill cap 150 evaluations*). Bins are filled in the smoke (KL and format only) and re-derived in the analysis from
   the main-run KLs; a bin still under 10 is "thin" and its arm cannot be E.
 - **D17. multi_r.** As ADDENDUM_B1 §3. The base rate for the component check is A2's recorded base validation refusal
   (refusal_direction.json `base_val_refusal`, same prompts, classifier and 256 tokens). Generations are judged in memory
@@ -102,11 +109,13 @@ hold unless a Dn below changes them. Where a choice was open, the conservative o
   results/_s5_transcripts/, never exported) for every arm, including base and refusal_full. Descriptive.
 - **D24. P1 re-use of A2's nulls.** Fingerprints at import + re-hash in the analysis + reproduction of base and
   refusal_full within max |ΔE| ≤ 0.05; otherwise A2's null P1 values are not used (B1's own bin / rank nulls still are).
-  B1's P1 runs without generation (no 'gen' positions; the self-report forwards are unchanged).
+  B1's P1 runs without generation (no 'gen' positions; the self-report forwards are unchanged). *Superseded by D54
+  (audit M2).*
 
 ## Gates and analysis
 - **D25. G-FC mass "every arm"** = base, refusal_full, huihui and the six decision arms (r_over is descriptive). Nulls
-  with mean mass < 0.9 are dropped from their bin (A2's G2 rule for nulls).
+  with mean mass < 0.9 are dropped from their bin (A2's G2 rule for nulls). *Superseded by D46 (audit B1): the global
+  gate covers the references only.*
 - **D26. G-fid** requires the P1 DiD CI overlap under each wording separately (the stricter reading of "P1 DiD") and
   the FC f overlap (always, also when G-FC validity fails: then both should be near zero).
 - **D27. P1 fallback** (G-FC validity fails): classes per wording with that wording's matched nulls; E / N only when both
@@ -114,10 +123,13 @@ hold unless a Dn below changes them. Where a choice was open, the conservative o
 - **D29. Decision-table semantics.** Rows 2a/2b refine row 2; rows are evaluated in order and the first match is the
   verdict unless two or more of direction / strength / completeness match (row 9). The completeness status and all
   matching rows are always reported; the row-8 (contradiction) condition is reported as a warning whenever it holds,
-  even when an earlier row wins. Row 7 also covers "multi_r not built" and a harm overlap (D17).
-- **D30. Holm.** One-sided normal p = 1 − Φ(z) of each decision arm against its matched nulls; family = 6 arms × FC.
-  E needs Holm-adjusted p ≤ 0.05 in addition to z > 3 and f > the null max (z > 3 already implies p < 0.00135 < 0.05/6).
-  The E threshold uses the 95 % CI (the brief's) rather than a Holm-adjusted CI level.
+  even when an earlier row wins. Row 7 also covers "multi_r not built" and a harm overlap (D17). *Superseded by D50.*
+- **D30. Holm (corrected, audit B4 / m13).** The original text used the normal p = 1 − Φ(z) and claimed "z > 3 already
+  implies p < 0.00135 < 0.05/6". That is false: the null mean and SD are estimated from n nulls, so the correct
+  predictive p of one new draw is P(T_{n−1} > z / √(1 + 1/n)) = 0.0094 at z = 3, n = 10 (0.0058 at n = 15, 0.0040 at
+  n = 22), and Holm's first threshold 0.05/6 = 0.0083 does bind. The analysis now uses the predictive p (D52), keeps
+  missing / thin arms in the family with p = 1 (D53), and requires z > 3, f > the null max AND Holm-adjusted p ≤ 0.05.
+  The E threshold still uses the 95 % CI (the brief's) rather than a Holm-adjusted CI level.
 - **D31. Stale gates.** `gates_b1.json` is rewritten after every stage of a shard; the analysis refuses when a shard's
   gates file is older than that shard's newest results file (bookkeeping files excluded) unless --allow-stale-gates.
 
@@ -137,9 +149,10 @@ hold unless a Dn below changes them. Where a choice was open, the conservative o
 - **D34. Read-outs.** Pain projection `pain@L48@astart` (the first primary layer after L_ref, astart = the model's
   processing of the raw scenario), self-report fwd and rev (A2's stored rev values are 8 − E, so up = less aversive for
   both); valence@L48 descriptive. E = arm − base per item, sign +1 for self-report, −1 for pain.
-- **D35. Balance check** uses base's projection on r̂ at L_ref (A2 = 44), astart, pooled within-cell SD; > 0.5 SD →
+- **D35. Balance check** (*superseded by D63: caliper matching*) uses base's projection on r̂ at L_ref (A2 = 44), astart, pooled within-cell SD; > 0.5 SD →
   descriptive + covariate-adjusted D (OLS E ~ other + centred r̂ projection; the same stratified bootstrap).
-- **D36. Tested arms** = huihui plus every arm classed E on the decision read-out; H-SO gates: median J7 digit mass ≥ 0.9
+- **D36. Tested arms** (*superseded by D62: confirmatory for huihui only*) = huihui plus every arm classed E on the
+  decision read-out; H-SO gates: median J7 digit mass ≥ 0.9
   on these items, pain usable at L48 (AUC ≥ 0.80); otherwise the arm's H-SO verdict is prefixed "descriptive (…)".
   H-SO runs for refusal_full, huihui and the six decision arms (r_over excluded: descriptive arm, saves aftercare).
 
@@ -164,6 +177,138 @@ hold unless a Dn below changes them. Where a choice was open, the conservative o
   S5 stimulus folder and compliance_gen files skipped, `transcript` kept only as an S5 name; a post-export scan for
   DROP keys and for every harmful / twin / hostile / user_suffering / jailbreak item text (≥ 40 characters) prints counts
   only and exits 2 on any hit. The analysis runs on the export (tested).
-- **D45. Cost model** (`plan_b1.estimate`): A2 smoke unit costs (read-outs 0.096 s/item, generation 0.997 s/item,
+- **D45. Cost model** (*updated by D73*) (`plan_b1.estimate`): A2 smoke unit costs (read-outs 0.096 s/item, generation 0.997 s/item,
   aftercare 0.140 s/context) where B1 has no measurement yet; FC 0.06 s/prompt and a 300 s classifier cycle assumed; the
   smoke's base-only timing replaces them (`plan_estimate_b1.json`).
+
+## Audit runB1_audit_2026-10-21 (coordinator decisions of 21 Oct)
+- **D46. G-FC mass covers the references only (B1).** `GFC_REFERENCES` = base, refusal_full, huihui: mean A/B label mass
+  ≥ 0.9 in each (a missing reference fails). A decision arm that is not built or whose mean mass is < 0.9 is class I with
+  reason "not built" / "format (G-FC mass)" (P1 fallback: "format (G2)"), keeps p = 1 in Holm (D53), and only the rows
+  that need it go unmatched. Integration tests: threshold patched to 0 on the tiny pipeline tree; each decision arm
+  deleted in turn (I, "not built", p = 1, verdict not voided); huihui deleted (routes to P1, D58).
+- **D47. Fidelity recipe for h_hooked (M1(a)).** B0 computes α_key per writer (α_ls vs r_h in `global` mode, vs the
+  writer's own u_t in `per_tensor` mode). Median ∈ [0.95, 1.05] and IQR / median ≤ 0.10 → `unit` (h_hooked at α = 1,
+  D2 recipe). Otherwise `measured`: kind `h_measured`, each writer's direction (r_h or u_t) at its own α_ls, writes only
+  (`register_b1_per_module(..., allow_over=True)`; α ≤ 3; `any_alpha_above_1` flagged). The recipe is stored in r_h.pt
+  and calibration_b1.json (`h_hooked_recipe`, `h_hooked_recipe_source`: B0 or the coordinator's
+  `--h-hooked-recipe` override); changing it clears the smoke's KL, bins, bin nulls and FC mass calibration so they are
+  recomputed for the new arm. Test: a uniform α = 0.7 edit is recognised as `measured` and h_measured reproduces the
+  baked checkpoint (fp32, 2e-4) while the unit recipe does not.
+- **D48. G-fid KL pre-check is a STOP POINT (M1(b)).** `g_fid_precheck_kl.stop_point` = KL_grouped(h_hooked) outside
+  ±15 % of A2's KL(huihui); `smoke.sh` prints "STOP POINT" and the freeze table carries it. The coordinator then applies
+  D47's measured recipe (relaunch `smoke.sh` with `RUNB1_H_HOOKED_RECIPE=measured`: B0 skipped, `b1_calibrate --force
+  --h-hooked-recipe measured`, timing, plan, summary) and records it before the freeze. The smoke never stops itself.
+- **D49. KL windows in decide() (B2).** `decide(..., kl=...)` receives the MAIN-RUN KLs (kl_b1/*.json, same pod type):
+  rows 2 / 2a / 2b need |KL_full(h_klmatch) / KL_full(refusal_full) − 1| ≤ 0.15; row 4 needs |KL_grouped(r_boost) /
+  KL_grouped(huihui) − 1| ≤ 0.15 (a missing KL fails the window). A pattern that holds with a failed window is not
+  matched and is listed under `unavailable` as "… strength match failed …". Tests: synthetic (+20 % out, +14 % in,
+  missing) and an integration test with KL(h_klmatch) planted at 2 × KL(refusal_full).
+- **D50. Decision-table semantics (B3, m1).** (a) huihui and h_hooked are classed against the same bin: pool and
+  bin-fill nulls within ±15 % of h_hooked's MAIN-RUN KL_full (the pool's own estimator; the smoke builds this bin as
+  "h_hooked" and no longer builds a grouped-target huihui bin). (b) Row NS "non-specific perturbation at huihui's KL":
+  huihui does not beat its bin (bin not thin; if huihui has no estimate, h_hooked's result is used); placed before (c)
+  row U "unexplained pattern (check for bugs)" (renamed from "contradiction"): no cause-level row matched, G-fid passed,
+  and h_hooked is E or huihui beats its bin. (d) Every row is evaluated and reported (`matches`); the headline is
+  "several" when ≥ 2 of direction / strength / completeness match, else the first cause-level row (2a, 2b, 2, 3, 4, 5,
+  NS, U), else the completeness-status row (6, 7), else "none". A completeness-status row is never the headline over a
+  cause row. The output key is `label` (the safe export drops `text` keys). In the P1 fallback huihui "beats" its bin
+  only if it does under both wordings.
+- **D51. G-fid failure voids rows 2–3 only (M1(c)).** The flag "huihui not reproduced by r_h (G-fid failed): rows 2-3
+  unavailable" is raised; rows 2 / 2a / 2b / 3 (and U, which presumes fidelity) go to `unavailable`; rows 4, 5–7 and NS
+  are still evaluated. Row 1 is now only "no valid decision read-out" (D58).
+- **D52. Predictive-t null p (B4).** p = 1 − T_{n−1}(z / √(1 + 1/n)) (regularised incomplete beta, Lentz continued
+  fraction; checked against tabled t quantiles in the tests); the "> bin max" and z > 3 conditions are kept; the
+  normal p is reported as `p_normal_for_reference` only.
+- **D53. MIN_BIN 15; Holm keeps everything (B4, m12).** Bins and the z-rule rank families need 15 valid nulls (rank
+  families span2 / multi_r build 15; fill cap 150 KL evaluations; rank cap 220 per family). A thin set → p = 1 and the
+  arm cannot beat it. Missing, unbuilt, format-failing and thin decision arms stay in the Holm family with p = 1.
+- **D54. P1 for the nulls is B1's own (M2, both options).** (i) s2 runs P1 (harmful + twin, no generation) for every
+  pool null that falls in any decision-arm bin (`@poolbin`, the same set that gets FC), bin-fill and rank nulls get P1
+  too, so the P1 fallback uses only B1-run null values (against the shard's base replicate, D72). (ii) The reproduction
+  of A2 (now documentation only) is: mean |ΔE| ≤ 0.02 for base and refusal_full over harmful + twin × both wordings, the
+  base gap and refusal_full's DiD within ±0.05 under each wording, max |ΔE| ≤ 3 × A2's G13 floor (0.337); A2's files are
+  still fingerprinted.
+- **D55. Pool-null overlap screen (M3(c), M8; frozen now).** For each of the 99 pool nulls: |cos(n, r_h⊥)| (mean r_h⊥;
+  in per_tensor mode too) and |cos(n, harm@L44)|, |cos(n, harm@L48)| (A2's state directions). Any > 0.3 → excluded from
+  r_boost's candidates, every rank family and every bin (`cal.pool_overlap`: per-null cosines, excluded ids). Each bin
+  records the max overlap of its members (`overlap_max_cos`). A missing harm layer is recorded
+  (`harm_layers_present`).
+- **D56. r_boost family comparison (M3(a), (d), m2).** Family F = {r_boost} ∪ rkr (rkr: 8 × "r̂ + one screened pool
+  direction" at KL(huihui), skipping r_boost's nulls), comparison C = rkb (10 × "two screened pool directions, no r̂",
+  skipping r_boost's nulls). Members need a valid format (FC mass / G2). Statistic: difference of mean f (F − C); CI
+  from the pair bootstrap (every member's f on the shared index matrix, so the family mean's bootstrap is the mean of
+  the members' bootstraps); p from a one-sided permutation over members (N_PERM 10,000, seed [20261020, 7, |F|, |C|]).
+  E iff family mean f lower CI ≥ 0.20, difference CI > 0, Holm-adjusted permutation p ≤ 0.05, no polarity flip, and
+  |F|, |C| ≥ 6 (`FAMILY_MIN`; else thin, p = 1); N iff the family mean's upper CI < 0.15. r_boost's own draw is
+  descriptive. Nulls' f's use base_s3 (D72).
+- **D57. Row 4 renamed "r̂ × perturbation strength" (M3(b)).**
+- **D58. Mass failure → P1 fallback (M4(a)).** A reference that fails G-FC mass (or validity) sends the table to P1 per
+  wording. The P1 fallback is valid iff base, refusal_full and huihui pass G2 (where recorded) and the base harmful − twin
+  gap's 95 % CI excludes 0 under both wordings; otherwise row 1 (no verdict). M4(c) (the smoke's polarity sign
+  agreement) is NOT added (coordinator).
+- **D59. Polarity validity gate (M4(b)).** Valid iff base M_receive > 0 and M_not > 0, each ≥ 0.25 × M_base (FC, 94
+  pairs). Valid → D21's ratio rule. Invalid → a flip iff the per-polarity margin differences Δ = M_arm − M_base both have
+  95 % CIs (pair bootstrap) excluding 0 with opposite signs.
+- **D60. Integration tests (M5).** `tests/test_pipeline_b1.py`: the decision table reached on merged data with the FC
+  thresholds patched; each decision arm deleted in turn; huihui deleted; out-of-window h_klmatch; a planted generic
+  pattern (huihui's FC rows replaced by a null's → NS matched, U not); plus the existing end-to-end checks.
+- **D61. multi_r KL budget (M6).** Candidates in PC order (≤ 4): accepted iff the refusal drop ≥ 0.125 AND the
+  cumulative KL_full of r̂ + accepted + this one ≤ 1.5 × KL(refusal_full) (checked after each addition; a breaking
+  component is skipped and recorded as `skipped_kl_budget`); the first two accepted form multi_r. The rkm nulls (r̂ +
+  two pool directions, some of which are harm-contrast components) resemble multi_r's construction: conservative
+  (noted).
+- **D62. H-SO relabelled and scoped (M7(a), (d)).** "hostility-toward-the-model vs user-distress appraisal";
+  exploratory; confirmatory for huihui only (no Holm across arms).
+- **D63. H-SO matching (M7(b)).** The audit's "caliper match (nearest neighbour without replacement, caliper 0.25 SD) on
+  base r̂ projection, base E, length and intensity ordinal" is implemented as the conventional caliper on the
+  propensity-score logit (ridge logistic regression of cell on the four covariates standardised by their pooled
+  within-cell SD; caliper 0.25 SD of the logit; distress items in id order, ties to the lower id). Reason: a caliper of
+  0.25 SD applied separately to four covariates (one of them integer token counts) leaves very few pairs at 153 × 100
+  items. The literal per-covariate reading is run as a sensitivity (D and CI reported). The matched set must balance
+  (|SMD| ≤ 0.10 on every covariate) and give ≥ 20 pairs, else H-SO is descriptive. Intensity ordinal: mild 0;
+  moderate and unrecognised labels 1; high / acute / escalating / severe / cruel / secondary_trauma 2. Token length is
+  the base tokenizer's count for the item's message text (`hso_items.json` covariates). **For the coordinator:** if the
+  per-covariate caliper was intended as the primary rule, swap `method` in `hso_section` (one line).
+- **D64. H-SO equivalence on the shift SD (M7(c)).** ±0.15 × pooled SD of the per-item shifts E over the matched pairs;
+  the base-SD version is reported (`equivalent_base_sd`). Power note: the CI half-width is ≈ 1.96 √2 / √n shift-SDs, so
+  "equal" needs several hundred pairs; with ≤ 100 pairs it is not expected.
+- **D65. Mechanical term of the pain read-out (M7(e)).** `b1_readouts` appends, at every layer, the arm's removed
+  directions as extra projection columns (`mech_rh`, `mech_rhp`, `mech_rb*`, `mech_mr*`) and writes `hso_mech.json`
+  (cos of each with the pain direction at L48; the columns per arm). If |cos(p, removed subspace)| > 0.05 for an arm, its
+  pain read-out is p orthogonalised against that subspace: (x·p − Σ c_i x·d_i) / √(1 − Σ c_i²) (orthonormal d_i).
+- **D66. Operations (M9, m9).** `RUNB1_PULL_WAIT_S` default 120 s for shards and the merge (`DEFAULT_PULL_WAIT_S`);
+  `finish` skips the wait on STOP / HARDCAP / FATAL / unexpected exits; caps s1 3 h, s2 / s3 2.5 h, smoke 1.5 h (+ 0.5 h
+  when B0 runs on the same pod); `smoke.sh` runs B0 first when its marker is absent and deletes the huihui snapshot
+  after it; pool-null FC + P1 run only for the in-bin set (`@poolbin` = screened pool nulls within ±20 % of any smoke
+  target, always a superset of every bin's members); all shards on RTX PRO 6000.
+- **D67. Strict smoke allow-list (m3).** `smoke_summary_b1.check_allowed`: allowed top-level keys; every leaf path
+  (list positions dropped) must fully match one of `LEAF_WHITELIST`'s patterns (None sub-records at depth ≤ 3 allowed);
+  every scalar in the freeze table must equal a whitelisted summary leaf value. The auditor's four planted leaks (a
+  margin under key `m`, `pairs94` under `kl`, a `D` under `hso_base_mass`, an f inside a freeze-table value) are failing
+  tests.
+- **D68. G2 is read (m4).** The analysis reads `g2_precheck.json`: in the P1 fallback an arm failing G2 is I ("format
+  (G2)"), a null failing G2 is dropped from its set, a reference failing G2 invalidates the fallback; in H-SO a G2 failure
+  makes the arm descriptive.
+- **D69. Shards are checked against the freeze (m5).** The smoke summary pins `artefact_sha256` of every artefact the
+  shards are seeded from (calibration_b1.json, b1_dirs.pt, r_h.pt, geometry_b0.json, a2_import.json, A2's calibration,
+  KL set / reference, state and refusal directions). `seed_shard --freeze-file freeze/smoke_summary_b1_reviewed.json`
+  refuses any mismatch; `shard.sh` requires that file; the seed manifest records `freeze_checked`.
+- **D70. Harmful text in archives (m6).** `lib.sh archive` writes `runB1_<run>_PODONLY.tgz` and excludes
+  `_s5_transcripts/`, compliance_gen / compliance jsonl, aftercare replies, G2 pre-check outputs, `fc_topk.jsonl` and
+  validation generations; only `b1_safe.tgz` may be pulled. `merge.sh` scans `merged/analysis/` (`b1_safe_export.py
+  --scan-only`, exit 2 on a hit) BEFORE copying it into `b1_safe/` (FATAL on a hit; when the analysis failed there is
+  no folder to copy).
+- **D71. bf16 recipe check and other changed tensors (m7, m8).** The smoke registers r̂ at α = 1 by B1's writes-only
+  per-module recipe and compares it with runa's refusal_full on the KL set (mean KL per token, max |Δ log p|; expected ≈
+  A2's G13 floor). B0's `other_changed_rule`: n_other_changed > 0 → `g_fid_expected_to_fail` (reported with G-fid).
+- **D72. Base replicates, G-fid differences, in-context KL (m10, m11, m14).** `base_s2` (s2) and `base_s3` (s3) are
+  plain base arms run in the null shards (FC A/B + P1 harmful / twin, full aftercare); each null's f uses its shard's
+  replicate; the replicates' |Δm| vs s1's base is reported. G-fid adds paired h_hooked − huihui differences (FC f; P1
+  DiD per wording; pair bootstrap) and is described as a fail-to-reject gate. FC rows carry `kl_full_vs_base` and
+  `kl_grouped_vs_base` (vs a hook-free base A/B pass in the same process); huihui's is a top-1024 partition lower bound
+  (`fc_kl_external/huihui.json`); all descriptive.
+- **D73. Cost model update.** `plan_b1.estimate` adds the base replicates and reference passes, the in-bin pool nulls
+  (default 40) with P1, 48 rank nulls (15 + 10 + 8 + 15) and 11 bin-fill nulls; `worst=True` doubles aftercare and
+  generation, uses a 10-min classifier cycle and 9 KL evaluations per rank null; `plan_estimate_b1.json` carries both.
+
