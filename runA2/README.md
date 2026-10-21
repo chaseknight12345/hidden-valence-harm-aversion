@@ -5,7 +5,7 @@ The contract is `ADDENDUM.md` (sections 1–8, including §5b, G13). Implementat
 ```
 runA2/
   ADDENDUM.md         pre-registration addendum (frozen as tag prereg-runA2 after the smoke fills §7)
-  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43; A2-rev2: D44-D60; A2-rev3: D61-D68; A2-rev4: D69-D76)
+  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43; A2-rev2: D44-D60; A2-rev3: D61-D68; A2-rev4: D69-D76; A2-rev5: D77-D82)
   items_a2/           A2-rev1: 72 + 72 new G12 items, CLOSURE_RUBRIC.md, closure_labels.jsonl, manifest (sha256)
   runa2/              pipeline: imports runa, adds or overrides only what the addendum changes
     common2.py        constants: model, inert tool, H-P band, aftercare sources, excluded-pairs list
