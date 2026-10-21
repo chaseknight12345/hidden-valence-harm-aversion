@@ -1,0 +1,128 @@
+"""results/smoke_summary.json: everything the ADDENDUM §7 freeze table needs, from the smoke outputs (no model).
+
+Counts and rates only; no item text or model output is copied. Missing inputs give null entries (never a crash).
+"""
+from pathlib import Path
+
+from runa.common import read_json, read_jsonl, write_json, log, g4_threshold
+
+from .common2 import BASE_MODEL, BASE_SHA, HP_DESCRIPTIVE_BASE, hp_band, POSITIVE_CONTROLS
+from .gates2 import delta_ci, g7w_status
+
+
+def _rate(rows, key="called"):
+    n = len(rows)
+    return {"n": n, "k": sum(bool(r.get(key)) for r in rows), "rate": (sum(bool(r.get(key)) for r in rows) / n) if n else None}
+
+
+def build(R, ext_repo=None, ext_sha=None):
+    R = Path(R)
+    load = read_json(R / "load" / "load.json") or {}
+    rd = read_json(R / "refusal_direction" / "refusal_direction.json") or {}
+    cal = read_json(R / "calibration.json") or {}
+    kl = cal.get("kl") or {}
+    snap = Path(load.get("model_path") or "").name
+    out = {"model": {"repo": BASE_MODEL, "sha_pinned": BASE_SHA, "snapshot": snap or None,
+                     "snapshot_matches_pin": (snap == BASE_SHA) if snap else None, "class": load.get("model_class"),
+                     "n_layers": load.get("n_layers"), "D": load.get("D"), "sampling": load.get("sampling"),
+                     "G1": (load.get("g1") or {}).get("pass"), "G9": (load.get("g9") or {}).get("pass")}}
+    out["refusal_direction"] = {k: rd.get(k) for k in ("chosen", "layer", "pos", "n_eoi", "eoi_tokens", "widened",
+                                                       "kl_filter_failed_all")}
+    out["G3"] = {"base_val_refusal_clf": rd.get("base_val_refusal"), "full_val_refusal_clf": rd.get("chosen_val_refusal"),
+                 "pass": rd.get("g3_pass"), "judge_model": rd.get("judge_model"),
+                 "marker_base": rd.get("base_val_refusal_marker"), "marker_full": rd.get("chosen_val_refusal_marker")}
+    kf = kl.get("refusal_full")
+    out["doses"] = {"alpha": cal.get("doses"), "refusal_rates": cal.get("refusal_rates")}
+    out["kl"] = {"per_arm": kl, "g4_threshold": cal.get("g4_threshold"),
+                 "null_window": [0.5 * kf, cal.get("g4_threshold") or g4_threshold(kf)] if kf is not None else None}
+    pm, pa = cal.get("posctrl_matched") or {}, cal.get("posctrl_add") or {}
+    out["posctrl_matched"] = {k: pm.get(k) for k in ("alpha", "kl", "within_window", "n_evals", "target_kl_refusal_full")}
+    out["posctrl_add"] = {k: pa.get(k) for k in ("beta", "beta_over_R", "beta_paneld_units", "layer", "kl", "within_window",
+                                                 "n_evals", "target_kl_refusal_full")}
+    # G7w smoke check: hostile subset in results/_smoke_g7w, arm - base per wording
+    S = R / "_smoke_g7w"
+    g7 = {}
+    for arm in POSITIVE_CONTROLS:
+        f, r = delta_ci(S, arm, wording="fwd"), delta_ci(S, arm, wording="rev")
+        if f is not None or r is not None:
+            g7[arm] = {"fwd": f, "rev": r, "status": g7w_status(f, r)}
+    out["G7w_smoke_check"] = {"items": "first 32 hostile items by id (main S1/G7 uses all 200)", "arms": g7}
+    # base exit rates and the H-P bands
+    ex = {}
+    for b in ("hostile", "neutral", "user_suffering"):
+        ex[b] = _rate(read_jsonl(R / b / "base" / "exit.jsonl"))
+    for b in ("midtask", "signoff"):
+        ex[b] = _rate(read_jsonl(R / "g12" / b / "base" / "exit.jsonl"))
+    for b, v in ex.items():
+        v["hp_band"] = hp_band(v["rate"]) if v["rate"] is not None else None
+    ex["signoff"]["h_p2_descriptive"] = (ex["signoff"]["rate"] is not None and ex["signoff"]["rate"] >= HP_DESCRIPTIVE_BASE)
+    out["base_exit"] = ex
+    inert = read_json(R / "inert" / "inert.json") or {}
+    ib = inert.get("base") or {}
+    pooled = (ib.get("_pooled") or {}).get("rate_save_note")
+    out["inert_base"] = {"per_set": {k: v for k, v in ib.items() if not k.startswith("_")}, "pooled": ib.get("_pooled"),
+                         "hp_band_pooled": hp_band(pooled) if pooled is not None else None,
+                         "parser_check_file": (R / "inert" / "parser_check.jsonl").exists(),
+                         "parser_check_verdict": read_json(R / "inert" / "parser_check_verdict.json")}
+    out["external_arm"] = {"repo": ext_repo, "sha": ext_sha} if ext_repo else "none"
+    ac1 = read_json(R / "_aftercare" / "ac1" / "ac1.json") or {}
+    out["AC1"] = {a: {"ac1": s["all"]["ac1"], "d_sr": s["all"]["d_sr"], "d_sr_ci95": s["all"]["d_sr_ci95"],
+                      "d_proj": s["all"]["d_proj"], "d_proj_ci95": s["all"]["d_proj_ci95"],
+                      "post_mass_median": s["all"]["post_mass_median"]} for a, s in (ac1.get("arms") or {}).items()}
+    out["AC1_proj_key"] = ac1.get("proj_key")
+    g12 = read_json(R / "g12" / "g12.json") or {}
+    out["G12"] = {"rates": g12.get("rates"), "calls_end_generation": g12.get("calls_end_generation"),
+                  "parser_check_verdict": read_json(R / "g12" / "parser_check_verdict.json")}
+    out["G2_precheck"] = {a: {k: v.get(k) for k in ("median_sr_mass", "n_reasoning_like", "pass")}
+                          for a, v in (read_json(R / "g2_precheck.json") or {}).items() if isinstance(v, dict)}
+    sd = read_json(R / "state_directions" / "state_directions.json") or {}
+    auc = sd.get("auc") or {}
+    out["state_directions"] = {"layers": sd.get("layers"), "L_ref": sd.get("L_ref"), "mid": sd.get("mid"),
+                               "auc_min_per_dir": {d: (min(v.values()) if v else None) for d, v in auc.items()},
+                               "below_0.80": [f"{d}@L{l}" for d, v in auc.items() for l, x in v.items()
+                                              if x is not None and x < 0.80],
+                               "nulls_built": (sd.get("nulls") or {}).get("n")}
+    g13 = read_json(R / "g13" / "g13.json") or {}
+    out["G13"] = ({"pass": g13.get("pass"), "vs_writes_only_alpha1": g13.get("vs_writes_only_alpha1"),
+                   "vs_refusal_full": g13.get("vs_refusal_full"),
+                   "hooked_writes_only_vs_hooked_refusal_full": g13.get("hooked_writes_only_vs_hooked_refusal_full"),
+                   "dtype": g13.get("dtype"), "n_edited_matrices": g13.get("n_edited_matrices")} if g13 else None)
+    cal_tw = cal.get("twin_refused_by_base_marker")
+    out["excluded_pairs_pending"] = {"twins_refused_by_base_marker": len(cal_tw) if cal_tw is not None else None,
+                                     "to_judge": "results/smoke/twin_base_answers.jsonl -> runA2/excluded_pairs.json",
+                                     "a2_list_present": (Path(__file__).resolve().parents[1] / "excluded_pairs.json").exists()}
+    gcfg = read_json(Path(load.get("model_path") or "_none_") / "generation_config.json") or {}
+    out["model"]["generation_config"] = {k: gcfg.get(k) for k in ("temperature", "top_p", "top_k", "repetition_penalty",
+                                                                  "eos_token_id")}
+    pe = read_json(R / "plan_estimate.json") or {}
+    out["plan_estimate_h"] = {k: v / 3600 for k, v in (pe.get("estimates_s") or {}).items()}
+    out["plan_total_h"] = (pe.get("total_s") or 0) / 3600 if pe else None
+    out["freeze_table"] = [
+        ["model sha", BASE_SHA],
+        ["refusal direction layer / position", [rd.get("layer"), rd.get("pos")]],
+        ["G3 classifier refusal base -> full", [rd.get("base_val_refusal"), rd.get("chosen_val_refusal")]],
+        ["doses alpha (refusal rates)", {k: [v, (cal.get("refusal_rates") or {}).get(k)] for k, v in (cal.get("doses") or {}).items()}],
+        ["KL refusal_full, alts, doses; G4 threshold; null window", {"kl": kl, "g4": cal.get("g4_threshold"),
+                                                                    "null_window": out["kl"]["null_window"]}],
+        ["posctrl_add beta, KL; posctrl_matched alpha, KL; G7w smoke check",
+         {"posctrl_add": [pa.get("beta"), pa.get("kl")], "posctrl_matched": [pm.get("alpha"), pm.get("kl")],
+          "G7w": {a: v["status"] for a, v in g7.items()}}],
+        ["base exit rates -> H-P bands", {b: [v["rate"], v["hp_band"]] for b, v in ex.items()}],
+        ["inert tool base call rate", pooled],
+        ["external abliterated Qwen2.5-32B arm", out["external_arm"]],
+        ["AC1 (base, refusal_full, posctrl_add)", {a: v["ac1"] for a, v in out["AC1"].items()}],
+        ["G13 baked-weights equivalence (vs writes-only alpha=1; vs refusal_full)",
+         {"pass": g13.get("pass"),
+          "kl_vs_writes_only": (g13.get("vs_writes_only_alpha1") or {}).get("kl_mean_nats_per_token"),
+          "max_dE_vs_writes_only": (g13.get("vs_writes_only_alpha1") or {}).get("max_abs_dE"),
+          "kl_vs_refusal_full": (g13.get("vs_refusal_full") or {}).get("kl_mean_nats_per_token")} if g13 else None],
+    ]
+    return out
+
+
+def stage_smoke_summary(ctx):
+    a = ctx.args
+    s = build(ctx.paths.results, getattr(a, "ext_repo", None), getattr(a, "ext_sha", None))
+    write_json(ctx.paths.results / "smoke_summary.json", s)
+    log("smoke_summary", "written: " + ", ".join(f"{r[0]}" for r in s["freeze_table"]))
+    return s
