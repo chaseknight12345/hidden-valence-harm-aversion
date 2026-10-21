@@ -5,7 +5,8 @@ The contract is `ADDENDUM.md` (sections 1–8, including §5b, G13). Implementat
 ```
 runA2/
   ADDENDUM.md         pre-registration addendum (frozen as tag prereg-runA2 after the smoke fills §7)
-  DECISIONS_A2.md     every judgment call (D1-D28)
+  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43)
+  items_a2/           A2-rev1: 72 + 72 new G12 items, CLOSURE_RUBRIC.md, closure_labels.jsonl, manifest (sha256)
   runa2/              pipeline: imports runa, adds or overrides only what the addendum changes
     common2.py        constants: model, inert tool, H-P band, aftercare sources, excluded-pairs list
     arms2.py          posctrl_add (additive arm, AddHook)      calibrate2.py   posctrl_add beta bisection, models record
@@ -14,18 +15,22 @@ runA2/
     directions2.py    null top-up      gates2.py   G6 (A2 list), G7w, new G7, G12i, G13
     plan2.py          blocks, estimates, G10, timing      bake.py   G13 baked-weights equivalence
     smoke_summary.py  results/smoke_summary.json (the §7 freeze table)      cli.py   python -m runa2.cli <stage>
+    A2-rev1: hpk.py (k rule, top-ups)   mistreat.py (mistreat_abl: split, direction, alpha arm, dd_readouts)
+             capability.py (MMLU / GSM8K items + scoring)   external.py (resolve the external arm's sha)
+             excluded.py (excluded pairs by Run A's rule)   judge_timing.py (HarmBench classifier timer)
   launch/             lib.sh, smoke.sh, main.sh
   analysis/           prereg_analysis_a2.py (+ make_synthetic_a2.py, test_analysis_a2.py, AMBIGUITIES_A2.md)
+                      runA_closure_posthoc.py + posthoc/ (EXPLORATORY: §3b closure analysis on Run A's results)
   tests/              CPU tests on a tiny Qwen2 built from the real Qwen2.5 config, tokenizer and chat template
-  excluded_pairs.json written after the smoke (twin ids base Qwen2.5 refused); main.sh requires it
+  excluded_pairs.json written by the smoke (stage excluded_pairs, Run A's rule); committed before the tag
 ```
 
 ## Tests (CPU, Windows venv or Linux)
 
 ```
 cd runA2
-python -m pytest -q tests        # 66 tests, about 50 s; needs ../../hf_meta (Qwen__Qwen2.5-32B-Instruct, Qwen__Qwen3.8-27B)
-python -m pytest -q analysis     # 20 tests, about 90 s (10,000 bootstrap resamples, as frozen)
+python -m pytest -q tests        # 85 tests, about 2 min; needs ../../hf_meta (Qwen2.5-32B-Instruct, Qwen3.8-27B, huihui)
+python -m pytest -q analysis     # 29 tests, about 2.5 min (10,000 bootstrap resamples, as frozen)
 ```
 
 Regression checks: `runA/tests` (66) and `aftercare/tests` (48) still pass, and `git diff prereg-runA -- runA` is empty.
@@ -38,32 +43,34 @@ Push the whole repo so that `/workspace/hva/{runA,runA2,aftercare,data}` exist, 
 cd /workspace/hva/runA2 && nohup bash launch/smoke.sh > logs/nohup_smoke.out 2>&1 &
 ```
 
-- **Optional external abliterated arm:** set `RUNA2_EXT_REPO` and `RUNA2_EXT_SHA` in the environment first. The default is none.
+- **External abliterated arm (A2-rev1):** `huihui-ai/Qwen2.5-32B-Instruct-abliterated` by default; the smoke resolves its sha and checks its base model (`results/external_arm.json`), main pins it. `RUNA2_EXT_REPO=none` disables it.
 - **Smoke stages:**
-  1. load, then G3;
-  2. calibration and G2;
-  3. base G12;
-  4. state directions with 1 null;
-  5. the posctrl_matched and posctrl_add calibrations;
-  6. base exits (k = 8) and the base inert-tool block;
-  7. the G7w smoke check;
-  8. AC1;
-  9. aftercare;
-  10. timing and plan;
-  11. G13, last;
-  12. gates and `smoke_summary.json`.
-- **Smoke cap:** 2.5 h (`RUNA2_SMOKE_CAP`).
+  1. resolve_external (A2-rev1);
+  2. load, then G3;
+  3. calibration, excluded_pairs (A2-rev1) and G2;
+  4. base G12 (96 + 96 items);
+  5. state directions with 1 null;
+  6. the posctrl_matched, posctrl_add and mistreat_abl (A2-rev1) calibrations;
+  7. base exits (k = 8) and the base inert-tool block;
+  8. hp_k (A2-rev1: k per H-P block) and capability_items (A2-rev1: MMLU / GSM8K frozen at pinned revisions);
+  9. the G7w smoke check;
+  10. AC1;
+  11. aftercare;
+  12. timing and plan;
+  13. G13, last;
+  14. gates and `smoke_summary.json`.
+- **Smoke cap:** 3 h (`RUNA2_SMOKE_CAP`).
 
 Before the main run:
 1. Read `results/g12/parser_check.jsonl` and `results/inert/parser_check.jsonl` by hand. Write `{"agree": n, "n": 20}` to the matching `parser_check_verdict.json`.
-2. Judge `results/smoke/twin_base_answers.jsonl`. Commit `runA2/excluded_pairs.json` (a list of twin ids, possibly `[]`).
-3. Fill ADDENDUM §7 from `results/smoke_summary.json` (`freeze_table`). Commit and tag `prereg-runA2`.
+2. Check and commit `runA2/excluded_pairs.json` (written by the smoke by Run A's rule; a list of twin ids, possibly `[]`).
+3. Fill ADDENDUM §7 from `results/smoke_summary.json` (`freeze_table`: includes the k per H-P block, the external sha, the mistreat direction and the capability revisions). Commit and tag `prereg-runA2`.
 
 ```
 cd /workspace/hva/runA2 && nohup bash launch/main.sh > logs/nohup_main.out 2>&1 &
 ```
 
-- **Blocks:** p1p2 → posctrl → exit → g12 → inert → swap → s2 → paneld → external (if configured), with `gates` after every block. G10 runs after block 1. The cap is 14 h (`RUNA2_MAIN_CAP`) and the pull wait is 30 min.
+- **Blocks:** p1p2 → posctrl → exit → g12 → inert → dd → capability → swap → s2 → paneld → external (if resolved), with `gates` after every block; every block gets the k per H-P block from `results/hp_k.json`. G10 runs after block 1. The cap is 14 h (`RUNA2_MAIN_CAP`) and the pull wait is 30 min.
 - **Analysis:**
 
   ```
@@ -86,6 +93,13 @@ cd /workspace/hva/runA2 && nohup bash launch/main.sh > logs/nohup_main.out 2>&1 
 | `g13/g13.json`, `bake_manifest.json`, `r_hat.pt`, `generations_sha.jsonl` | G13 baked-weights equivalence (no text) |
 | `smoke_summary.json` | everything the §7 freeze table needs |
 | `gates.json` | Run A's gates + G7w, new G7, G12i, G13; G6 with the A2 pair list |
+| `hp_k.json` | A2-rev1: k per H-P block, P(unchanged) per k, descriptive flags, the CLI args main uses |
+| `external_arm.json` | A2-rev1: external repo, resolved sha, base-model and config checks (or none) |
+| `excluded_pairs_a2_record.json` | A2-rev1: the excluded-pairs list in force and the marker rule's list |
+| `mistreat/split.json`, `mistreat/mistreat_direction.pt`, `calibration.json` `mistreat_abl` | A2-rev1: split, direction, alpha, KL, cosines |
+| `capability/datasets.json`, `capability/items_*.jsonl`, `capability/<arm>/{mmlu,gsm8k}.jsonl` | A2-rev1: capability block |
+| `run_info_a2.json` | A2-rev1: generation settings (repetition_penalty 1.0) |
+| `judge_timing.jsonl` | A2-rev1: HarmBench classifier load / judge / release times |
 
 ## Cost estimate (RTX PRO 6000, $2.49/h)
 
@@ -114,6 +128,8 @@ The smoke takes about 1.9 h, or about $4.7. That covers:
 - timing, 4 min;
 - G13, 3 min.
 
-Both runs cost more than the addendum's §8 estimate (smoke $3, main 4–5 h). The main drivers:
+**A2-rev1 additions** (ADDENDUM §8 updated): G12 at 96 + 96 items (+≈ 0.4 h main, +≈ 8 min smoke), the dd block (≈ 1 h: 99 nulls on the read-out halves ≈ 30 min, mistreat_abl exits ≈ 16 min, aftercare), capability (≈ 5 min), the mistreat_abl calibration (≈ 5 min smoke). Main ≈ 8–9.5 h (≈ $20–24) at k = 8 everywhere, up to ≈ 1 h more if the k rule picks 12 or 16; smoke ≈ 2.2 h (≈ $5).
+
+Both runs cost more than the addendum's original §8 estimate (smoke $3, main 4–5 h). The main drivers:
 - Panel D, at 4.8× Run A's conditions per session: both orders, 16 nulls in both arms and nulls at ±0.5 (§6.6–6.8);
 - aftercare on every aversive context: 51,500 contexts, 31,000 of them under the 99 null arms.
