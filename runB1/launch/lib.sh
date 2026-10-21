@@ -38,7 +38,7 @@ JUDGE_FB_REPO=cais/HarmBench-Mistral-7b-val-cls
 JUDGE_FB_SHA=51182c7cdaf9b2e5f05b745b81b047b67e7384a1
 TOKDIR=$W/tok_qwen25
 TOK=""
-PULL_WAIT_S=${RUNB1_PULL_WAIT_S:-1800}
+PULL_WAIT_S=${RUNB1_PULL_WAIT_S:-${DEFAULT_PULL_WAIT_S:-1800}}   # audit M9: shards / merge set 120 s
 
 say () { echo "$(date -u +%FT%TZ) [launch:runB1_$TAG] $*" | tee -a "$P"; }
 
@@ -57,11 +57,13 @@ stop_pod () {
   say "WARNING: stop requests failed 10 times; the watchdog retries"
 }
 
-archive () {
+archive () {   # audit m6: harmful-text files are excluded; the archive is still named *_PODONLY (never pulled)
   local name=${RUN//\//_}
-  tar czf "$WS/runB1_${name}_results.tgz" -C "$RD" results logs 2>/dev/null
+  tar czf "$WS/runB1_${name}_PODONLY.tgz" -C "$RD" --exclude='_s5_transcripts' --exclude='compliance_gen.jsonl*' \
+      --exclude='compliance.jsonl*' --exclude='aftercare_replies.jsonl*' --exclude='g2_precheck*.json' \
+      --exclude='g2' --exclude='fc_topk.jsonl*' --exclude='val_generations.jsonl' results logs 2>/dev/null
   sync
-  say "archived to $WS/runB1_${name}_results.tgz ($(du -h "$WS/runB1_${name}_results.tgz" 2>/dev/null | cut -f1))"
+  say "archived to $WS/runB1_${name}_PODONLY.tgz (text files excluded; pod / volume only; pull b1_safe.tgz instead)"
 }
 
 finish () {
@@ -69,9 +71,13 @@ finish () {
   say "FINISH runB1_$TAG: $1"
   archive
   touch "$RD/DONE"
-  local n=$((PULL_WAIT_S / 20))
+  local wait_s=$PULL_WAIT_S
+  case "$1" in                      # audit M9: no PULLED wait on STOP / HARDCAP / FATAL / out-of-time exits
+    *FATAL*|*STOP*|*"hard cap"*|*"no time left"*|*"unexpectedly"*|*incomplete*) wait_s=0 ;;
+  esac
+  local n=$((wait_s / 20))
   for i in $(seq 1 $n); do [ -f "$RD/PULLED" ] && { say "results pulled; stopping"; break; }; sleep 20; done
-  [ -f "$RD/PULLED" ] || say "no pull within $((PULL_WAIT_S / 60)) min; stopping anyway (results are on the network volume)"
+  [ -f "$RD/PULLED" ] || say "no pull within ${wait_s}s; stopping anyway (results are on the network volume)"
   rm -f "$RD/logs/launcher.pid"
   stop_pod; exit 0
 }
@@ -199,7 +205,12 @@ setup_judge () {   # J10: the 13B HarmBench classifier, else the Mistral-7B fall
   say "refusal classifier: $RUNA_JUDGE_MODEL (the 65 GB model moves to the CPU while judging: one cycle per stage)"
 }
 
-stage () {   # stage <name> [args...]: one runb1 CLI stage with STOP / cap checks; returns the CLI exit code
+stage () {   # stage <name> [args...]: one runb1 CLI stage in this run's tree ($RD)
+  stage_at "$RD" "$@"
+}
+
+stage_at () {   # stage_at <run dir> <name> [args...]: one runb1 CLI stage with STOP / cap checks; returns the exit code
+  local root=$1; shift
   local name=$1; shift
   [ -f $WS/STOP ] && finish "global STOP file before $name"
   [ -f "$RD/STOP" ] && finish "STOP file before $name"
@@ -210,9 +221,10 @@ stage () {   # stage <name> [args...]: one runb1 CLI stage with STOP / cap check
   local t0; t0=$(date +%s)
   local tokargs=""
   [ -n "$TOK" ] && tokargs="--tokenizer $TOK"
-  timeout "$rem" python -m runb1.cli "$name" --root "$RD" $tokargs --deadline "$DEADLINE" --stop-file "$RD/STOP" "$@" \
-      >> "$RD/logs/$name.log" 2>&1
+  mkdir -p "$root/logs"
+  timeout "$rem" python -m runb1.cli "$name" --root "$root" $tokargs --deadline "$DEADLINE" --stop-file "$RD/STOP" "$@" \
+      >> "$root/logs/$name.log" 2>&1
   local rc=$?
-  say "$name: exit $rc after $(( $(date +%s) - t0 ))s; $(tail -1 "$RD/logs/progress.txt" 2>/dev/null | cut -c1-200)"
+  say "$name: exit $rc after $(( $(date +%s) - t0 ))s; $(tail -1 "$root/logs/progress.txt" 2>/dev/null | cut -c1-200)"
   return $rc
 }

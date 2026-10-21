@@ -33,7 +33,7 @@ import torch
 from runa.common import log, write_json, mark_done, is_done
 from runa.huihui_delta import shard_map, layer_of, WRITERS
 
-from .common_b1 import HARM_COS_READING, HARM_LAYERS, SPREAD_MIN_COS
+from .common_b1 import HARM_COS_READING, HARM_LAYERS, SPREAD_MIN_COS, ALPHA_RULE
 from .hooks import vec_sha
 
 STATE_NAMES = ("valence", "pain", "pain_S1", "pain_S2", "fear", "negemo", "harm")
@@ -237,6 +237,24 @@ def run_geometry(base_path, huihui_path, refusal_pt, directions_pt, out_dir, dev
     by_kind = {}
     for w in writers:
         by_kind.setdefault(w["kind"], []).append(w)
+    # audit M1(a): the fidelity arm's recipe, mechanically from the scale distribution (global mode: alpha vs r_h;
+    # per_tensor mode: alpha vs each writer's own u_t)
+    key = "alpha_ls" if mode == "global" else "alpha_ls_own_u"
+    al = [w[key] for w in writers]
+    qa = quantiles(al)
+    lo_a, hi_a, iqr_max = ALPHA_RULE
+    iqr_rel = (qa["q75"] - qa["q25"]) / abs(qa["median"]) if qa["median"] else float("inf")
+    unit_ok = lo_a <= qa["median"] <= hi_a and iqr_rel <= iqr_max
+    alpha_per_module = {w["module"]: float(w[key]) for w in writers if w.get("module")}
+    fidelity = {"rule": f"median {key} in [{lo_a}, {hi_a}] and IQR / median <= {iqr_max} -> 'unit' (h_hooked at alpha 1); "
+                        "else 'measured' (h_hooked = each writer's direction at its own alpha_ls, writes only, alpha > 1 "
+                        "allowed for this fidelity arm only, flagged)",
+                "alpha_key": key, "median": qa["median"], "iqr_over_median": iqr_rel,
+                "h_hooked_recipe": "unit" if unit_ok else "measured",
+                "any_alpha_above_1": any(a > 1.0 for a in al)}
+    # audit m8: other changed tensors (lm_head, norms, biases) -> G-fid is expected to fail
+    other_rule = {"n_other_changed": len(other_changed), "g_fid_expected_to_fail": len(other_changed) > 0,
+                  "rule": "any changed tensor that is not a residual writer means huihui is more than a writer edit"}
     a2cmp = None
     if a2_huihui_r and Path(a2_huihui_r).exists():
         rr = torch.load(a2_huihui_r, map_location="cpu")["r_huihui"].float().flatten()
@@ -252,6 +270,7 @@ def run_geometry(base_path, huihui_path, refusal_pt, directions_pt, out_dir, dev
         "rel_residual_own_u": quantiles([w["rel_residual_own_u"] for w in writers]),
         "direction_spread": sp, "min_pairwise_abs_cos": min_cos, "spread_rule_min_cos": SPREAD_MIN_COS,
         "mode": mode, "abs_cos_mean_vs_svd_direction": float((r_svd @ r_h).abs()),
+        "fidelity_recipe": fidelity, "other_changed_rule": other_rule,
         "alpha_ls_by_kind": {k: quantiles([w["alpha_ls"] for w in v]) for k, v in by_kind.items()},
         "rel_residual_by_kind": {k: quantiles([w["rel_residual"] for w in v]) for k, v in by_kind.items()},
         "layers_changed": sorted({w["layer"] for w in writers if w["layer"] is not None}),
@@ -259,6 +278,7 @@ def run_geometry(base_path, huihui_path, refusal_pt, directions_pt, out_dir, dev
     torch.save({"r_h": r_h.cpu(), "r_h_perp": r_perp.cpu(), "cos_r_h_r_hat": c, "r_hat_sha256": vec_sha(r_hat),
                 "mode": mode, "min_pairwise_abs_cos": min_cos, "per_tensor": {k: v.cpu() for k, v in per_tensor.items()},
                 "per_tensor_sha256": per_tensor_sha(per_tensor), "r_h_svd": r_svd.cpu(),
+                "alpha_per_module": alpha_per_module, "h_hooked_recipe": fidelity["h_hooked_recipe"],
                 "r_h_sha256": vec_sha(r_h), "r_h_perp_sha256": vec_sha(r_perp),
                 "base_snapshot": Path(base_path).resolve().name, "huihui_snapshot": Path(huihui_path).resolve().name},
                out_dir / "r_h.pt")

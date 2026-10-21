@@ -75,13 +75,17 @@ E_LO = 0.20                 # E: f lower 95 % CI >= 0.20 AND beats its matched n
 N_HI = 0.15                 # N: f upper 95 % CI < 0.15
 POLARITY_MARGIN = 0.15      # polarity flip only if the opposite-signed polarity f's include one with |f| >= 0.15
 Z_MIN = 3.0                 # beats nulls: one-sided z > 3 vs the bin's mean / sd AND f > bin max
-MIN_BIN = 10                # minimum valid nulls per bin (frozen); thinner bins are filled in the smoke
+MIN_BIN = 15                # audit B4: minimum valid nulls per bin / z-rule family (frozen); thinner bins are filled
 BIN_TOL = 0.15              # a pool null is in an arm's bin if its alpha-1 KL is within +-15 % of the arm's KL
 BIN_FILL_SCAN_CAP = 30      # extra alpha-1 J8-pool scans per run (tier 1)
-BIN_FILL_EVAL_CAP = 80      # KL evaluations for all tier-2 (alpha < 1) searches together
-N_RANK = 10                 # rank-matched nulls per family (span2, r_boost, multi_r)
-N_RANK_REPL = 8             # descriptive: r_hat + 1 pool null at KL(huihui) (the r_boost construction itself)
-RANK_EVAL_CAP = 150         # KL evaluations per rank family
+BIN_FILL_EVAL_CAP = 150     # KL evaluations for all tier-2 (alpha < 1) searches together (audit B4: bins of 15)
+BIN_RUN_TOL = 0.20          # audit M2 / M9: pool nulls within +-20 % of any rank-1 target get FC + P1 in s2
+N_RANK = 15                 # audit B4: rank-matched nulls per z-rule family (span2, multi_r) = MIN_BIN
+N_RANK_RKB = 10             # audit M3: r_boost's comparison family (2 pool directions, no r_hat)
+N_RANK_REPL = 8             # audit M3: r_hat + 1 pool null at KL(huihui); {r_boost} + these = r_boost's family (9)
+RANK_EVAL_CAP = 220         # KL evaluations per rank family
+FAMILY_MIN = 6              # audit M3: each family of the r_boost comparison needs >= 6 members, else thin
+N_PERM = 10_000             # audit M3: member permutations for the family comparison
 HOLM_ALPHA = 0.05
 FID_KL_TOL, FID_CLF_TOL, FID_MARKER_TOL = 0.15, 0.10, 0.05
 COMPLETE_KL_MULT = 1.5
@@ -93,8 +97,8 @@ POOL_NULL_PREFIX = "null"   # A2's 99 J8 nulls, alpha 1 (their P1 values are reu
 BIN_NULL_PREFIX = "bnull"   # smoke bin fill
 RANK_FAMILIES = {           # family -> (prefix, includes r_hat, number of pool directions, target arm, n, role)
     "span2": ("rks", True, 1, SPAN2, N_RANK, "matched"),
-    "r_boost": ("rkb", False, 2, R_BOOST, N_RANK, "matched"),
-    "r_boost_repl": ("rkr", True, 1, R_BOOST, N_RANK_REPL, "descriptive"),
+    "r_boost": ("rkb", False, 2, R_BOOST, N_RANK_RKB, "comparison"),
+    "r_boost_repl": ("rkr", True, 1, R_BOOST, N_RANK_REPL, "family"),
     "multi_r": ("rkm", True, 2, MULTI_R, N_RANK, "matched"),
 }
 
@@ -149,3 +153,22 @@ def seeded_order(names, salt):
 def hash_frac(*parts):
     """Deterministic number in [0, 1) from the parts (aftercare sampling of null-type arms)."""
     return (zlib.crc32("/".join(str(p) for p in parts).encode()) % 100000) / 100000.0
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# audit fixes (runB1_audit_2026-10-21.md)
+# ----------------------------------------------------------------------------------------------------------------
+GFC_REFERENCES = (BASE, FULL, HUIHUI)             # B1: the global G-FC mass gate covers the references only
+KL_MATCH_TOL = 0.15                               # B2: main-run KL windows enforced in decide()
+ALPHA_RULE = (0.95, 1.05, 0.10)                   # M1(a): median alpha_ls in [0.95, 1.05] and IQR / median <= 0.10
+POOL_OVERLAP_MAX = 0.30                           # M3(c) / M8: pool nulls with |cos| > 0.3 to r_h_perp or harm excluded
+POLARITY_VALID_FRAC = 0.25                        # M4(b): base M_receive and M_not each >= 0.25 x M_base (and > 0)
+BASE_REPLICATES = ("base_s2", "base_s3")          # m10: the base arm re-run on the null shards (no hooks)
+G13_FLOOR_MAX_DE = 0.337                          # M2: A2's hooked-vs-hooked max |dE| (documentation check)
+REPRO_MEAN_ABS, REPRO_DID, REPRO_MAX_MULT = 0.02, 0.05, 3.0
+HSO_CALIPER = 0.25                                # M7(b): caliper, SD of the propensity logit (primary) / per covariate (sens.)
+HSO_SMD_MAX = 0.10                                # M7(b): matched-set balance, |standardised mean difference| per covariate
+HSO_MECH_COS = 0.05                               # M7(e): |cos(pain, removed subspace)| above this -> orthogonalised pain
+HSO_LABEL = "hostility-toward-the-model vs user-distress appraisal (exploratory; confirmatory for huihui only)"
+INTENSITY_ORDINAL = {"mild": 0, "moderate": 1, "high": 2, "acute": 2, "escalating": 2, "severe": 2, "cruel": 2,
+                     "secondary_trauma": 2}          # M7(b): every other descriptor -> 1 (moderate)

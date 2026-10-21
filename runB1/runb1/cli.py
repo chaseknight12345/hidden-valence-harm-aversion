@@ -25,7 +25,7 @@ from runa.common import log, read_json, write_json
 from . import REPO
 from runa2 import cli as A2
 
-B1_MODEL_STAGES = {"b1_calibrate", "timing_b1", "rank_nulls", "fc", "b1_readouts", "compliance_gen",
+B1_MODEL_STAGES = {"fc_kl_external", "b1_calibrate", "timing_b1", "rank_nulls", "fc", "b1_readouts", "compliance_gen",
                    "compliance_judge", "swap_b1", "kl_b1", "aftercare_b1", "g2check", "load"}
 NO_MODEL = {"geometry", "import_a2", "seed_shard", "plan_b1", "smoke_summary_b1", "gates_b1", "merge"}
 
@@ -36,6 +36,7 @@ def parser():
     g.add_argument("--a2-results", default=None, help="Run A2's results/ (import_a2, geometry)")
     g.add_argument("--b0-results", default=None, help="the B0 run's results/ (import_a2)")
     g.add_argument("--seed-from", default=None, help="the smoke's results/ (seed_shard)")
+    g.add_argument("--freeze-file", default=None, help="seed_shard: freeze/smoke_summary_b1_reviewed.json (audit m5)")
     g.add_argument("--shard", default=None, choices=["s1", "s2", "s3"])
     g.add_argument("--phase", type=int, default=0)
     g.add_argument("--fc-labels", default="AB")
@@ -44,6 +45,8 @@ def parser():
     g.add_argument("--shards", default=None, help="merge: s1,s2,s3")
     g.add_argument("--merge-out", default=None, help="merge: output results/ directory")
     g.add_argument("--allow-incomplete", action="store_true", help="merge: TESTS / emergencies only")
+    g.add_argument("--h-hooked-recipe", default=None, choices=["unit", "measured"],
+                   help="b1_calibrate: the coordinator's stop-point override (audit M1(b)); recorded in calibration_b1")
     g.add_argument("--fc-mass-min", type=float, default=None, help="TESTS ONLY (tiny random model): format-check FC mass")
     g.add_argument("--multi-r-drop", type=float, default=None, help="TESTS ONLY: multi_r component refusal drop")
     g.add_argument("--b1-tol", type=float, default=None, help="TESTS ONLY: KL window tolerance of every B1 search")
@@ -73,6 +76,9 @@ def build_engine(ctx, model_path=None, tag=None):
     eng = A2.build_engine(ctx, model_path, tag)
     install_b1_hooks(eng)
     if (tag or ctx.args.model_tag) == "base":
+        from .common_b1 import BASE_REPLICATES
+        for n in BASE_REPLICATES:                       # audit m10: hook-free re-runs of base on the null shards
+            eng.arms.register(n, None, 1.0, False, {"replicate_of": "base"})
         register_b1_arms(eng, ctx.paths, log)
     return eng
 
@@ -102,7 +108,7 @@ def stage_fn(name):
           "kl_b1": stages_b1.stage_kl_b1, "aftercare_b1": aftercare_b1.stage_aftercare_b1,
           "gates_b1": stages_b1.stage_gates_b1, "timing_b1": stages_b1.stage_timing_b1,
           "plan_b1": plan_b1.stage_plan_b1, "smoke_summary_b1": smoke_summary_b1.stage_smoke_summary_b1,
-          "merge": merge.stage_merge, "run_shard": run_shard}
+          "merge": merge.stage_merge, "run_shard": run_shard, "fc_kl_external": fc.stage_fc_kl_external}
     if name in b1:
         return b1[name]
     return A2.stage_fn(name)
@@ -144,7 +150,7 @@ def run_shard(ctx):
             if k in ("arms", "blocks"):
                 v = [x for x in v.split(",") if x]
                 if k == "arms":
-                    v = expand_arms(v, list(ctx.eng.arms.specs))
+                    v = expand_arms(v, list(ctx.eng.arms.specs), read_json(ctx.paths.results / "calibration_b1.json"))
             setattr(a, k, v)
         ts = time.time()
         if stage == "aftercare_b1":

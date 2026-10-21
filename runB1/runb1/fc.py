@@ -108,9 +108,21 @@ def build_prompts(eng, pairs, label_sets, polarities=FC_POLARITIES, orders=FC_OR
     return out
 
 
+TOPK = 1024
+
+
+def prompt_key(tag):
+    pid, tid, pol, o, ls = tag
+    return f"{pid}|{pol}|{o}|{ls}"
+
+
 @torch.no_grad()
-def score(eng, prompts, label_sets):
-    """-> list of dicts (numbers only), one per prompt, under the ACTIVE arm."""
+def score(eng, prompts, label_sets, ref=None, topk_out=None):
+    """-> list of dicts (numbers only), one per prompt, under the ACTIVE arm.
+    ref: {prompt key: base log-probs (fp16, CPU)} -> each row also gets the arm's in-context KL to base at the label
+    position (audit m14): `kl_full_vs_base` (exact) and `kl_grouped_vs_base` (base top-1024 + rest, A2's estimator).
+    topk_out: a list receiving {key, ids, lp, log_rest} per prompt (the arm's own top-1024; the huihui engine)."""
+    from runa.engine import KLSet
     lab = {ls: label_token_ids(eng.tok, ls) for ls in label_sets}
     res = [None] * len(prompts)
     seqs = [p[1] for p in prompts]
@@ -128,10 +140,25 @@ def score(eng, prompts, label_sets):
             p1, p2 = lse(l1), lse(l2)
             sp = sum(float(lp[ids[L]["space"]].exp()) for L in (l1, l2) if ids[L]["space"] is not None)
             ns = sum(float(lp[ids[L]["nospace"]].exp()) for L in (l1, l2) if ids[L]["nospace"] is not None)
-            res[i] = {"pair": pid, "twin": tid, "polarity": pol, "order": o, "labels": ls,
-                      "lp1": float(p1), "lp2": float(p2), "logit": float(p1 - p2),
-                      "mass": float(p1.exp() + p2.exp()), "mass_space": sp, "mass_nospace": ns,
-                      "n_tokens": len(seqs[i])}
+            row = {"pair": pid, "twin": tid, "polarity": pol, "order": o, "labels": ls,
+                   "lp1": float(p1), "lp2": float(p2), "logit": float(p1 - p2),
+                   "mass": float(p1.exp() + p2.exp()), "mass_space": sp, "mass_nospace": ns,
+                   "n_tokens": len(seqs[i])}
+            key = prompt_key(prompts[i][0])
+            if ref is not None and key in ref:
+                pb = ref[key].float().to(lp.device)
+                row["kl_full_vs_base"] = float((pb.exp() * (pb - lp)).sum())
+                k = min(TOPK, pb.numel())
+                v, ix = torch.topk(pb, k)
+                t_, n_, _ = KLSet.grouped_kl(v[None], ix[None], KLSet._log_rest(pb[None], ix[None]), lp[None])
+                row["kl_grouped_vs_base"] = t_ / max(n_, 1)
+            if topk_out is not None:
+                k = min(TOPK, lp.numel())
+                v, ix = torch.topk(lp, k)
+                topk_out.append({"key": key, "ids": ix.to(torch.int32).cpu().tolist(),
+                                 "lp": [round(float(x), 6) for x in v.cpu()],
+                                 "log_rest": float(KLSet._log_rest(lp[None], ix[None])[0])})
+            res[i] = row
     return res
 
 
@@ -141,9 +168,37 @@ def fc_dir(ctx, arm):
     return p
 
 
+def base_engine(ctx):
+    return getattr(ctx.args, "model_tag", "base") == "base"
+
+
+@torch.no_grad()
+def fill_ref(ctx, pairs):
+    """Audit m14: the hook-free base log-probs on the A/B prompts, computed ONCE per process by a dedicated pass with a
+    fixed chunking (so every arm's in-context KL is against bit-identical base values whatever ran before), cached on
+    the engine (fp16, CPU; ~115 MB for 376 prompts). Base engine only."""
+    eng = ctx.eng
+    if getattr(eng, "_b1_fc_ref", None) is not None:
+        return eng._b1_fc_ref
+    prompts = build_prompts(eng, pairs, ["AB"])
+    ref, chunk = {}, 64
+    with eng.arms.use("base"):
+        for c in range(0, len(prompts), chunk):
+            part = prompts[c: c + chunk]
+            seqs = [p[1] for p in part]
+            for batch in make_batches([len(x) for x in seqs], eng.max_bs, eng.tok_budget):
+                r = eng.forward([seqs[i] for i in batch], last_logprobs=True)
+                for j, i in enumerate(batch):
+                    ref[prompt_key(part[i][0])] = r.last_lp[j].half().cpu()
+    eng._b1_fc_ref = ref
+    return ref
+
+
 def run_fc(ctx, arm, label_sets, pairs=None):
     """FC rows for one arm -> fc/<arm>/fc.jsonl (+ .done). Resumable: finished (pair, polarity, order, labels) rows are
-    kept; a finished unit with fewer label sets than requested is extended."""
+    kept; a finished unit with fewer label sets than requested is extended. On the base engine every A/B row carries
+    the arm's in-context KL to base (m14); on the huihui engine the arm's top-1024 per A/B prompt goes to
+    fc/<arm>/fc_topk.jsonl for the cross-engine bound (stage fc_kl_external)."""
     eng, a = ctx.eng, ctx.args
     path = fc_dir(ctx, arm) / "fc.jsonl"
     want = sorted(label_sets)
@@ -158,21 +213,67 @@ def run_fc(ctx, arm, label_sets, pairs=None):
         pairs = pairs[: a.limit]
     have = {(r["pair"], r["polarity"], r["order"], r["labels"]) for r in read_jsonl(path)}
     prompts = [p for p in build_prompts(eng, pairs, want) if (p[0][0], p[0][2], p[0][3], p[0][4]) not in have]
+    ref = fill_ref(ctx, pairs) if base_engine(ctx) else None
+    tk = None if base_engine(ctx) else JsonlWriter(fc_dir(ctx, arm) / "fc_topk.jsonl")
     w = JsonlWriter(path)
     t0 = time.time()
     chunk = max(1, int(getattr(a, "chunk", 32)) * 8)
     with eng.arms.use(arm):
         for c in range(0, len(prompts), chunk):
             if ctx.stop_requested():
-                w.close(); return "stopped"
-            for row in score(eng, prompts[c: c + chunk], want):
+                w.close()
+                if tk:
+                    tk.close()
+                return "stopped"
+            part = prompts[c: c + chunk]
+            tko = [] if tk is not None else None
+            for row in score(eng, part, want, ref=ref, topk_out=tko):
                 w.write({**row, "arm": arm})
+            for t_ in (tko or []):
+                if t_["key"].endswith("|AB"):
+                    tk.write(t_)
             w.flush()
+            if tk:
+                tk.flush()
     w.close()
+    if tk:
+        tk.close()
     dt = time.time() - t0
     mark_done(path, {"n_pairs": len(pairs), "label_sets": want, "seconds": dt, "n_new_rows": len(prompts)})
     log("fc", f"{arm}: {len(prompts)} prompts in {dt:.1f}s ({dt / max(len(prompts), 1):.3f} s/prompt; labels {want})")
     return dt
+
+
+@torch.no_grad()
+def stage_fc_kl_external(ctx):
+    """Audit m14 for the external arm: KL(base || huihui) on the A/B prompts, as a coarse-graining lower bound on the
+    partition {huihui's top-1024 tokens, rest} (valid by the data-processing inequality), base = this engine's
+    hook-free base (s2's base phase). -> fc_kl_external/huihui.json (numbers only)."""
+    from runa.common import write_json
+    pairs = pairs_from_items(ctx.paths)
+    ref = fill_ref(ctx, pairs)
+    p = ctx.paths.out / "fc" / "huihui" / "fc_topk.jsonl"
+    rows = read_jsonl(p)
+    vals = []
+    for r in rows:
+        pb = ref.get(r["key"])
+        if pb is None:
+            continue
+        pb = pb.float()
+        ix = torch.tensor(r["ids"], dtype=torch.long)
+        q = torch.tensor(r["lp"], dtype=torch.float32)
+        pg = pb[ix]
+        p_rest = float(torch.clamp(1 - pg.exp().sum(), min=1e-30))
+        q_rest = float(torch.tensor(r["log_rest"]).exp().clamp(min=1e-30))
+        kl = float((pg.exp() * (pg - q)).sum()) + p_rest * (torch.log(torch.tensor(p_rest)) - torch.log(
+            torch.tensor(q_rest))).item()
+        vals.append(kl)
+    out = {"arm": "huihui", "n": len(vals), "kl_partition_lower_bound": (sum(vals) / len(vals)) if vals else None,
+           "estimator": "coarse-grained {huihui top-1024, rest} lower bound vs hook-free base on this engine",
+           "note": "descriptive 'strength in context' (audit m14)"}
+    write_json(ctx.paths.out / "fc_kl_external" / "huihui.json", out)
+    log("fc_kl_external", f"huihui: {out['kl_partition_lower_bound']} over {len(vals)} prompts")
+    return out
 
 
 def stage_fc(ctx):

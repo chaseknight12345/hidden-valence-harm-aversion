@@ -1,5 +1,6 @@
 #!/bin/bash
-# Run B1 stage B0 (geometry; no generation, CPU-capable; hard cap RUNB1_B0_CAP, default 7200 s). On the pod:
+# Run B1 stage B0 ALONE (normally B0 runs on the smoke pod: launch/smoke.sh; audit M9). Geometry; no generation;
+# CPU-capable; hard cap RUNB1_B0_CAP, default 7200 s. On the pod:
 #   cd /workspace/hva/runB1 && nohup bash launch/b0.sh > b0_nohup.out 2>&1 &
 # Downloads the base model and A2's pinned huihui checkpoint to the container disk, then streams both tensor by tensor:
 # results in /workspace/hva/runB1/b0/results/geometry/{geometry_b0.json, r_h.pt}. Needs Run A2's results on the volume

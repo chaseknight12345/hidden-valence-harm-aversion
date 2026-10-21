@@ -111,9 +111,14 @@ def scan(dst, items_dir):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src")
-    ap.add_argument("dst")
+    ap.add_argument("dst", nargs="?")
     ap.add_argument("--items", default=None)
+    ap.add_argument("--scan-only", action="store_true", help="scan SRC itself (e.g. merged/analysis) and export nothing")
     a = ap.parse_args()
+    if a.scan_only:
+        s = scan(a.src, a.items)
+        print(f"scan only: {json.dumps(s)}")
+        sys.exit(2 if (s["drop_key_hits"] or s["item_text_hits"]) else 0)
     n, l = export(a.src, a.dst)
     s = scan(a.dst, a.items)
     print(f"safe export: {n} files, {l} jsonl lines; scan: {json.dumps(s)}")

@@ -1,10 +1,12 @@
 """Stage `rank_nulls` (shard s3, first stage; calibration only): rank-matched null families (B1-X4c), frozen rule.
 
 Family (RANK_FAMILIES)  operation                                   target KL (estimator)       n
-  span2   rksNN         r_hat at 1 + 1 pool null at a <= 1         KL(span2)    (full)         10
-  r_boost rkbNN         2 pool nulls at a common a <= 1 (no r_hat)  KL(huihui)   (grouped)      10  <- r_boost's matched nulls
-  r_boost_repl rkrNN    r_hat at 1 + 1 pool null at a <= 1         KL(huihui)   (grouped)       8  descriptive
-  multi_r rkmNN         r_hat at 1 + 2 pool nulls at a common a    KL(multi_r)  (full)         10
+  span2   rksNN         r_hat at 1 + 1 pool null at a <= 1         KL(span2)    (full)         15  z-rule nulls
+  r_boost rkbNN         2 pool nulls at a common a <= 1 (no r_hat)  KL(huihui)   (grouped)      10  comparison family
+  r_boost_repl rkrNN    r_hat at 1 + 1 pool null at a <= 1         KL(huihui)   (grouped)       8  {r_boost} + rkr = family
+  multi_r rkmNN         r_hat at 1 + 2 pool nulls at a common a    KL(multi_r)  (full)         15  z-rule nulls
+(audit B4: 15 per z-rule family; audit M3: r_boost is classed by the family comparison {r_boost} + rkr vs rkb;
+audit M3(c) / m2: overlap-screened pool, r_boost's own null skipped in rkb and rkr)
 Pool = A2's 99 J8 nulls (all orthogonal to r_hat); candidates are taken in the seeded order crc32('rank/<family>/
 20261021/<null>'), consecutive groups of 1 or 2; r_boost's own nulls are skipped in r_boost_repl. A candidate is kept
 iff its KL reaches the +-15 % window at a <= 1 (kl_match_common: a = 1 first, never a > 1) AND it passes the format
@@ -65,7 +67,10 @@ def stage_rank_nulls(ctx):
             rec["families"][fam] = frec
             write_json(out, rec)
             continue
-        skip = set((cal.get(R_BOOST) or {}).get("nulls") or []) if fam == "r_boost_repl" else set()
+        # audit M3(c): overlap-screened pool only; audit m2: r_boost's own null(s) skipped in rkr AND rkb
+        skip = set((cal.get("pool_overlap") or {}).get("excluded") or [])
+        if fam in ("r_boost_repl", "r_boost"):
+            skip |= set((cal.get(R_BOOST) or {}).get("nulls") or [])
         order = [n for n in seeded_order(list(pn), f"rank/{fam}/20261021") if n not in skip]
         groups = [order[i: i + k] for i in range(0, len(order) - k + 1, k)]
         t0, got = time.time(), 0

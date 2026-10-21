@@ -113,11 +113,20 @@ def stage_seed_shard(ctx):
     src = Path(a.seed_from)
     if (src / "smoke_summary_b1.json").exists() is False:
         raise SystemExit(f"{src}/smoke_summary_b1.json missing: the smoke has not finished")
+    ff = getattr(a, "freeze_file", None)
+    if ff:                                    # audit m5: the smoke artefacts must be the ones frozen
+        frozen = (read_json(ff) or {}).get("artefact_sha256") or {}
+        if not frozen:
+            raise SystemExit(f"{ff} holds no artefact_sha256 (copy the reviewed smoke_summary_b1.json there)")
+        diff = sorted(f for f, h in frozen.items() if not (src / f).exists() or sha256_file(src / f) != h)
+        if diff:
+            raise SystemExit(f"seed_shard: smoke artefacts differ from the freeze: {diff}")
     man = _copy(src, paths.results, SHARD_INGREDIENTS, ("a2_import.json", "calibration_b1.json") + B0_FILES +
                 A2_REQUIRED)
     prev = read_json(paths.results / "seed_manifest.json")
     if prev and prev.get("files") != man:
         raise SystemExit("seed_shard: the smoke's ingredients changed since this shard was seeded (refusing to mix)")
-    write_json(paths.results / "seed_manifest.json", {"seed_from": str(src), "files": man, "shard": a.shard})
+    write_json(paths.results / "seed_manifest.json", {"seed_from": str(src), "files": man, "shard": a.shard,
+                                                      "freeze_checked": bool(ff)})
     log("seed_shard", f"shard {a.shard}: {len(man)} ingredient files from {src}")
     return man

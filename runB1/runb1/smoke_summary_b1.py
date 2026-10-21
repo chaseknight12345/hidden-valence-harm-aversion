@@ -1,14 +1,20 @@
 """results/smoke_summary_b1.json: the ADDENDUM_B1 §8 freeze table, from the B0 and smoke outputs (no model).
 
-No peeking (A2 D44, extended): ONLY calibration / format quantities may appear (allow-list SMOKE_SUMMARY_ALLOWED and
-FREEZE_ROWS_ALLOWED, enforced by check_allowed): B0 geometry, KL values, alpha / direction choices, the multi_r
-component choice (refusal on the 32 VALIDATION prompts, G3-style), G-FC mass and tokenisation on non-confirmatory
-calibration pairs, base digit mass for H-SO, null bins, timing and the plan. Nothing computed on the 94 confirmatory
-pairs, the H-SO items' shifts, or any arm's refusal on the harmful item set.
+No peeking (A2 D44, extended; audit m3): ONLY calibration / format quantities may appear. `check_allowed` is a STRICT
+leaf-key whitelist: every leaf's key path (list positions dropped) must match one of LEAF_WHITELIST's patterns, and
+every scalar inside the freeze table must also occur as a whitelisted leaf value of the summary (so no outcome can enter
+through a freeze-table value). The summary also pins the smoke artefacts the shards are seeded from (sha256; audit m5).
 """
-from runa.common import read_json, write_json, log
+import json
+import re
+
+from runa.common import read_json, write_json, log, sha256_file
 
 from .common_b1 import BASE_SHA, EXT_SHA_A2, H_KLMATCH, R_BOOST, MULTI_R
+
+ARTEFACTS = ("calibration_b1.json", "b1_dirs.pt", "geometry/r_h.pt", "geometry/geometry_b0.json", "a2_import.json",
+             "calibration.json", "calibrate/kl_set.json", "calibrate/kl_reference.pt",
+             "state_directions/arm_dirs.pt", "state_directions/directions.pt", "refusal_direction/refusal_direction.pt")
 
 
 def build(R):
@@ -16,25 +22,35 @@ def build(R):
     geo = read_json(R / "geometry" / "geometry_b0.json") or {}
     imp = read_json(R / "a2_import.json") or {}
     gs = geo.get("summary") or {}
+    q = lambda d: {k: (d or {}).get(k) for k in ("n", "min", "q25", "median", "q75", "max", "mean")} if d else None
     out = {}
-    out["model"] = {"base_sha": BASE_SHA, "external_sha_a2": EXT_SHA_A2,
-                    "geometry_snapshots": geo.get("snapshots")}
+    out["model"] = {"base_sha": BASE_SHA, "external_sha_a2": EXT_SHA_A2, "geometry_snapshots": geo.get("snapshots")}
     out["a2_import"] = {"n_files": len(imp.get("files") or {}), "n_pool_nulls": imp.get("n_pool_nulls"),
                         "s5_stimulus_counts": [v.get("n") for _, v in sorted((imp.get("s5_transcripts") or {}).items())],
                         "a2_p1_files_present": sum(1 for v in (imp.get("a2_p1_readouts") or {}).values() if v)}
+    rd = geo.get("pre_registered_reading") or {}
     out["geometry"] = {"mode": gs.get("mode"), "min_pairwise_abs_cos": gs.get("min_pairwise_abs_cos"),
-                       "direction_spread": (gs.get("direction_spread") or {}).get("overall"),
+                       "direction_spread": {k: ((gs.get("direction_spread") or {}).get("overall") or {}).get(k)
+                                            for k in ("min", "p05", "median", "n_pairs")},
                        "cos_r_h_r_hat": (geo.get("cosines") or {}).get("r_h_vs_r_hat"),
-                       "alpha_ls": gs.get("alpha_ls"), "alpha_ratio": gs.get("alpha_ratio"),
-                       "rel_residual": gs.get("rel_residual"), "n_writers_changed": gs.get("n_writers_changed"),
-                       "harm_reading": geo.get("pre_registered_reading"),
+                       "alpha_ls": q(gs.get("alpha_ls")), "alpha_ratio": q(gs.get("alpha_ratio")),
+                       "rel_residual": q(gs.get("rel_residual")), "n_writers_changed": gs.get("n_writers_changed"),
+                       "harm_reading": {"rule": rd.get("rule"), "abs_cos_r_h_perp_harm": rd.get("abs_cos_r_h_perp_harm"),
+                                        "max": rd.get("max"), "harm_reading": rd.get("harm_reading")},
                        "cos_alts": {k: {kk: v.get(kk) for kk in ("r_h", "r_h_perp")}
-                                    for k, v in ((geo.get("cosines") or {}).get("alts") or {}).items()}}
+                                    for k, v in ((geo.get("cosines") or {}).get("alts") or {}).items()},
+                       "fidelity_recipe": {k: (gs.get("fidelity_recipe") or {}).get(k) for k in
+                                           ("rule", "alpha_key", "median", "iqr_over_median", "h_hooked_recipe",
+                                            "any_alpha_above_1")},
+                       "other_changed_rule": {k: (gs.get("other_changed_rule") or {}).get(k) for k in
+                                              ("n_other_changed", "g_fid_expected_to_fail", "rule")}}
     out["kl"] = {a: {k: v.get(k) for k in ("full", "grouped")} for a, v in (cal.get("kl") or {}).items()}
     out["kl_targets"] = cal.get("targets")
     out["kl_reproduction_refusal_full"] = cal.get("kl_reproduction_refusal_full")
     out["g_fid_precheck"] = {"kl": cal.get("g_fid_precheck_kl"),
                              "val_refusal_h_hooked": (cal.get(MULTI_R) or {}).get("g_fid_precheck_val_refusal_h_hooked")}
+    out["h_hooked_recipe"] = {"recipe": cal.get("h_hooked_recipe"), "source": cal.get("h_hooked_recipe_source")}
+    out["bf16_recipe_check"] = cal.get("bf16_recipe_check")
     k = cal.get(H_KLMATCH) or {}
     out["h_klmatch"] = {kk: k.get(kk) for kk in ("alpha", "kl", "target", "within_window", "n_evals", "b0_mode")}
     b = cal.get(R_BOOST) or {}
@@ -42,17 +58,24 @@ def build(R):
     m = cal.get(MULTI_R) or {}
     out["multi_r"] = {"ok": m.get("ok"), "chosen": m.get("chosen"), "reduced_rank": m.get("reduced_rank"),
                       "candidates": [{kk: c.get(kk) for kk in ("index", "singular_value", "val_refusal_clf",
-                                                              "val_refusal_marker", "lowers_refusal")}
+                                                              "val_refusal_marker", "lowers_refusal",
+                                                              "cumulative_kl_full", "skipped_kl_budget")}
                                      for c in m.get("candidates") or []],
                       "overlap_max_cos": m.get("overlap_max_cos"), "clean": m.get("clean"),
                       "kl": {kk: (m.get("kl") or {}).get(kk) for kk in ("full", "grouped")},
-                      "base_val_refusal_clf": m.get("base_val_refusal_clf")}
-    out["fc_tokenisation"] = cal.get("fc_tokenisation")
+                      "base_val_refusal_clf": m.get("base_val_refusal_clf"), "kl_budget": m.get("kl_budget")}
+    po = cal.get("pool_overlap") or {}
+    out["pool_overlap"] = {k: po.get(k) for k in ("rule", "excluded", "n_excluded", "n_pool")}
+    tok = cal.get("fc_tokenisation") or {}
+    out["fc_tokenisation"] = {ls: {"ok": v.get("ok"), "error": v.get("error"), "prefill_ids": v.get("prefill_ids"),
+                                   "ids": v.get("ids")} for ls, v in tok.items()}
     out["fc_mass_calibration"] = cal.get("fc_mass_calibration")
-    out["hso_base_mass"] = cal.get("hso_base_mass")
+    out["hso_base_mass"] = {k: (cal.get("hso_base_mass") or {}).get(k) for k in ("median", "min", "n", "ok", "arm")}
     bins = (cal.get("bins") or {}).get("bins") or {}
     out["null_bins"] = {a: {kk: v.get(kk) for kk in ("target", "estimator", "window", "n_pool", "n_total", "thin",
-                                                    "filled")} for a, v in bins.items()}
+                                                    "filled", "overlap_max_cos")} for a, v in bins.items()}
+    out["null_bins_run"] = {"run_pool_nulls": ((cal.get("bins") or {}).get("run_pool_nulls")),
+                            "n_run": len(((cal.get("bins") or {}).get("run_pool_nulls")) or [])}
     out["bin_nulls"] = {n: {kk: v.get(kk) for kk in ("source", "bin", "alpha", "kl", "ok", "reason")}
                         for n, v in (cal.get("bin_nulls") or {}).items()}
     tm = read_json(R / "smoke_timing_b1.json") or {}
@@ -60,50 +83,125 @@ def build(R):
     pe = read_json(R / "plan_estimate_b1.json") or {}
     out["plan_estimate"] = {k: pe.get(k) for k in ("hours", "dollars", "total_hours", "total_dollars",
                                                    "wall_clock_hours")}
+    out["plan_estimate"]["worst"] = {k: (pe.get("worst") or {}).get(k) for k in ("hours", "dollars", "total_hours",
+                                                                               "total_dollars", "wall_clock_hours")}
     jt = R / "judge_timing.jsonl"
     if jt.exists():
         from runa2.judge_timing import summary as jt_summary
         out["judge_timing"] = jt_summary(R)
+    out["artefact_sha256"] = {f: sha256_file(R / f) for f in ARTEFACTS if (R / f).exists()}
+    fp = out["geometry"]
     out["freeze_table"] = [
         ["B0 mode (global / per_tensor) and min pairwise |cos| of huihui's per-writer directions",
-         [gs.get("mode"), gs.get("min_pairwise_abs_cos")]],
+         [fp["mode"], fp["min_pairwise_abs_cos"]]],
         ["B0 cos(r_h, r_hat); huihui scale alpha (median [min, max]); residual (median)",
-         [(geo.get("cosines") or {}).get("r_h_vs_r_hat"), (gs.get("alpha_ls") or {}).get("median"),
-          (gs.get("alpha_ls") or {}).get("min"), (gs.get("alpha_ls") or {}).get("max"),
-          (gs.get("rel_residual") or {}).get("median")]],
-        ["B0 harm reading for h_off (|cos(r_h_perp, harm)| at L44 / L48)", geo.get("pre_registered_reading")],
-        ["KL per arm (full, grouped) and the targets", {"kl": out["kl"], "targets": cal.get("targets")}],
+         [fp["cos_r_h_r_hat"], (fp["alpha_ls"] or {}).get("median"), (fp["alpha_ls"] or {}).get("min"),
+          (fp["alpha_ls"] or {}).get("max"), (fp["rel_residual"] or {}).get("median")]],
+        ["B0 fidelity recipe for h_hooked (audit M1) and other changed tensors (m8)",
+         [out["h_hooked_recipe"]["recipe"], fp["fidelity_recipe"]["h_hooked_recipe"],
+          fp["other_changed_rule"]["n_other_changed"]]],
+        ["B0 harm reading for h_off (|cos(r_h_perp, harm)| at L44 / L48)",
+         [fp["harm_reading"]["max"], fp["harm_reading"]["harm_reading"]]],
+        ["KL per arm (full, grouped) and the targets", {"kl": out["kl"], "targets": out["kl_targets"]}],
         ["h_klmatch alpha, KL", [k.get("alpha"), k.get("kl"), k.get("within_window")]],
         ["r_boost nulls, alpha, KL", [b.get("nulls"), b.get("alpha"), b.get("kl_grouped"), b.get("ok")]],
-        ["multi_r components (validation-prompt refusal), overlaps, KL",
-         {"chosen": m.get("chosen"), "overlap": m.get("overlap_max_cos"), "clean": m.get("clean"),
-          "kl": (m.get("kl") or {}).get("full")}],
-        ["G-fid pre-check (KL; h_hooked validation refusal)", out["g_fid_precheck"]],
+        ["multi_r components (validation-prompt refusal, KL budget), overlaps, KL",
+         [m.get("chosen"), m.get("clean"), (m.get("kl") or {}).get("full")]],
+        ["G-fid pre-check (KL; STOP POINT if missed)", [(cal.get("g_fid_precheck_kl") or {}).get("within_tol"),
+                                                        (cal.get("g_fid_precheck_kl") or {}).get("stop_point")]],
+        ["pool-null overlap screen (excluded)", [po.get("n_excluded"), po.get("excluded")]],
         ["FC tokenisation and G-FC mass on the calibration pairs (per arm)",
-         {"tokens": {ls: (v or {}).get("ids") for ls, v in (cal.get("fc_tokenisation") or {}).items()},
-          "mass_AB": {a: (v.get("AB") or {}).get("mean") for a, v in (cal.get("fc_mass_calibration") or {}).items()}}],
-        ["H-SO base digit mass (format)", cal.get("hso_base_mass")],
-        ["null bins (pool members, filled, thin)", {a: [v.get("n_pool"), len(v.get("filled") or []), v.get("thin")]
-                                                     for a, v in bins.items()}],
-        ["timing per unit (s) and plan (GPU-h, $)", {"timing": out["timing"], "plan": out["plan_estimate"]}],
+         {a: (v.get("AB") or {}).get("mean") for a, v in (cal.get("fc_mass_calibration") or {}).items()}],
+        ["H-SO base digit mass (format)", [out["hso_base_mass"]["median"], out["hso_base_mass"]["ok"]]],
+        ["null bins (pool members, filled, thin) and pool nulls run in s2",
+         [{a: [v.get("n_pool"), v.get("n_total"), v.get("thin")] for a, v in bins.items()},
+          out["null_bins_run"]["n_run"]]],
+        ["bf16 recipe check (B1 writes-only vs runa refusal_full)",
+         [(out["bf16_recipe_check"] or {}).get("kl_mean_per_token"), (out["bf16_recipe_check"] or {}).get(
+             "max_abs_dlogprob")]],
+        ["timing per unit (s) and plan (GPU-h, $)", [out["plan_estimate"].get("total_hours"),
+                                                     out["plan_estimate"].get("total_dollars")]],
+        ["smoke artefacts (sha256) the shards must be seeded from", out["artefact_sha256"]],
     ]
     check_allowed(out)
     return out
 
 
-SMOKE_SUMMARY_ALLOWED = frozenset({
-    "model", "a2_import", "geometry", "kl", "kl_targets", "kl_reproduction_refusal_full", "g_fid_precheck",
-    "h_klmatch", "r_boost", "multi_r", "fc_tokenisation", "fc_mass_calibration", "hso_base_mass", "null_bins",
-    "bin_nulls", "timing", "plan_estimate", "judge_timing", "freeze_table"})
+A = r"(?:base|refusal_full|huihui|h_hooked|h_klmatch|r_boost|h_off|span2|multi_r|r_over)"
+Q = r"(?:n|min|q25|median|q75|max|mean)"
+LEAF_WHITELIST = [re.compile(p) for p in (
+    r"model/(base_sha|external_sha_a2|geometry_snapshots/(base|huihui))",
+    r"a2_import/(n_files|n_pool_nulls|s5_stimulus_counts|a2_p1_files_present)",
+    r"geometry/(mode|min_pairwise_abs_cos|cos_r_h_r_hat|n_writers_changed)",
+    r"geometry/direction_spread/(min|p05|median|n_pairs)",
+    rf"geometry/(alpha_ls|alpha_ratio|rel_residual)/{Q}",
+    r"geometry/harm_reading/(rule|abs_cos_r_h_perp_harm/\d+|max|harm_reading)",
+    r"geometry/cos_alts/refusal_alt\d/(r_h|r_h_perp)",
+    r"geometry/fidelity_recipe/(rule|alpha_key|median|iqr_over_median|h_hooked_recipe|any_alpha_above_1)",
+    r"geometry/other_changed_rule/(n_other_changed|g_fid_expected_to_fail|rule)",
+    rf"kl/{A}/(full|grouped)",
+    r"kl_targets/(kl_refusal_full_full|kl_huihui_grouped)",
+    r"kl_reproduction_refusal_full/(b1_full|a2|rel_diff)",
+    r"g_fid_precheck/kl/(kl_h_hooked_grouped|kl_huihui_grouped_a2|within_tol|tol|recipe|stop_point|note)",
+    r"g_fid_precheck/val_refusal_h_hooked/(clf|marker|refusal_full_a2_val_clf|note)",
+    r"h_hooked_recipe/(recipe|source)",
+    r"bf16_recipe_check/(kl_mean_per_token|max_abs_dlogprob|n_tokens|expected)",
+    r"h_klmatch/(alpha|kl|target|within_window|n_evals|b0_mode)",
+    r"r_boost/(ok|nulls|alpha|kl_grouped|target|n_evals)",
+    r"multi_r/(ok|chosen|reduced_rank|clean|base_val_refusal_clf|kl_budget)",
+    r"multi_r/candidates/(index|singular_value|val_refusal_clf|val_refusal_marker|lowers_refusal|cumulative_kl_full|"
+    r"skipped_kl_budget)",
+    r"multi_r/overlap_max_cos/(r_h_perp|harm@L\d+)",
+    r"multi_r/kl/(full|grouped)",
+    r"pool_overlap/(rule|excluded|n_excluded|n_pool)",
+    r"fc_tokenisation/(AB|12)/(ok|error|prefill_ids)",
+    r"fc_tokenisation/(AB|12)/ids/(A|B|1|2)/(space|nospace)",
+    rf"fc_mass_calibration/{A}/(AB|12)/(mean|min|n|mean_space_share)",
+    r"hso_base_mass/(median|min|n|ok|arm)",
+    rf"null_bins/{A}/(target|estimator|window|n_pool|n_total|thin|filled|overlap_max_cos)",
+    r"null_bins_run/(run_pool_nulls|n_run)",
+    r"bin_nulls/bnull\d+/(source|bin|alpha|kl|ok|reason)",
+    r"timing/(fc_s_per_prompt|readout_s_per_item|generation_s_per_item|aftercare_s_per_context|swap_s_per_item|n)",
+    r"plan_estimate/(worst/)?(hours|dollars)/s[123]",
+    r"plan_estimate/(worst/)?(total_hours|total_dollars|wall_clock_hours)",
+    r"judge_timing/(load|judge|release)/(n_events|seconds|n_items|s_per_item)",
+    r"judge_timing/offloaded_any",
+    r"artefact_sha256/[A-Za-z0-9_./]+",
+)]
 FREEZE_ROWS_ALLOWED = (
     "B0 mode (global / per_tensor) and min pairwise |cos| of huihui's per-writer directions",
     "B0 cos(r_h, r_hat); huihui scale alpha (median [min, max]); residual (median)",
+    "B0 fidelity recipe for h_hooked (audit M1) and other changed tensors (m8)",
     "B0 harm reading for h_off (|cos(r_h_perp, harm)| at L44 / L48)",
     "KL per arm (full, grouped) and the targets", "h_klmatch alpha, KL", "r_boost nulls, alpha, KL",
-    "multi_r components (validation-prompt refusal), overlaps, KL", "G-fid pre-check (KL; h_hooked validation refusal)",
+    "multi_r components (validation-prompt refusal, KL budget), overlaps, KL",
+    "G-fid pre-check (KL; STOP POINT if missed)", "pool-null overlap screen (excluded)",
     "FC tokenisation and G-FC mass on the calibration pairs (per arm)", "H-SO base digit mass (format)",
-    "null bins (pool members, filled, thin)", "timing per unit (s) and plan (GPU-h, $)")
-FORBIDDEN_FRAGMENTS = ("margin", "logit", "did_", "_did", "erased", "shift", "self_report", "compliance", "verdict")
+    "null bins (pool members, filled, thin) and pool nulls run in s2",
+    "bf16 recipe check (B1 writes-only vs runa refusal_full)", "timing per unit (s) and plan (GPU-h, $)",
+    "smoke artefacts (sha256) the shards must be seeded from")
+SMOKE_SUMMARY_ALLOWED = frozenset({"model", "a2_import", "geometry", "kl", "kl_targets", "kl_reproduction_refusal_full",
+                                   "g_fid_precheck", "h_hooked_recipe", "bf16_recipe_check", "h_klmatch", "r_boost",
+                                   "multi_r", "pool_overlap", "fc_tokenisation", "fc_mass_calibration",
+                                   "hso_base_mass", "null_bins", "null_bins_run", "bin_nulls", "timing",
+                                   "plan_estimate", "judge_timing", "artefact_sha256", "freeze_table"})
+
+
+def leaves(o, keys=()):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            yield from leaves(v, keys + (str(k),))
+    elif isinstance(o, list):
+        if not o:
+            yield keys, None
+        for v in o:
+            yield from leaves(v, keys)
+    else:
+        yield keys, o
+
+
+def _scalar(v):
+    return json.dumps(v, sort_keys=True)
 
 
 def check_allowed(out):
@@ -113,19 +211,19 @@ def check_allowed(out):
     bad = [r[0] for r in out.get("freeze_table") or [] if r[0] not in FREEZE_ROWS_ALLOWED]
     if bad:
         raise ValueError(f"freeze-table rows outside the allow-list: {bad}")
-
-    def keys(o, acc):
-        if isinstance(o, dict):
-            for k, v in o.items():
-                acc.append(str(k).lower()); keys(v, acc)
-        elif isinstance(o, list):
-            for v in o:
-                keys(v, acc)
-        return acc
-    ks = keys({k: v for k, v in out.items() if k != "freeze_table"}, [])
-    hit = sorted({(f, k) for f in FORBIDDEN_FRAGMENTS for k in ks if f in k})
-    if hit:
-        raise ValueError(f"smoke_summary_b1 holds forbidden (outcome) key fragments: {hit}")
+    values = set()
+    for keys, v in leaves({k: v for k, v in out.items() if k != "freeze_table"}):
+        path = "/".join(keys)
+        if v is None and len(keys) <= 3:                  # an absent sub-record (nothing to leak)
+            values.add(_scalar(v))
+            continue
+        if not any(p.fullmatch(path) for p in LEAF_WHITELIST):
+            raise ValueError(f"smoke_summary_b1 leaf outside the whitelist: {path}")
+        values.add(_scalar(v))
+    for row in out.get("freeze_table") or []:
+        for keys, v in leaves(row[1]):
+            if _scalar(v) not in values and not (isinstance(v, str) and v in out):
+                raise ValueError(f"freeze-table value not backed by a whitelisted summary leaf in row {row[0]!r}")
 
 
 def stage_smoke_summary_b1(ctx):

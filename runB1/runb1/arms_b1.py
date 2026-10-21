@@ -66,6 +66,12 @@ def null_kls(paths):
 def register_rh_arm(eng, rh, r_hat, kind, name, alpha=1.0, meta=None):
     """kind 'h' (r_h), 'off' (r_h_perp), 'span2' (span{r_hat, r_h}); in B0 mode 'per_tensor' per writer."""
     meta = dict(meta or {}, b0_mode=rh.get("mode", "global"))
+    if kind == "h_measured":                       # audit M1(a): huihui's edit as measured (own alpha per writer)
+        apm = rh.get("alpha_per_module") or {}
+        src = rh["per_tensor"] if rh.get("mode", "global") == "per_tensor" else {m: rh["r_h"] for m in apm}
+        dirs = {m: [src[m].float()] for m in apm if m in src}
+        return register_b1_per_module(eng, name, dirs, {m: [apm[m]] for m in dirs},
+                                      meta=dict(meta, recipe="measured"), allow_over=True)
     if rh.get("mode", "global") == "per_tensor":
         pt = rh["per_tensor"]
         if kind == "h":
@@ -115,8 +121,10 @@ def register_b1_arms(eng, paths, log_fn=log, only=None):
     def reg_rh(name, kind, alpha=1.0, meta=None):
         register_rh_arm(eng, rh, r_hat, kind, name, alpha, meta)
         names.append(name)
+    recipe = cal.get("h_hooked_recipe") or rh.get("h_hooked_recipe") or "unit"
     if want(H_HOOKED):
-        reg_rh(H_HOOKED, "h", 1.0, {"r_h_sha256": geo_sha})
+        reg_rh(H_HOOKED, "h_measured" if recipe == "measured" else "h", 1.0, {"r_h_sha256": geo_sha,
+                                                                            "recipe": recipe})
     if want(H_OFF):
         reg_rh(H_OFF, "off", 1.0, {"r_h_perp_sha256": rh["r_h_perp_sha256"]})
     if want(SPAN2):

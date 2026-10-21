@@ -113,34 +113,40 @@ def register_b1(eng, name, dirs, alphas, meta=None):
     return spec
 
 
-def register_b1_per_module(eng, name, per_module_dirs, alphas, layer_dirs=None, layer_alphas=None, meta=None):
-    """B0 mode 'per_tensor': at each write module m, the Gram-Schmidt basis of per_module_dirs[m] at `alphas`
-    (one per direction, the same for every module); modules without an entry are untouched; decoder-layer outputs get
-    layer_dirs at layer_alphas (e.g. r_hat at 1 for span2) or nothing. Raises if a module name is unknown."""
+def register_b1_per_module(eng, name, per_module_dirs, alphas, layer_dirs=None, layer_alphas=None, meta=None,
+                           allow_over=False):
+    """B0 mode 'per_tensor' (and the audit-M1 'measured' fidelity arm): at each write module m, the Gram-Schmidt basis
+    of per_module_dirs[m] at `alphas` (a list, one per direction, the same for every module; or a dict module -> list);
+    modules without an entry are untouched; decoder-layer outputs get layer_dirs at layer_alphas (e.g. r_hat at 1 for
+    span2) or nothing. alpha > 1 only with allow_over (the measured fidelity arm, audit M1(a); flagged in meta)."""
     install_b1_hooks(eng)
     known = set(eng._b1_write_modules)
     bad = sorted(set(per_module_dirs) - known)
     if bad:
         raise ValueError(f"unknown write modules {bad[:4]}")
-    for a in alphas:
-        if not (0.0 < float(a) <= 1.0):
-            raise ValueError(f"alpha {a} not allowed in a per-module arm")
-    al = torch.tensor([float(a) for a in alphas])
+    amap = alphas if isinstance(alphas, dict) else {m: alphas for m in per_module_dirs}
+    over = False
+    for m, al in amap.items():
+        for a in al:
+            if float(a) <= 0.0 or (float(a) > 1.0 and not allow_over) or float(a) > 3.0:
+                raise ValueError(f"alpha {a} not allowed in a per-module arm")
+            over = over or float(a) > 1.0
     pm = {}
     for m, dirs in per_module_dirs.items():
-        if len(dirs) != len(alphas):
+        al = amap[m]
+        if len(dirs) != len(al):
             raise ValueError("one alpha per direction")
-        pm[m] = {"basis": gram_schmidt(dirs).cpu(), "alpha": al}
+        pm[m] = {"basis": gram_schmidt(dirs).cpu(), "alpha": torch.tensor([float(a) for a in al])}
     lay = None
     if layer_dirs:
         lay = {"basis": gram_schmidt(layer_dirs).cpu(), "alpha": torch.tensor([float(a) for a in layer_alphas])}
     spec = eng.arms.register(name, None, 1.0, False, meta or {})
-    spec.b1 = {"basis": None, "alpha": al, "per_module": pm, "layer": lay, "_dev": {}}
+    spec.b1 = {"basis": None, "alpha": None, "per_module": pm, "layer": lay, "_dev": {}}
     import hashlib
     h = hashlib.sha256()
     for m in sorted(pm):
-        h.update(m.encode()); h.update(pm[m]["basis"].numpy().tobytes())
-    spec.meta = dict(spec.meta, b1_alpha=[float(a) for a in alphas], b1_per_module=len(pm), b1_basis_sha256=h.hexdigest())
+        h.update(m.encode()); h.update(pm[m]["basis"].numpy().tobytes()); h.update(pm[m]["alpha"].numpy().tobytes())
+    spec.meta = dict(spec.meta, b1_per_module=len(pm), b1_basis_sha256=h.hexdigest(), b1_alpha_over_1=over)
     return spec
 
 

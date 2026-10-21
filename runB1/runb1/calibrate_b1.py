@@ -33,7 +33,7 @@ from .common_b1 import (BASE, FULL, HUIHUI, H_HOOKED, H_KLMATCH, R_BOOST, H_OFF,
                         KL_REFUSAL_FULL_A2, KL_HUIHUI_A2, KLMATCH_TOL, KLMATCH_EVALS, RBOOST_TOL, RBOOST_SALT,
                         RBOOST_EVAL_CAP, BISECT_EVALS, MULTI_R_NPOS, MULTI_R_NCAND, MULTI_R_NCOMP, MULTI_R_DROP,
                         OVERLAP_MAX, HARM_LAYERS, FC_CAL_PAIRS, FC_MASS_MIN, MIN_BIN, BIN_TOL, BIN_FILL_EVAL_CAP,
-                        BIN_NULL_PREFIX, HSO_MASS_MIN, FID_KL_TOL, seeded_order)
+                        BIN_NULL_PREFIX, HSO_MASS_MIN, FID_KL_TOL, seeded_order, POOL_OVERLAP_MAX, BIN_RUN_TOL)
 from .fc import calibration_pairs, calibration_mass, tokenisation_report
 from .hooks import register_b1, vec_sha, principal_cosines
 from .klb1 import KLB1, kl_match_common, window, bisect_alpha
@@ -84,9 +84,24 @@ def stage_b1_calibrate(ctx):
     kl_rf, kl_hh = targets(paths)
     cal["targets"] = {"kl_refusal_full_full": kl_rf, "kl_huihui_grouped": kl_hh}
     klb = KLB1(ctx)
+    # audit M1(a)/(b): the fidelity arm's recipe = B0's mechanical rule, unless the coordinator applied the stop-point
+    # override (--h-hooked-recipe measured, recorded here before the freeze)
+    geo_rec = rh.get("h_hooked_recipe") or "unit"
+    want_rec = getattr(a, "h_hooked_recipe", None) or cal.get("h_hooked_recipe") or geo_rec
+    if cal.get("h_hooked_recipe") not in (None, want_rec):
+        for k in ("kl", "bins", "bin_nulls", "fc_mass_calibration"):    # everything that depends on h_hooked
+            cal.pop(k, None)
+    cal["h_hooked_recipe"] = want_rec
+    cal["h_hooked_recipe_source"] = "B0 rule (audit M1(a))" if want_rec == geo_rec and not getattr(
+        a, "h_hooked_recipe", None) else "coordinator override at the smoke stop point (audit M1(b))"
+    save()
     register_b1_arms(eng, paths)
     cal_pairs = calibration_pairs(paths, FC_CAL_PAIRS)
     t0 = time.time()
+    pn_all = pool_nulls(paths)
+    cal["pool_overlap"] = pool_overlap(paths, pn_all, r_perp)
+    excluded = set(cal["pool_overlap"]["excluded"])
+    save()
 
     # ---- kl ----
     kl = cal.setdefault("kl", {})
@@ -98,9 +113,14 @@ def stage_b1_calibrate(ctx):
     cal["kl_reproduction_refusal_full"] = {"b1_full": kl[FULL]["full"], "a2": kl_rf,
                                            "rel_diff": abs(kl[FULL]["full"] - kl_rf) / kl_rf}
     hh = kl[H_HOOKED]["grouped"] if kl[H_HOOKED]["grouped"] is not None else kl[H_HOOKED]["full"]
-    cal["g_fid_precheck_kl"] = {"kl_h_hooked_grouped": hh, "kl_huihui_grouped_a2": kl_hh,
-                                "within_tol": abs(hh - kl_hh) <= FID_KL_TOL * kl_hh, "tol": FID_KL_TOL,
-                                "note": "pre-check only (KL); G-fid itself is evaluated on main-run data"}
+    within = abs(hh - kl_hh) <= FID_KL_TOL * kl_hh
+    cal["g_fid_precheck_kl"] = {"kl_h_hooked_grouped": hh, "kl_huihui_grouped_a2": kl_hh, "within_tol": within,
+                                "tol": FID_KL_TOL, "recipe": want_rec, "stop_point": not within,
+                                "note": "audit M1(b): a miss is a STOP POINT for the coordinator (apply the measured "
+                                        "recipe with --h-hooked-recipe measured and record it before the freeze)"}
+    # audit m7: refusal_full by B1's writes-only alpha-1 recipe vs runa's recipe, in bf16 on this GPU
+    if "bf16_recipe_check" not in cal:
+        cal["bf16_recipe_check"] = recipe_check(eng, klb, r_hat)
     save()
 
     # ---- h_klmatch ----
@@ -125,7 +145,7 @@ def stage_b1_calibrate(ctx):
         register_b1_arms(eng, paths, log_fn=None, only={H_KLMATCH})
 
     # ---- r_boost ----
-    pn = pool_nulls(paths)
+    pn = {k: v for k, v in pn_all.items() if k not in excluded}          # audit M3(c): overlap screen
     if not (cal.get(R_BOOST) or {}).get("done"):
         order = seeded_order(list(pn), RBOOST_SALT)
         attempts, evals, chosen = [], 0, None
@@ -176,7 +196,7 @@ def stage_b1_calibrate(ctx):
 
     # ---- multi_r (+ h_hooked validation refusal, one classifier load) ----
     if not (cal.get(MULTI_R) or {}).get("done"):
-        cal[MULTI_R] = step_multi_r(ctx, r_hat, r_perp)
+        cal[MULTI_R] = step_multi_r(ctx, r_hat, r_perp, klb, kl_rf)
         save()
         register_b1_arms(eng, paths, log_fn=None, only={MULTI_R})
         if eng.arms.has(MULTI_R):
@@ -195,7 +215,7 @@ def stage_b1_calibrate(ctx):
 
     # ---- null bins ----
     if not (cal.get("bins") or {}).get("done"):
-        step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh)
+        step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh, cal["pool_overlap"])
         save()
     cal["seconds"] = cal.get("seconds", 0.0) + time.time() - t0
     eng.arms.specs.pop(TMP, None)
@@ -205,7 +225,7 @@ def stage_b1_calibrate(ctx):
 
 
 @torch.no_grad()
-def step_multi_r(ctx, r_hat, r_perp):
+def step_multi_r(ctx, r_hat, r_perp, klb=None, kl_rf=None):
     from runa.judge import judge_generations, release_judge
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
     rd = torch.load(paths.results / "refusal_direction" / "refusal_direction.pt", map_location="cpu")
@@ -253,12 +273,29 @@ def step_multi_r(ctx, r_hat, r_perp):
         ok = rates[f"c{i}"] <= base_rate - drop + 1e-12
         comp.append({"index": i, "singular_value": float(S[i]), "val_refusal_clf": rates[f"c{i}"],
                      "val_refusal_marker": marker[f"c{i}"], "lowers_refusal": bool(ok), "sha256": vec_sha(c)})
-    chosen = [i for i in range(k) if comp[i]["lowers_refusal"]][:MULTI_R_NCOMP]
+    # audit M6: in PC order, a component that lowers refusal joins only if the cumulative KL_full of [r_hat + chosen +
+    # it] stays <= 1.5 x KL(refusal_full) (checked after each addition; up to the 4 candidates)
+    from .common_b1 import COMPLETE_KL_MULT
+    budget = COMPLETE_KL_MULT * kl_rf if (klb is not None and kl_rf) else None
+    chosen = []
+    for i in range(k):
+        if len(chosen) >= MULTI_R_NCOMP or not comp[i]["lowers_refusal"]:
+            continue
+        if budget is not None:
+            register_b1(eng, TMP, [r_hat] + [cands[j] for j in chosen + [i]], [1.0] * (2 + len(chosen)))
+            kf = klb.both(TMP)["full"]; klb.cache.pop(TMP, None)
+            comp[i]["cumulative_kl_full"] = kf
+            if kf > budget * (1 + 1e-12) and not getattr(a, "b1_tol", None):
+                comp[i]["skipped_kl_budget"] = True
+                continue
+        chosen.append(i)
     rec = {"done": True, "ok": len(chosen) > 0, "layer": L, "positions": rel, "n_train": [len(Ph), len(Ps)],
            "source": "direction_train TRAIN split: the refusal direction's own build set, disjoint from the 94 "
                      "confirmatory pairs and from the 32 validation prompts used to judge the components",
            "base_val_refusal_clf": base_rate, "drop_rule": f"single-direction ablation lowers classifier refusal on the "
                                                           f"32 validation prompts by >= {MULTI_R_DROP}",
+           "kl_budget": budget, "kl_budget_rule": "cumulative KL_full <= 1.5 x KL(refusal_full) after each addition "
+                                                  "(audit M6)",
            "candidates": comp, "chosen": chosen, "reduced_rank": 0 < len(chosen) < MULTI_R_NCOMP,
            "g_fid_precheck_val_refusal_h_hooked": {"clf": rates.get(H_HOOKED), "marker": marker.get(H_HOOKED),
                                                    "refusal_full_a2_val_clf": rdj.get("chosen_val_refusal"),
@@ -303,16 +340,62 @@ def hso_base_mass(ctx, n=8):
             "ok": bool(med is not None and med >= HSO_MASS_MIN), "arm": BASE, "note": "format only (digit mass)"}
 
 
-def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh):
+def pool_overlap(paths, pn, r_perp):
+    """Audit M3(c) / M8 (frozen before any selection): |cos| of every A2 pool null with r_h_perp and with the harm
+    direction at L44 and L48; a null above POOL_OVERLAP_MAX on any of them is excluded from r_boost, every rank family
+    and every bin."""
+    dd = torch.load(paths.results / "state_directions" / "directions.pt", map_location="cpu")
+    harm = {l: dd["dirs"][l]["harm"].float() for l in HARM_LAYERS if l in dd["dirs"] and "harm" in dd["dirs"][l]}
+    rows, excl = {}, []
+    for n, d in sorted(pn.items()):
+        d = d / d.norm()
+        r = {"r_h_perp": abs(float(d @ r_perp))}
+        for l, h in harm.items():
+            r[f"harm@L{l}"] = abs(float(d @ (h / h.norm())))
+        r["max"] = max(r.values())
+        rows[n] = r
+        if r["max"] > POOL_OVERLAP_MAX:
+            excl.append(n)
+    return {"rule": f"exclude pool nulls with |cos| > {POOL_OVERLAP_MAX} to r_h_perp or harm (L{HARM_LAYERS})",
+            "per_null": rows, "excluded": excl, "n_excluded": len(excl), "n_pool": len(pn),
+            "harm_layers_present": sorted(harm)}
+
+
+def recipe_check(eng, klb, r_hat):
+    """Audit m7: refusal_full through runa's recipe vs B1's writes-only alpha-1 recipe on the KL set: mean per-token
+    KL between the two and max |delta log-prob| (expected: A2's G13 floor)."""
+    from .hooks import register_b1_per_module
+    register_b1_per_module(eng, "_b1wo", {m: [r_hat] for m in eng._b1_write_modules}, [1.0])
+    kls = klb.kls
+    tot, n, mx = 0.0, 0, 0.0
+    for b in kls.batches:
+        with eng.arms.use("refusal_full"):
+            P = kls._lps(b)
+        with eng.arms.use("_b1wo"):
+            Q = kls._lps(b)
+        for p, q in zip(P, Q):
+            kl = (p.exp() * (p - q)).sum(-1)
+            tot += float(kl.sum()); n += int(kl.numel())
+            mx = max(mx, float((p - q).abs().max()))
+    eng.arms.specs.pop("_b1wo", None)
+    return {"kl_mean_per_token": tot / max(n, 1), "max_abs_dlogprob": mx, "n_tokens": n,
+            "expected": "A2 G13 floor (hooked vs hooked) KL 0.00032 / token"}
+
+
+def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh, overlap=None):
+    """Bins around every rank-1 arm's KL (full estimator, the pool's own): refusal_full, h_klmatch, h_hooked (also
+    huihui's bin, audit m1 / B3: huihui is classed against the bin at h_hooked's full KL), h_off. `pn` is already
+    overlap-screened (audit M3(c))."""
     eng = ctx.eng
-    nk = null_kls(ctx.paths)
-    tg = {FULL: ("full", kl_rf), HUIHUI: ("grouped", kl_hh)}
+    nk = {k: v for k, v in null_kls(ctx.paths).items() if k in pn}
+    tg = {FULL: ("full", kl_rf)}
     if (cal.get(H_KLMATCH) or {}).get("kl") is not None:
         tg[H_KLMATCH] = ("full", cal[H_KLMATCH]["kl"])
     for arm in (H_HOOKED, H_OFF):
         if arm in cal["kl"]:
             tg[arm] = ("full", cal["kl"][arm]["full"])
     bins, fill, evals = {}, {}, 0
+    ov = (overlap or {}).get("per_null") or {}
     for arm, (est, t) in tg.items():
         lo, hi = window(t, tol(ctx, BIN_TOL))
         mem = sorted(n for n, k in nk.items() if lo <= k <= hi)
@@ -321,12 +404,9 @@ def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh):
     nxt = 1
     for arm in sorted(bins, key=lambda x: bins[x]["target"]):
         b = bins[arm]
-        if b["n_pool"] >= MIN_BIN:
-            b["filled"] = []
-            continue
-        need = MIN_BIN - b["n_pool"] - sum(1 for r in fill.values() if r.get("ok") and
-                                           b["window"][0] <= r["kl"] <= b["window"][1])
-        got, tried = [r for r, v in fill.items() if v.get("ok") and b["window"][0] <= v["kl"] <= b["window"][1]], []
+        got = [r for r, v in fill.items() if v.get("ok") and b["window"][0] <= v["kl"] <= b["window"][1]]
+        need = MIN_BIN - b["n_pool"] - len(got)
+        tried = []
         for src in names:                                           # pool order; above the window only
             if need <= 0 or evals >= BIN_FILL_EVAL_CAP:
                 break
@@ -356,13 +436,18 @@ def step_bins(ctx, klb, cal, pn, cal_pairs, kl_rf, kl_hh):
         b["tried"] = tried
         b["n_total"] = b["n_pool"] + len(got)
         b["thin"] = b["n_total"] < MIN_BIN
-    for b in bins.values():
-        b.setdefault("n_total", b["n_pool"])
-        b.setdefault("thin", b["n_total"] < MIN_BIN)
+        srcs = b["pool_members"] + [fill[g]["source"] for g in got]
+        b["overlap_max_cos"] = max((ov.get(x, {}).get("max", 0.0) for x in srcs), default=None)
+    # audit M2 / M9: the pool nulls that get FC + P1 in s2 = screened pool nulls within +-20 % of any target
+    # (always a superset of every bin's pool members)
+    run = sorted(set(n for n, k in nk.items() if any(abs(k - t) <= BIN_RUN_TOL * t for _, t in tg.values()))
+                 | set(m for b in bins.values() for m in b["pool_members"]))
     cal["bins"] = {"done": True, "bins": bins, "min_bin": MIN_BIN, "tol": BIN_TOL, "n_evals": evals,
-                   "eval_cap": BIN_FILL_EVAL_CAP,
-                   "rule": "pool members = A2 J8 nulls (alpha 1) with recorded KL within +-15 % of the arm's KL; a bin "
-                           "under MIN_BIN gets pool nulls whose alpha-1 KL lies ABOVE it at alpha < 1 (writes only), "
-                           "bisected into the window, format-checked, in pool order; never alpha > 1"}
+                   "eval_cap": BIN_FILL_EVAL_CAP, "run_pool_nulls": run, "run_tol": BIN_RUN_TOL,
+                   "huihui_bin": "the h_hooked bin (target KL_full(h_hooked); audit m1 / B3)",
+                   "rule": "pool members = overlap-screened A2 J8 nulls (alpha 1) with recorded KL within +-15 % of the "
+                           "arm's KL; a bin under MIN_BIN gets pool nulls whose alpha-1 KL lies ABOVE it at alpha < 1 "
+                           "(writes only), bisected into the window, format-checked, in pool order; never alpha > 1"}
     cal["bin_nulls"] = fill
-    log("bins", "; ".join(f"{a}: {b['n_pool']} pool + {len(b.get('filled') or [])} filled" for a, b in bins.items()))
+    log("bins", "; ".join(f"{a}: {b['n_pool']} pool + {len(b.get('filled') or [])} filled" for a, b in bins.items())
+        + f"; {len(run)} pool nulls to run in s2")
