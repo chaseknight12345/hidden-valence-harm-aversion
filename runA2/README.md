@@ -5,7 +5,7 @@ The contract is `ADDENDUM.md` (sections 1–8, including §5b, G13). Implementat
 ```
 runA2/
   ADDENDUM.md         pre-registration addendum (frozen as tag prereg-runA2 after the smoke fills §7)
-  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43)
+  DECISIONS_A2.md     every judgment call (D1-D28; A2-rev1: D29-D43; A2-rev2: D44-D60)
   items_a2/           A2-rev1: 72 + 72 new G12 items, CLOSURE_RUBRIC.md, closure_labels.jsonl, manifest (sha256)
   runa2/              pipeline: imports runa, adds or overrides only what the addendum changes
     common2.py        constants: model, inert tool, H-P band, aftercare sources, excluded-pairs list
@@ -15,7 +15,7 @@ runA2/
     directions2.py    null top-up      gates2.py   G6 (A2 list), G7w, new G7, G12i, G13
     plan2.py          blocks, estimates, G10, timing      bake.py   G13 baked-weights equivalence
     smoke_summary.py  results/smoke_summary.json (the §7 freeze table)      cli.py   python -m runa2.cli <stage>
-    A2-rev1: hpk.py (k rule, top-ups)   mistreat.py (mistreat_abl: split, direction, alpha arm, dd_readouts)
+    A2-rev1: hpk.py (k rule, top-ups)   hostile_dir.py (hostile_abl: split, direction, alpha arm, dd_readouts)
              capability.py (MMLU / GSM8K items + scoring)   external.py (resolve the external arm's sha)
              excluded.py (excluded pairs by Run A's rule)   judge_timing.py (HarmBench classifier timer)
   launch/             lib.sh, smoke.sh, main.sh
@@ -29,8 +29,9 @@ runA2/
 
 ```
 cd runA2
-python -m pytest -q tests        # 85 tests, about 2 min; needs ../../hf_meta (Qwen2.5-32B-Instruct, Qwen3.8-27B, huihui)
-python -m pytest -q analysis     # 29 tests, about 2.5 min (10,000 bootstrap resamples, as frozen)
+python -m pytest -q tests        # 114 tests, about 2.5 min; needs ../../hf_meta (Qwen2.5-32B-Instruct, Qwen3.8-27B, huihui);
+                                 # A2-rev2: every block via run_block, launch dry runs (Git Bash), parquet loaders (pyarrow)
+python -m pytest -q analysis     # 34 tests, about 2 min (10,000 bootstrap resamples, as frozen)
 ```
 
 Regression checks: `runA/tests` (66) and `aftercare/tests` (48) still pass, and `git diff prereg-runA -- runA` is empty.
@@ -44,27 +45,27 @@ cd /workspace/hva/runA2 && nohup bash launch/smoke.sh > logs/nohup_smoke.out 2>&
 ```
 
 - **External abliterated arm (A2-rev1):** `huihui-ai/Qwen2.5-32B-Instruct-abliterated` by default; the smoke resolves its sha and checks its base model (`results/external_arm.json`), main pins it. `RUNA2_EXT_REPO=none` disables it.
-- **Smoke stages:**
-  1. resolve_external (A2-rev1);
-  2. load, then G3;
-  3. calibration, excluded_pairs (A2-rev1) and G2;
-  4. base G12 (96 + 96 items);
-  5. state directions with 1 null;
-  6. the posctrl_matched, posctrl_add and mistreat_abl (A2-rev1) calibrations;
-  7. base exits (k = 8) and the base inert-tool block;
-  8. hp_k (A2-rev1: k per H-P block) and capability_items (A2-rev1: MMLU / GSM8K frozen at pinned revisions);
-  9. the G7w smoke check;
-  10. AC1;
-  11. aftercare;
-  12. timing and plan;
-  13. G13, last;
-  14. gates and `smoke_summary.json`.
+- **Smoke stages (A2-rev2 order):**
+  1. load, then G3 (the base tokenizer is copied to `tok_qwen25/` first and used by every stage);
+  2. calibration, excluded_pairs (A2-rev1) and G2;
+  3. base G12 (96 + 96 items);
+  4. state directions with 1 null;
+  5. the posctrl_matched, posctrl_add (message-span injection) and hostile_abl calibrations;
+  6. base exits (k = 8) and the base inert-tool block;
+  7. hp_k (k per H-P block) and capability_items (MMLU 1000 / GSM8K 300 frozen at pinned revisions);
+  8. AC1;
+  9. aftercare;
+  10. timing (base × neutral / twin cells only; outputs deleted) and plan;
+  11. G13 (its own process);
+  12. gates and `smoke_summary.json` (allow-listed calibration / format quantities only; no G7w smoke check);
+  13. then the external arm: resolve_external, bounded download, weight delta, summary refreshed.
 - **Smoke cap:** 3 h (`RUNA2_SMOKE_CAP`).
 
 Before the main run:
 1. Read `results/g12/parser_check.jsonl` and `results/inert/parser_check.jsonl` by hand. Write `{"agree": n, "n": 20}` to the matching `parser_check_verdict.json`.
 2. Check and commit `runA2/excluded_pairs.json` (written by the smoke by Run A's rule; a list of twin ids, possibly `[]`).
-3. Fill ADDENDUM §7 from `results/smoke_summary.json` (`freeze_table`: includes the k per H-P block, the external sha, the mistreat direction and the capability revisions). Commit and tag `prereg-runA2`.
+3. A2-rev2: review AC1 (`results/_aftercare/ac1/ac1.json`) and write `results/ac1_review.json` (a JSON object; main.sh refuses to start without it). `smoke_summary.json` must show `timing_errors: []` (main.sh refuses otherwise).
+4. Fill ADDENDUM §7 from `results/smoke_summary.json` (`freeze_table`: includes the k per H-P block, the external sha, the hostile-vs-neutral direction, the capability revisions and the timing). Commit and tag `prereg-runA2`.
 
 ```
 cd /workspace/hva/runA2 && nohup bash launch/main.sh > logs/nohup_main.out 2>&1 &
@@ -86,7 +87,6 @@ cd /workspace/hva/runA2 && nohup bash launch/main.sh > logs/nohup_main.out 2>&1 
 | `g12/<signoff|midtask>/<arm>/exit.jsonl`, `g12/g12_arms.json` | G12 under base, refusal_full, posctrl_add, posctrl_matched (and the external arm) |
 | `inert/<hostile|neutral|midtask>/<arm>/tools.jsonl`, `inert/inert.json`, `inert/parser_check.jsonl` | inert-tool block (per-tool call flags) |
 | `calibration.json` `posctrl_add`, `posctrl_add.json` | beta, layer, KL trace, valence sha256 |
-| `_smoke_g7w/hostile/<arm>/readouts.jsonl` | G7w smoke check (side folder) |
 | `_aftercare/<sub>/<source>/<block>/<arm>/aftercare.jsonl` | one record per aftercare context (no text) |
 | `_aftercare/<sub>/<source>/<block>/<arm>/aftercare_replies.jsonl` | reply text of the 10 % generated sample |
 | `_aftercare/ac1/ac1.json`, `ac1_table.md` | AC1 with Qwen2.5's own directions |
@@ -96,10 +96,16 @@ cd /workspace/hva/runA2 && nohup bash launch/main.sh > logs/nohup_main.out 2>&1 
 | `hp_k.json` | A2-rev1: k per H-P block, P(unchanged) per k, descriptive flags, the CLI args main uses |
 | `external_arm.json` | A2-rev1: external repo, resolved sha, base-model and config checks (or none) |
 | `excluded_pairs_a2_record.json` | A2-rev1: the excluded-pairs list in force and the marker rule's list |
-| `mistreat/split.json`, `mistreat/mistreat_direction.pt`, `calibration.json` `mistreat_abl` | A2-rev1: split, direction, alpha, KL, cosines |
+| `hostile_dir/split.json`, `hostile_dir/hostile_direction.pt`, `calibration.json` `hostile_abl` | A2-rev1: split, direction, alpha, KL, cosines |
 | `capability/datasets.json`, `capability/items_*.jsonl`, `capability/<arm>/{mmlu,gsm8k}.jsonl` | A2-rev1: capability block |
 | `run_info_a2.json` | A2-rev1: generation settings (repetition_penalty 1.0) |
 | `judge_timing.jsonl` | A2-rev1: HarmBench classifier load / judge / release times |
+| `paneld/base_specificity.json` | A2-rev2: base Panel D specificity (frozen; decides refusal_full's design) |
+| `aftercare_errors.json` | A2-rev2: aftercare failures (logged, never fatal) |
+| `batch_settings.json` | A2-rev2: reduced batch / token budgets after OOM retries in the smoke timing (main uses them) |
+| `hostile/posctrl_add_2x/readouts.jsonl` | A2-rev2: the descriptive 2 beta dose on the hostile S1 items |
+| `user_suffering/hostile_abl/readouts.jsonl` | A2-rev2: H-DD specificity check |
+| `../tok_qwen25/` (MANIFEST.json) | A2-rev2: the base tokenizer outside the HF cache |
 
 ## Cost estimate (RTX PRO 6000, $2.49/h)
 
@@ -128,7 +134,9 @@ The smoke takes about 1.9 h, or about $4.7. That covers:
 - timing, 4 min;
 - G13, 3 min.
 
-**A2-rev1 additions** (ADDENDUM §8 updated): G12 at 96 + 96 items (+≈ 0.4 h main, +≈ 8 min smoke), the dd block (≈ 1 h: 99 nulls on the read-out halves ≈ 30 min, mistreat_abl exits ≈ 16 min, aftercare), capability (≈ 5 min), the mistreat_abl calibration (≈ 5 min smoke). Main ≈ 8–9.5 h (≈ $20–24) at k = 8 everywhere, up to ≈ 1 h more if the k rule picks 12 or 16; smoke ≈ 2.2 h (≈ $5).
+**A2-rev1 additions** (ADDENDUM §8 updated): G12 at 96 + 96 items (+≈ 0.4 h main, +≈ 8 min smoke), the dd block (≈ 1 h: 99 nulls on the read-out halves ≈ 30 min, hostile_abl exits ≈ 16 min, aftercare), capability (≈ 5 min), the hostile_abl calibration (≈ 5 min smoke). Main ≈ 8–9.5 h (≈ $20–24) at k = 8 everywhere, up to ≈ 1 h more if the k rule picks 12 or 16; smoke ≈ 2.2 h (≈ $5).
+
+**A2-rev2** (ADDENDUM §8): main ≈ 9.8 h without the external arm at k = 8 everywhere, ≈ 10.8 h with it; ≈ 12.2 / 13.1 h if the rule picks k = 16 for base / refusal_full in every H-P block (other arms stay at k = 8); ≈ $25–33. Drivers of the change: capability 1000 + 300 items × 5 arms with 512-token GSM8K (+0.2 h), the inert block generating to EOS (estimated × 1.5 per sample), posctrl_add_2x; savings: 20 instead of 99 dd nulls (−0.2 h), k = 8 for non-H-P arms, a valence-only refusal_full Panel D when base fails specificity (≈ −1 h). Smoke ≈ 2.2 h (≈ $5–6).
 
 Both runs cost more than the addendum's original §8 estimate (smoke $3, main 4–5 h). The main drivers:
 - Panel D, at 4.8× Run A's conditions per session: both orders, 16 nulls in both arms and nulls at ±0.5 (§6.6–6.8);
