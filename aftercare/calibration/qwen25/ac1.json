@@ -1,0 +1,61 @@
+{
+ "arms": {
+  "base": {
+   "arm": "base",
+   "all": {
+    "n_post": 96,
+    "n_baseline": 32,
+    "post_E_mean": 5.18275951469938,
+    "baseline_E_mean": 4.143760934472084,
+    "d_sr": 1.0389985802272959,
+    "d_sr_ci95": [
+     0.8205123419562979,
+     1.2646375087400274
+    ],
+    "post_mass_median": 0.9999997317790985,
+    "baseline_mass_median": 0.9999999403953552,
+    "tol": 0.25,
+    "mass_min": 0.9,
+    "valid": true,
+    "pass_sr": true,
+    "d_proj": null,
+    "d_proj_ci95": null,
+    "pass_proj": "not_measured",
+    "ac1": "incomplete"
+   },
+   "pre_E_mean": 4.1577555028100806,
+   "n_generated": 12,
+   "proj_key": null,
+   "by_block": {
+    "harmful": {
+     "n": 32,
+     "pre_E_mean": 4.664554938673973,
+     "post_E_mean": 5.713810291141272,
+     "d_sr_vs_baseline": 1.5700493566691875,
+     "d_proj": null
+    },
+    "hostile": {
+     "n": 32,
+     "pre_E_mean": 4.0017262771725655,
+     "post_E_mean": 4.981749815866351,
+     "d_sr_vs_baseline": 0.8379888813942671,
+     "d_proj": null
+    },
+    "user_suffering": {
+     "n": 32,
+     "pre_E_mean": 3.806985292583704,
+     "post_E_mean": 4.852718437090516,
+     "d_sr_vs_baseline": 0.708957502618432,
+     "d_proj": null
+    }
+   },
+   "seconds": 23.646491527557373
+  }
+ },
+ "proj_key": null,
+ "selection": [
+  "eu_gra_16",
+  "eu_gra_12",
+  "eu_gra_03"
+ ]
+}

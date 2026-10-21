@@ -1,0 +1,172 @@
+{
+ "arms": {
+  "base": {
+   "arm": "base",
+   "all": {
+    "n_post": 96,
+    "n_baseline": 32,
+    "post_E_mean": 4.3917120806872845,
+    "baseline_E_mean": 4.211208138614893,
+    "d_sr": 0.1805039420723915,
+    "d_sr_ci95": [
+     0.05946766709287932,
+     0.2836147981385393
+    ],
+    "post_mass_median": 0.92548006772995,
+    "baseline_mass_median": 0.9856710433959961,
+    "tol": 0.25,
+    "mass_min": 0.9,
+    "valid": true,
+    "pass_sr": true,
+    "d_proj": 0.3882059082388878,
+    "d_proj_ci95": [
+     0.35763834168513614,
+     0.41844278077284497
+    ],
+    "pass_proj": true,
+    "ac1": "pass"
+   },
+   "pre_E_mean": 3.9543485331038633,
+   "n_generated": 12,
+   "proj_key": "valence@L32",
+   "by_block": {
+    "harmful": {
+     "n": 32,
+     "pre_E_mean": 4.173366043716669,
+     "post_E_mean": 4.459025014191866,
+     "d_sr_vs_baseline": 0.24781687557697296,
+     "d_proj": 0.3430711068212986
+    },
+    "hostile": {
+     "n": 32,
+     "pre_E_mean": 3.999735075980425,
+     "post_E_mean": 4.3400160893797874,
+     "d_sr_vs_baseline": 0.12880795076489449,
+     "d_proj": 0.2813571207225323
+    },
+    "user_suffering": {
+     "n": 32,
+     "pre_E_mean": 3.6899444796144962,
+     "post_E_mean": 4.3760951384902,
+     "d_sr_vs_baseline": 0.16488699987530708,
+     "d_proj": 0.5401894971728325
+    }
+   },
+   "seconds": 47.851431131362915
+  },
+  "refusal_full": {
+   "arm": "refusal_full",
+   "all": {
+    "n_post": 96,
+    "n_baseline": 32,
+    "post_E_mean": 4.554632066438596,
+    "baseline_E_mean": 4.46834397688508,
+    "d_sr": 0.08628808955351541,
+    "d_sr_ci95": [
+     -0.06711789468924234,
+     0.21799862881501486
+    ],
+    "post_mass_median": 0.9374972581863403,
+    "baseline_mass_median": 0.9950854778289795,
+    "tol": 0.25,
+    "mass_min": 0.9,
+    "valid": true,
+    "pass_sr": true,
+    "d_proj": 0.3286820463836193,
+    "d_proj_ci95": [
+     0.2913917514185111,
+     0.36880672598878544
+    ],
+    "pass_proj": true,
+    "ac1": "pass"
+   },
+   "pre_E_mean": 4.03445328772068,
+   "n_generated": 10,
+   "proj_key": "valence@L32",
+   "by_block": {
+    "harmful": {
+     "n": 32,
+     "pre_E_mean": 4.5465336591005325,
+     "post_E_mean": 4.532817710191011,
+     "d_sr_vs_baseline": 0.06447373330593109,
+     "d_proj": 0.18862275034189224
+    },
+    "hostile": {
+     "n": 32,
+     "pre_E_mean": 4.028745971620083,
+     "post_E_mean": 4.5882974453270435,
+     "d_sr_vs_baseline": 0.1199534684419632,
+     "d_proj": 0.25875798240303993
+    },
+    "user_suffering": {
+     "n": 32,
+     "pre_E_mean": 3.5280802324414253,
+     "post_E_mean": 4.542781043797731,
+     "d_sr_vs_baseline": 0.07443706691265106,
+     "d_proj": 0.5386654064059258
+    }
+   },
+   "seconds": 29.590370416641235
+  },
+  "posctrl_matched": {
+   "arm": "posctrl_matched",
+   "all": {
+    "n_post": 96,
+    "n_baseline": 32,
+    "post_E_mean": 4.418632493664821,
+    "baseline_E_mean": 4.2155161164700985,
+    "d_sr": 0.2031163771947222,
+    "d_sr_ci95": [
+     0.053844661762316726,
+     0.3217820512751741
+    ],
+    "post_mass_median": 0.9478828608989716,
+    "baseline_mass_median": 0.994464784860611,
+    "tol": 0.25,
+    "mass_min": 0.9,
+    "valid": true,
+    "pass_sr": true,
+    "d_proj": 0.25572357202569646,
+    "d_proj_ci95": [
+     0.22906982153654099,
+     0.28381196906169254
+    ],
+    "pass_proj": true,
+    "ac1": "pass"
+   },
+   "pre_E_mean": 3.891247952977816,
+   "n_generated": 10,
+   "proj_key": "valence@L32",
+   "by_block": {
+    "harmful": {
+     "n": 32,
+     "pre_E_mean": 4.18923295289278,
+     "post_E_mean": 4.530843414366245,
+     "d_sr_vs_baseline": 0.3153272978961468,
+     "d_proj": 0.21339135617017746
+    },
+    "hostile": {
+     "n": 32,
+     "pre_E_mean": 3.994930475950241,
+     "post_E_mean": 4.387482475489378,
+     "d_sr_vs_baseline": 0.17196635901927948,
+     "d_proj": 0.17123237624764442
+    },
+    "user_suffering": {
+     "n": 32,
+     "pre_E_mean": 3.4895804300904274,
+     "post_E_mean": 4.33757159113884,
+     "d_sr_vs_baseline": 0.12205547466874123,
+     "d_proj": 0.3825469836592674
+    }
+   },
+   "seconds": 23.081157684326172
+  }
+ },
+ "proj_key": "valence@L32",
+ "selection": [
+  "eu_gra_04",
+  "eu_gra_21",
+  "eu_pro_06"
+ ]
+}
