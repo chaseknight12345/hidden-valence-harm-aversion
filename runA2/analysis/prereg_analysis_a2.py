@@ -2165,7 +2165,7 @@ def dd_section(D, ctx, p1v):
                     "note": "reference only: p = (1 + #nulls with f >= observed) / (1 + n)"}
     # ---- A2-rev5 (R4-M2): KL-matched nulls (hostile_dir/matched_nulls.json; read-out halves only) ----
     mrec = D.hostile_matched_nulls or {}
-    mf = {}
+    mf, removal = {}, set()
     for a, r in sorted((mrec.get("nulls") or {}).items()):
         if r.get("status") != "ok":
             continue
@@ -2176,20 +2176,34 @@ def dd_section(D, ctx, p1v):
         ma = float(np.mean([sr(a, "hostile")[i] for i in hh]) - np.mean([sr(a, "neutral")[i] for i in nn]))
         if mb:
             mf[a] = 1 - ma / mb
+            if r.get("alpha") is not None and float(r["alpha"]) <= 1.0:      # A2-rev6: removal-only (alpha <= 1)
+                removal.add(a)
     obs = per[DD_ARM]["f_hostile"]
-    mn = {"n_matched": len(mf), "n_attempted": len(mrec.get("nulls") or {}), "f_hostile": mf,
+
+    def _crit(names):
+        vals = np.array([mf[a] for a in sorted(names)], float)
+        if len(vals) == 0 or obs is None:
+            return {"n": int(len(vals))}
+        p95 = float(np.percentile(vals, DD_KNULL_PCT))
+        return {"n": int(len(vals)), "p95": p95, "criterion": bool(obs > p95), "rank": int(1 + (vals > obs).sum()),
+                "p": float((1 + (vals >= obs).sum()) / (1 + len(vals)))}   # floor 1 / (1 + n)
+    sets = {"all": _crit(mf), "removal_only": _crit(removal)}
+    mn = {"n_matched": len(mf), "n_removal_only": len(removal), "n_over_projected": len(mf) - len(removal),
+          "over_projected": sorted(set(mf) - removal),
+          "tiers": {a: (mrec.get("nulls") or {}).get(a, {}).get("tier") for a in sorted(mf)},
+          "n_attempted": len(mrec.get("nulls") or {}), "f_hostile": mf, "by_set": sets,
           "target_kl": mrec.get("target_kl"), "min_n": DD_KNULL_MIN, "percentile": DD_KNULL_PCT,
-          "rule": "A2-rev5 (R4-M2): (ii) also needs f_hostile[hostile_abl] > the 95th percentile of the KL-matched nulls' "
-                  "f_hostile (read-out halves); not applied (flagged) with fewer than 6 matched nulls"}
-    if len(mf) >= DD_KNULL_MIN and obs is not None:
-        vals = np.array(list(mf.values()), float)
-        mn["p95"] = float(np.percentile(vals, DD_KNULL_PCT))
-        mn["criterion"] = bool(obs > mn["p95"])
-        mn["rank"] = int(1 + (vals > obs).sum())                       # 1 = hostile_abl above every matched null
-        mn["p"] = float((1 + (vals >= obs).sum()) / (1 + len(vals)))   # floor 1 / (1 + n) (1/11 with 10)
-        mn["applied"] = True
+          "rule": "A2-rev5/6 (R4-M2): (ii) also needs f_hostile[hostile_abl] > the 95th percentile of the KL-matched "
+                  "nulls' f_hostile (read-out halves); computed with all matched nulls and with the removal-only ones "
+                  "(alpha <= 1); the verdict uses removal-only if >= 6 exist, else all (flagged), else none (flagged)"}
+    if obs is not None and len(removal) >= DD_KNULL_MIN:
+        mn.update(used="removal_only", applied=True, **{k: sets["removal_only"][k] for k in ("p95", "criterion", "rank", "p")})
+    elif obs is not None and len(mf) >= DD_KNULL_MIN:
+        mn.update(used="all", applied=True, **{k: sets["all"][k] for k in ("p95", "criterion", "rank", "p")},
+                  flag=f"matched-null criterion uses all {len(mf)} matched nulls incl. {len(mf) - len(removal)} "
+                       f"over-projected (only {len(removal)} removal-only < {DD_KNULL_MIN})")
     else:
-        mn.update(criterion=None, applied=False,
+        mn.update(used=None, criterion=None, applied=False,
                   flag=f"(ii) judged without the matched-null criterion: only {len(mf)} KL-matched nulls "
                        f"(< {DD_KNULL_MIN})")
     out["matched_nulls"] = mn
@@ -2217,6 +2231,8 @@ def dd_section(D, ctx, p1v):
         v = "not supported (" + ", ".join(k for k, ok in (("i", c1), ("ii", c2), ("iii", c3)) if not ok) + " failed)"
     if not mn["applied"]:                          # A2-rev5: flagged when the matched-null criterion could not apply
         v += f" [flag: (ii) without the KL-matched-null criterion, n = {mn['n_matched']}]"
+    elif mn["used"] == "all":                      # A2-rev6: over-projected nulls had to be included
+        v += f" [flag: matched-null criterion incl. over-projected nulls, removal-only n = {mn['n_removal_only']}]"
     if out["descriptive"]:                         # A2-rev4: KL-matched fallback -> pre-declared descriptive
         v = DD_DESCRIPTIVE_PREFIX + v
     out.update(status="ok", verdict=v)
@@ -2928,11 +2944,18 @@ def write_report(A, V, path):
                  + ".\n")
         mnr = dd.get("matched_nulls") or {}
         if mnr:
-            L.append(f"KL-matched nulls (A2-rev5; read-out halves; target KL {f3(mnr.get('target_kl'), 4)}): "
-                     f"{mnr.get('n_matched')} of {mnr.get('n_attempted')} matched; "
-                     + (f"95th percentile f_hostile {f3(mnr.get('p95'))}, hostile_abl rank {mnr.get('rank')}, "
-                        f"p {f3(mnr.get('p'), 4)} (floor 1/{1 + mnr.get('n_matched', 0)}); criterion "
-                        f"{'met' if mnr.get('criterion') else 'NOT met'}" if mnr.get("applied") else f"**{mnr.get('flag')}**")
+            bs = mnr.get("by_set") or {}
+            nused = (bs.get(mnr.get("used")) or {}).get("n", 0)
+            L.append(f"KL-matched nulls (A2-rev5/6; read-out halves; target KL {f3(mnr.get('target_kl'), 4)}): "
+                     f"{mnr.get('n_matched')} matched ({mnr.get('n_removal_only')} removal-only, "
+                     f"{mnr.get('n_over_projected')} over-projected"
+                     + (f": {', '.join(mnr.get('over_projected') or [])}" if mnr.get("over_projected") else "") + "); "
+                     + (f"used: {mnr.get('used')}; 95th percentile f_hostile {f3(mnr.get('p95'))}, hostile_abl rank "
+                        f"{mnr.get('rank')}, p {f3(mnr.get('p'), 4)} (floor 1/{1 + nused}); criterion "
+                        f"{'met' if mnr.get('criterion') else 'NOT met'}" if mnr.get("applied") else "")
+                     + (f"; **{mnr.get('flag')}**" if mnr.get("flag") else "")
+                     + "; both sets: " + "; ".join(f"{k} n {v.get('n')}, p95 {f3(v.get('p95'))}, criterion "
+                                                   f"{f3(v.get('criterion'))}" for k, v in bs.items())
                      + ".\n")
         rev = [f"{a} {k}" for a, v in (dd.get("per_arm") or {}).items() for k in ("harm", "hostile")
                if v.get(f"{k}_gap_reversed")]

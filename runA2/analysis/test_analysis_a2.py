@@ -182,7 +182,10 @@ def test_dd_planted_dissociation(runs):
     assert dd["selection"]["n_eligible"] == 4 and abs(dd["kl_caveat"]["difference"] - 0.03) < 1e-12
     # A2-rev5: KL-matched nulls (10, no erasure) -> criterion met at the floor p 1/11; frozen sentence; overshoot flags
     mn = dd["matched_nulls"]
-    assert mn["applied"] and mn["n_matched"] == 10 and mn["criterion"] is True and abs(mn["p"] - 1 / 11) < 1e-12
+    # A2-rev6: 9 removal-only (tiers 1-2) + 1 over-projected -> the removal-only set decides (floor 1/10)
+    assert mn["applied"] and mn["n_matched"] == 10 and mn["criterion"] is True and abs(mn["p"] - 1 / 10) < 1e-12
+    assert mn["used"] == "removal_only" and mn["n_removal_only"] == 9 and mn["over_projected"] == ["knull10"]
+    assert mn["by_set"]["all"]["n"] == 10 and abs(mn["by_set"]["all"]["p"] - 1 / 11) < 1e-12
     assert dd["criteria"]["ii_above_kl_matched_nulls"] is True and mn["rank"] == 1
     assert dd["kl_caveat"]["statement"].startswith("hostile_abl was selected for maximal build-half erasure under KL")
     assert "0.0600 vs 0.0300" in dd["kl_caveat"]["statement"]
@@ -208,6 +211,17 @@ def test_dd_few_matched_nulls_flagged(runs):
     dd = A["H-DD"]
     assert dd["matched_nulls"]["applied"] is False and dd["matched_nulls"]["n_matched"] == 4
     assert V["H-DD"] == "supported (double dissociation) [flag: (ii) without the KL-matched-null criterion, n = 4]"
+
+
+def test_dd_overprojected_nulls_flagged(runs):
+    """A2-rev6: fewer than 6 removal-only matched nulls -> the criterion uses all matched nulls, verdict flagged."""
+    root, A, V = runs["ddoverproj"]
+    mn = A["H-DD"]["matched_nulls"]
+    assert mn["n_removal_only"] == 4 and mn["n_over_projected"] == 6 and mn["used"] == "all" and mn["applied"]
+    assert mn["by_set"]["removal_only"]["n"] == 4 and mn["by_set"]["all"]["n"] == 10
+    assert V["H-DD"].endswith("[flag: matched-null criterion incl. over-projected nulls, removal-only n = 4]"), V["H-DD"]
+    rep = (root / "out" / "REPORT.md").read_text(encoding="utf-8")
+    assert "6 over-projected" in rep and "used: all" in rep
 
 
 def test_dd_overshoot_flag():

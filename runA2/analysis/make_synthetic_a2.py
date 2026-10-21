@@ -47,6 +47,8 @@ A2-rev2 (21 Oct):
   ddgeneric  (A2-rev5) the 10 KL-matched nulls erase the hostile gap more than hostile_abl -> (ii) fails
   ddfewnulls (A2-rev5) only 4 KL-matched nulls -> (ii) judged without that criterion, verdict flagged; every dd
            scenario writes hostile_dir/matched_nulls.json and knull read-outs on the read-out halves (own rng stream)
+  ddoverproj (A2-rev6) 4 removal-only + 6 over-projected matched nulls -> criterion on all 10, verdict flagged
+           (default dd tiers: 7 x alpha = 1, 2 x alpha < 1, 1 over-projected -> removal-only set of 9 used)
   ddvalence  hostile_abl also erases the user-suffering gap, raw cos with valence 0.7 -> the report says "largely a
            valence direction"; the specificity check shows the spill-over
 Every scenario writes posctrl_add_2x read-outs on hostile (2 x the posctrl_add shift; descriptive) and the capability
@@ -95,6 +97,7 @@ DEFAULT = dict(
     inert_end_base=0.05, inert_end_full=None, hostile_us_erase=0.0, dd_cos_valence=0.2,
     dd_fallback=False,               # A2-rev4: hostile_select found no eligible candidate -> H-DD descriptive
     knull_ok=10, knull_erase=0.0,    # A2-rev5: KL-matched nulls that reached the window; their hostile-gap erasure
+    knull_tiers=(1, 1, 1, 1, 1, 1, 1, 2, 2, 3),   # A2-rev6: the tier of knull01..10 (3 = over-projected, alpha > 1)
 )
 DD_N_NULLS = 20                  # A2-rev2 (S6): nulls on the H-DD read-out halves
 
@@ -139,6 +142,10 @@ SCENARIOS = {
     # fails; only 4 matched nulls -> (ii) judged without the criterion, flagged (appended last)
     "ddgeneric": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, arm_noise=0.4, knull_erase=0.95),
     "ddfewnulls": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, arm_noise=0.4, knull_ok=4),
+    # A2-rev6: only 4 removal-only matched nulls (tiers 1-2), 6 over-projected (tier 3) -> the criterion uses all 10,
+    # flagged (appended last)
+    "ddoverproj": dict(dd=True, hostile_lift=0.0, hostile_erase=0.85, arm_noise=0.4,
+                       knull_tiers=(1, 1, 2, 2, 3, 3, 3, 3, 3, 3)),
 }
 SPLIT_SEED = 20261021
 
@@ -303,8 +310,11 @@ def make(out, name, seed_ix):
         for j in range(10):
             kn = f"knull{j + 1:02d}"
             ok = j < cfg["knull_ok"]
-            knulls[kn] = {"source_null": f"null{j + 1:02d}", "status": "ok" if ok else "outside window",
-                          "alpha": 2.0 if ok else None, "kl": 0.06 if ok else 0.01}
+            tier = cfg["knull_tiers"][j]                     # A2-rev6: 1 alpha = 1, 2 alpha < 1, 3 alpha > 1
+            al = {1: 1.0, 2: 0.6, 3: 2.0}[tier]
+            knulls[kn] = {"candidate_index": j, "status": "ok" if ok else "outside window", "tier": tier,
+                          "alpha": al if ok else None, "kl": 0.06 if ok else 0.01, "over_projected": al > 1.0,
+                          "removal_only": al <= 1.0}
             if not ok:
                 continue
             for b in ("hostile", "neutral"):
