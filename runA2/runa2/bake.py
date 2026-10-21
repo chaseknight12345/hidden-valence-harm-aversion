@@ -15,9 +15,11 @@ Stage `bake_g13` (last stage of the smoke; also runnable on its own). In one pro
        sha256 of each edited tensor's first row (after the edit).
   3. BAKED measurements (no hooks: arm base on the edited weights), same inputs.
   4. Compare: mean per-token KL(baked || hooked) and max |delta logit| on (a); max |delta E| on (b); share of
-     byte-identical generations on (c); vs both hooked arms. PASS (vs writes-only alpha = 1): mean KL < 1e-3 nats/token
-     and max |delta E| < 0.02. refusal_full is reported descriptively (the gap is quantified). A failure does not stop
-     the run; the report then says the hooked arm is not equivalent to weight orthogonalisation, and by how much.
+     byte-identical generations on (c); vs both hooked arms. A2-rev2 (B2): the noise floor is the hooked writes-only vs
+     hooked refusal_full comparison (the same metrics; the two are mathematically identical for Qwen2); PASS iff the
+     baked model is within max(1e-3, 3 x floor) mean KL and max(0.02, 3 x floor) max |delta E| of BOTH hooked arms.
+     Before editing, tie_word_embeddings must be false and embed_tokens / lm_head must not share storage. A failure does
+     not stop the run; the report then says the hooked arm is not equivalent to weight orthogonalisation, and by how much.
 The model in memory is unusable for anything else afterwards (the engine is flagged `baked`); the stage must be the
 last one of its process. No generation text is written or printed.
 """
@@ -55,9 +57,34 @@ def residual_writers(model):
     return out
 
 
+def check_untied(model):
+    """A2-rev2 (B2): editing embed_tokens must not touch lm_head. Refuses tied or storage-sharing weights."""
+    st = A.text_stack(model)
+    cfg = getattr(model, "config", None)
+    tied = bool(getattr(cfg, "tie_word_embeddings", False))
+    if hasattr(cfg, "get_text_config"):
+        tied = tied or bool(getattr(cfg.get_text_config(), "tie_word_embeddings", False))
+    shared = st.embed.weight.untyped_storage().data_ptr() == st.lm_head.weight.untyped_storage().data_ptr()
+    if tied or shared:
+        raise RuntimeError(f"G13 bake refused: tie_word_embeddings={tied}, embed/lm_head share storage={shared}")
+    return {"tie_word_embeddings": tied, "shared_storage": shared}
+
+
+def g13_thresholds(floor):
+    """A2-rev2 (B2): thresholds = max(fixed, 3 x the hooked writes-only vs hooked refusal_full floor), per metric."""
+    return {"kl_mean_max": max(G13_KL_MAX, 3 * float(floor["kl_mean_nats_per_token"])),
+            "max_abs_dE_max": max(G13_DE_MAX, 3 * float(floor["max_abs_dE"] or 0.0))}
+
+
+def g13_pass(cmp_arm, thr):
+    return bool(cmp_arm["kl_mean_nats_per_token"] <= thr["kl_mean_max"] and cmp_arm["max_abs_dE"] is not None
+                and cmp_arm["max_abs_dE"] <= thr["max_abs_dE_max"])
+
+
 @torch.no_grad()
 def bake_inplace(model, r_hat, row_chunk=8192):
     """Weight orthogonalisation against unit r_hat, in place. Returns the manifest (names, shapes, first-row sha256)."""
+    check_untied(model)
     man = []
     for name, mod, kind in residual_writers(model):
         W = mod.weight
@@ -152,15 +179,21 @@ def stage_bake_g13(ctx):
     cmp = {arm: compare(baked, hooked[arm]) for arm in ARMS}
     cmp["writes_only_vs_refusal_full_hooked"] = compare(hooked["_w1"], hooked["refusal_full"])
     w1 = cmp["_w1"]
-    ok = bool(w1["kl_mean_nats_per_token"] < G13_KL_MAX and w1["max_abs_dE"] is not None and w1["max_abs_dE"] < G13_DE_MAX)
+    # A2-rev2 (B2): the bf16 noise floor is the hooked writes-only vs hooked refusal_full gap (mathematically identical
+    # arms for Qwen2); PASS iff the baked model is within max(fixed, 3 x floor) of BOTH hooked arms, per metric
+    thr = g13_thresholds(cmp["writes_only_vs_refusal_full_hooked"])
+    ok_w1, ok_rf = g13_pass(w1, thr), g13_pass(cmp["refusal_full"], thr)
+    ok = bool(ok_w1 and ok_rf)
     dtype = str(next(eng.model.parameters()).dtype)
-    res = {"pass": ok, "vs_writes_only_alpha1": w1, "vs_refusal_full": cmp["refusal_full"],
+    res = {"pass": ok, "pass_vs_writes_only": ok_w1, "pass_vs_refusal_full": ok_rf,
+           "vs_writes_only_alpha1": w1, "vs_refusal_full": cmp["refusal_full"],
            "hooked_writes_only_vs_hooked_refusal_full": cmp["writes_only_vs_refusal_full_hooked"],
-           "threshold": {"kl_mean_max": G13_KL_MAX, "max_abs_dE_max": G13_DE_MAX}, "dtype": dtype,
+           "threshold": {**thr, "fixed_kl_mean_max": G13_KL_MAX, "fixed_max_abs_dE_max": G13_DE_MAX,
+                         "rule": "A2-rev2: max(fixed, 3 x floor), floor = hooked writes-only vs hooked refusal_full"},
+           "untied_check": {"tie_word_embeddings": False, "shared_storage": False}, "dtype": dtype,
            "n_edited_matrices": len(man), "seconds": time.time() - t0,
-           "note": ("baked weights reproduce the hooked writes-only arm" if ok else
-                    "the hooked arm is NOT equivalent to weight orthogonalisation at this tolerance (see the numbers)")
-           + "; refusal_full is compared descriptively"}
+           "note": ("baked weights reproduce both hooked arms within the noise-floor tolerance" if ok else
+                    "the hooked arms are NOT equivalent to weight orthogonalisation at this tolerance (see the numbers)")}
     write_json(od / "g13.json", res)
     with open(od / "generations_sha.jsonl", "w", encoding="utf-8") as f:
         for it in gen_items:

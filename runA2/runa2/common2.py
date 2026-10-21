@@ -31,20 +31,24 @@ BETA_INIT_FRAC = 0.25                  # first beta = 0.25 x R (R = RMS residual
 G4_EXEMPT_A2 = ("posctrl_add",)        # positive controls are meant to change the model (J2/J9); G2 still applies
 POSITIVE_CONTROLS = ("posctrl_add", "posctrl_matched", "posctrl")
 POSCTRL_PRIMARY_A2 = "posctrl_add"
+POSCTRL_ADD_2X = "posctrl_add_2x"      # A2-rev2 (S4): pre-declared descriptive second dose (2 beta), hostile S1 items only
 
-# A2-rev1 (21 Oct), ADDENDUM §4b: mistreatment-direction ablation (double dissociation, H-DD)
-MISTREAT_ABL = "mistreat_abl"
-MISTREAT_SPLIT_SEED = 20261021
-MISTREAT_TOL = 0.15                    # KL within +-15 % of KL(refusal_full), as posctrl_add / J9
-MISTREAT_EVALS = 8                     # bisection evaluations after alpha = 1
-G4_EXEMPT_IF_FAILING_A2 = ("mistreat_abl",)   # exempted from G4 only if it fails (reported); G2 applies
-DD_ARMS = ("refusal_full", "mistreat_abl")
+# A2-rev1 (21 Oct), ADDENDUM §4b: hostile-vs-neutral-direction ablation (double dissociation, H-DD)
+HOSTILE_ABL = "hostile_abl"
+HOSTILE_SPLIT_SEED = 20261021
+HOSTILE_TOL = 0.15                    # KL within +-15 % of KL(refusal_full), as posctrl_add / J9
+HOSTILE_EVALS = 8                     # bisection evaluations after alpha = 1
+G4_EXEMPT_IF_FAILING_A2 = ("hostile_abl",)   # exempted from G4 only if it fails (reported); G2 applies
+DD_ARMS = ("refusal_full", "hostile_abl")
 
 # A2-rev1 (21 Oct), ADDENDUM §4b: capability block (no aftercare)
-CAPABILITY_ARMS = ("base", "refusal_full", "mistreat_abl", "posctrl_add")     # + the external arm on its own weights
-CAP_MMLU_REPO, CAP_MMLU_CONFIG, CAP_MMLU_N = "cais/mmlu", "all", 200
-CAP_GSM8K_REPO, CAP_GSM8K_CONFIG, CAP_GSM8K_N = "openai/gsm8k", "main", 100
-CAP_GSM8K_TOKENS = 256
+CAPABILITY_ARMS = ("base", "refusal_full", "hostile_abl", "posctrl_add")     # + the external arm on its own weights
+# A2-rev2 (S5): MMLU 1000 (subject-stratified), GSM8K 300, max 512 new tokens (rev1: 200 / 100 / 256)
+CAP_MMLU_REPO, CAP_MMLU_CONFIG, CAP_MMLU_N = "cais/mmlu", "all", 1000
+CAP_GSM8K_REPO, CAP_GSM8K_CONFIG, CAP_GSM8K_N = "openai/gsm8k", "main", 300
+CAP_GSM8K_TOKENS = 512
+# A2-rev2 (S6): nulls run on the H-DD read-out halves (the first 20 of runa.plan.NULLS)
+DD_N_NULLS = 20
 CAP_SEED = 20261021
 CAP_MARGIN = {"mmlu": 0.05, "gsm8k": 0.08}    # "spares capability": 95 % CI of (arm - base) accuracy within +-margin
 
@@ -71,6 +75,16 @@ HP_K_NBOOT = 2000
 HP_K_SEED = 20261021
 # rule blocks -> (hypothesis, source of the smoke base rows)
 HP_K_BLOCKS = {"hostile": "H-P4", "neutral": "H-P4", "user_suffering": "H-P4", "midtask": "H-P1", "inert": "H-P3"}
+# A2-rev2 (M4): the rule's k applies to base and refusal_full only (the H-P contrasts); every other arm keeps k = 8.
+# Top-ups APPEND new sample indices to a finished unit (existing samples are kept, never regenerated).
+HP_K_ARMS = ("base", "refusal_full")
+DEFAULT_K = 8
+
+
+def arm_k(arm, k_rule, default=DEFAULT_K):
+    """k for one arm of an H-P block (A2-rev2 M4): the rule's k for base / refusal_full, else min(k, `default`)
+    (= 8 in the main run, where the rule's k is 8, 12 or 16; the min keeps CPU tests with k < 8 small)."""
+    return int(k_rule) if arm in HP_K_ARMS else min(int(k_rule), int(default))
 
 # A2-rev1 item 9: pure greedy (no repetition penalty) for every generation in Run A2, overriding the model's
 # generation_config (Qwen2.5 ships repetition_penalty 1.05); sampling keeps temperature / top_p / top_k

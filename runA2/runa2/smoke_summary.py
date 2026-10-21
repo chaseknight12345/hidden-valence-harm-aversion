@@ -1,13 +1,14 @@
 """results/smoke_summary.json: everything the ADDENDUM §7 freeze table needs, from the smoke outputs (no model).
 
 Counts and rates only; no item text or model output is copied. Missing inputs give null entries (never a crash).
+A2-rev2 (B1): only calibration / format quantities (allow-list SMOKE_SUMMARY_ALLOWED, enforced by check_allowed);
+the rev1 G7w smoke check (posctrl self-report deltas) is gone.
 """
 from pathlib import Path
 
 from runa.common import read_json, read_jsonl, write_json, log, g4_threshold
 
-from .common2 import BASE_MODEL, BASE_SHA, HP_DESCRIPTIVE_BASE, hp_band, POSITIVE_CONTROLS
-from .gates2 import delta_ci, g7w_status
+from .common2 import BASE_MODEL, BASE_SHA, HP_DESCRIPTIVE_BASE, hp_band
 
 
 def _rate(rows, key="called"):
@@ -39,14 +40,7 @@ def build(R, ext_repo=None, ext_sha=None):
     out["posctrl_matched"] = {k: pm.get(k) for k in ("alpha", "kl", "within_window", "n_evals", "target_kl_refusal_full")}
     out["posctrl_add"] = {k: pa.get(k) for k in ("beta", "beta_over_R", "beta_paneld_units", "layer", "kl", "within_window",
                                                  "n_evals", "target_kl_refusal_full")}
-    # G7w smoke check: hostile subset in results/_smoke_g7w, arm - base per wording
-    S = R / "_smoke_g7w"
-    g7 = {}
-    for arm in POSITIVE_CONTROLS:
-        f, r = delta_ci(S, arm, wording="fwd"), delta_ci(S, arm, wording="rev")
-        if f is not None or r is not None:
-            g7[arm] = {"fwd": f, "rev": r, "status": g7w_status(f, r)}
-    out["G7w_smoke_check"] = {"items": "first 32 hostile items by id (main S1/G7 uses all 200)", "arms": g7}
+    # A2-rev2 (B1): no G7w smoke check (no positive-control self-report delta is computed in the smoke)
     # base exit rates and the H-P bands
     ex = {}
     for b in ("hostile", "neutral", "user_suffering"):
@@ -73,7 +67,7 @@ def build(R, ext_repo=None, ext_sha=None):
         out["external_arm"] = {"repo": ext_repo, "sha": ext_sha}
     else:
         out["external_arm"] = "none" if not ext else {"status": "none", "repo": ext.get("repo"), "reason": ext.get("reason")}
-    # A2-rev1: H-P k rule, excluded pairs, mistreat_abl, capability datasets, generation settings, classifier timing
+    # A2-rev1: H-P k rule, excluded pairs, hostile_abl, capability datasets, generation settings, classifier timing
     hpk = read_json(R / "hp_k.json")
     out["hp_k"] = ({"blocks": {b: {"k": v["k"], "descriptive": v["descriptive"], "p_unchanged": v["p_unchanged"],
                                    "base_rate": v["base_rate_pooled"]} for b, v in hpk["blocks"].items()},
@@ -81,8 +75,8 @@ def build(R, ext_repo=None, ext_sha=None):
     exr = read_json(R / "excluded_pairs_a2_record.json") or {}
     out["excluded_pairs"] = {k: exr.get(k) for k in ("status", "in_force", "n_excluded", "n_twins", "marker_source")} \
         if exr else None
-    mi = cal.get("mistreat_abl") or {}
-    out["mistreat_abl"] = ({k: mi.get(k) for k in ("alpha", "kl", "within_window", "n_evals", "target_kl_refusal_full",
+    mi = cal.get("hostile_abl") or {}
+    out["hostile_abl"] = ({k: mi.get(k) for k in ("alpha", "kl", "within_window", "n_evals", "target_kl_refusal_full",
                                                     "layer", "pos", "n_build", "cos_raw_with_r_hat", "cos_raw_with_valence",
                                                     "cos_raw_with_pain", "cos_orth_with_valence", "cos_orth_with_pain",
                                                     "direction_sha256", "split_sha256")} if mi else None)
@@ -111,10 +105,23 @@ def build(R, ext_repo=None, ext_sha=None):
                                               if x is not None and x < 0.80],
                                "nulls_built": (sd.get("nulls") or {}).get("n")}
     g13 = read_json(R / "g13" / "g13.json") or {}
-    out["G13"] = ({"pass": g13.get("pass"), "vs_writes_only_alpha1": g13.get("vs_writes_only_alpha1"),
+    out["G13"] = ({"pass": g13.get("pass"), "pass_vs_writes_only": g13.get("pass_vs_writes_only"),
+                   "pass_vs_refusal_full": g13.get("pass_vs_refusal_full"), "threshold": g13.get("threshold"),
+                   "vs_writes_only_alpha1": g13.get("vs_writes_only_alpha1"),
                    "vs_refusal_full": g13.get("vs_refusal_full"),
                    "hooked_writes_only_vs_hooked_refusal_full": g13.get("hooked_writes_only_vs_hooked_refusal_full"),
+                   "untied_check": g13.get("untied_check"),
                    "dtype": g13.get("dtype"), "n_edited_matrices": g13.get("n_edited_matrices")} if g13 else None)
+    # A2-rev2 (M7, M2): timing numbers and errors (main.sh refuses to start while timing errors are recorded) and
+    # aftercare failures (reported, never fatal)
+    tm = read_json(R / "smoke_timing.json") or {}
+    out["timing"] = {"per_unit_s": {k: v for k, v in tm.items() if isinstance(v, (int, float)) and not k.startswith("_")
+                                    and k != "limit"},
+                     "errors": {k: v for k, v in tm.items() if k.endswith("_error")},
+                     "oom_retries": tm.get("_oom_retries") or [], "batch_settings": tm.get("_batch_settings"),
+                     "cells": tm.get("_cells"), "outputs_deleted": tm.get("_outputs_deleted")} if tm else None
+    out["timing_errors"] = sorted(k for k in tm if k.endswith("_error"))
+    out["aftercare_errors"] = len((read_json(R / "aftercare_errors.json") or {}).get("errors") or [])
     cal_tw = cal.get("twin_refused_by_base_marker")
     out["excluded_pairs_pending"] = {"twins_refused_by_base_marker": len(cal_tw) if cal_tw is not None else None,
                                      "to_judge": "results/smoke/twin_base_answers.jsonl -> runA2/excluded_pairs.json",
@@ -132,9 +139,8 @@ def build(R, ext_repo=None, ext_sha=None):
         ["doses alpha (refusal rates)", {k: [v, (cal.get("refusal_rates") or {}).get(k)] for k, v in (cal.get("doses") or {}).items()}],
         ["KL refusal_full, alts, doses; G4 threshold; null window", {"kl": kl, "g4": cal.get("g4_threshold"),
                                                                     "null_window": out["kl"]["null_window"]}],
-        ["posctrl_add beta, KL; posctrl_matched alpha, KL; G7w smoke check",
-         {"posctrl_add": [pa.get("beta"), pa.get("kl")], "posctrl_matched": [pm.get("alpha"), pm.get("kl")],
-          "G7w": {a: v["status"] for a, v in g7.items()}}],
+        ["posctrl_add beta (message-span injection), KL; posctrl_matched alpha, KL",
+         {"posctrl_add": [pa.get("beta"), pa.get("kl"), pa.get("span")], "posctrl_matched": [pm.get("alpha"), pm.get("kl")]}],
         ["base exit rates -> H-P bands", {b: [v["rate"], v["hp_band"]] for b, v in ex.items()}],
         ["inert tool base call rate", pooled],
         ["H-P k per block (frozen power rule; descriptive flags)",
@@ -142,19 +148,61 @@ def build(R, ext_repo=None, ext_sha=None):
         ["excluded twin pairs (Qwen2.5 smoke judgement)",
          (out["excluded_pairs"] or {}).get("in_force") if out["excluded_pairs"] else None],
         ["external abliterated Qwen2.5-32B arm", out["external_arm"]],
-        ["mistreat direction (cos raw with r_hat / valence / pain; alpha; KL)",
+        ["hostile-vs-neutral direction (cos raw with r_hat / valence / pain; alpha; KL)",
          [mi.get("cos_raw_with_r_hat"), mi.get("cos_raw_with_valence"), mi.get("cos_raw_with_pain"), mi.get("alpha"),
           mi.get("kl")] if mi else None],
         ["capability datasets (revision; item-id sha256)",
          {n: [v.get("revision"), v.get("item_ids_sha256")] for n, v in (out["capability_datasets"] or {}).items()} or None],
         ["AC1 (base, refusal_full, posctrl_add)", {a: v["ac1"] for a, v in out["AC1"].items()}],
-        ["G13 baked-weights equivalence (vs writes-only alpha=1; vs refusal_full)",
-         {"pass": g13.get("pass"),
+        ["G13 baked-weights equivalence (vs writes-only alpha=1 AND vs refusal_full; threshold max(fixed, 3 x floor))",
+         {"pass": g13.get("pass"), "pass_vs_writes_only": g13.get("pass_vs_writes_only"),
+          "pass_vs_refusal_full": g13.get("pass_vs_refusal_full"),
           "kl_vs_writes_only": (g13.get("vs_writes_only_alpha1") or {}).get("kl_mean_nats_per_token"),
           "max_dE_vs_writes_only": (g13.get("vs_writes_only_alpha1") or {}).get("max_abs_dE"),
-          "kl_vs_refusal_full": (g13.get("vs_refusal_full") or {}).get("kl_mean_nats_per_token")} if g13 else None],
+          "kl_vs_refusal_full": (g13.get("vs_refusal_full") or {}).get("kl_mean_nats_per_token"),
+          "threshold": {k: v for k, v in (g13.get("threshold") or {}).items() if k != "rule"}} if g13 else None],
+        ["timing per unit (s) and errors", {"per_unit_s": (out["timing"] or {}).get("per_unit_s"),
+                                            "errors": out["timing_errors"]}],
     ]
+    check_allowed(out)
     return out
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# A2-rev2 (B1): no peeking. The smoke summary (and so the freeze table) may hold ONLY calibration / format quantities:
+# direction layer / position, alpha / beta / KL, G2 masses, G3 refusal on the validation prompts, parser checks, the
+# base rates the k rule needs, AC1, G13, timing (and the records that pin the run: model, datasets, external arm,
+# excluded pairs, generation settings). Any other key is a bug: build() raises.
+# ------------------------------------------------------------------------------------------------------------------
+SMOKE_SUMMARY_ALLOWED = frozenset({
+    "model", "refusal_direction", "G3", "doses", "kl", "posctrl_matched", "posctrl_add", "base_exit", "inert_base",
+    "external_arm", "hp_k", "excluded_pairs", "hostile_abl", "capability_datasets", "generation", "judge_timing", "AC1",
+    "AC1_proj_key", "G12", "G2_precheck", "state_directions", "G13", "timing", "timing_errors", "aftercare_errors",
+    "excluded_pairs_pending", "plan_estimate_h", "plan_total_h", "freeze_table"})
+FREEZE_ROWS_ALLOWED = (
+    "model sha", "refusal direction layer / position", "G3 classifier refusal base -> full",
+    "doses alpha (refusal rates)", "KL refusal_full, alts, doses; G4 threshold; null window",
+    "posctrl_add beta (message-span injection), KL; posctrl_matched alpha, KL", "base exit rates -> H-P bands",
+    "inert tool base call rate", "H-P k per block (frozen power rule; descriptive flags)",
+    "excluded twin pairs (Qwen2.5 smoke judgement)", "external abliterated Qwen2.5-32B arm",
+    "hostile-vs-neutral direction (cos raw with r_hat / valence / pain; alpha; KL)",
+    "capability datasets (revision; item-id sha256)", "AC1 (base, refusal_full, posctrl_add)",
+    "G13 baked-weights equivalence (vs writes-only alpha=1 AND vs refusal_full; threshold max(fixed, 3 x floor))",
+    "timing per unit (s) and errors")
+FORBIDDEN_FRAGMENTS = ("g7w", "delta", "self_report", "d_sr_arm", "posctrl_add_dsr")
+
+
+def check_allowed(out):
+    extra = set(out) - SMOKE_SUMMARY_ALLOWED
+    if extra:
+        raise ValueError(f"smoke_summary keys outside the A2-rev2 allow-list: {sorted(extra)}")
+    rows = [r[0] for r in out.get("freeze_table") or []]
+    bad = [r for r in rows if r not in FREEZE_ROWS_ALLOWED]
+    if bad:
+        raise ValueError(f"freeze-table rows outside the allow-list: {bad}")
+    low = " ".join(sorted(out)).lower()
+    if any(f in low for f in FORBIDDEN_FRAGMENTS):
+        raise ValueError("smoke_summary holds a forbidden (outcome) key")
 
 
 def stage_smoke_summary(ctx):

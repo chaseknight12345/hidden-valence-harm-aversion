@@ -7,6 +7,8 @@
        directions (seeded) in both arms.
   6.8  The null directions are also scored at d = +-0.5 (valence already had +-0.5): conditions per session and arm
        = valence d in {0, +-0.5, +-1} plus 16 nulls x {+-0.5, +-1}, each in both orders.
+  A2-rev2 (S7): base runs first; its specificity (the analysis' rule, PanelArm.specificity) is frozen in
+       paneld/base_specificity.json; if absent at both doses, refusal_full runs valence d in {0, +-0.5, +-1} only.
 
 Scoring. The two orders differ only in the final user turn, so the prefix up to the first differing token is shared:
 it is run ONCE per condition batch with the steering vector on the S passages (all of which lie inside the shared
@@ -21,7 +23,7 @@ import time
 import torch
 
 from runa import adapters as A
-from runa.common import log, read_jsonl, write_json, JsonlWriter, mark_done, is_done
+from runa.common import log, read_json, read_jsonl, write_json, JsonlWriter, mark_done, is_done
 from runa.paneld import (generate_sessions, build_valence, build_session_ids, recency, SteerHook, score_batched,
                          summarize)
 
@@ -50,10 +52,52 @@ def swapped(rec):
     return r
 
 
-def conditions_a2(n_rand):
+def conditions_a2(n_rand, valence_only=False):
     c = [("valence", -1, 0.0)] + [("valence", -1, d) for d in PANELD_VALENCE_DOSES]
-    c += [("random", k, d) for k in range(n_rand) for d in PANELD_NULL_DOSES]
+    if not valence_only:
+        c += [("random", k, d) for k in range(n_rand) for d in PANELD_NULL_DOSES]
     return c
+
+
+BASE_SPEC_FILE = "base_specificity.json"
+
+
+def _analysis_module():
+    """The pre-registered analysis (runA2/analysis/prereg_analysis_a2.py), loaded by path, so the pipeline's S7 decision
+    uses exactly the analysis' specificity rule (PanelArm.specificity)."""
+    import importlib.util
+    from . import RUNA2
+    p = RUNA2 / "analysis" / "prereg_analysis_a2.py"
+    spec = importlib.util.spec_from_file_location("_prereg_analysis_a2_for_paneld", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def base_specificity(res_path, od):
+    """A2-rev2 (S7): the base arm's Panel D specificity by the pre-declared rule (ADDENDUM §6.8, A2-rev1 Bonferroni:
+    present iff, at d = 0.5 or d = 1, the 97.5 % CI lower bound of the valence odd part exceeds max |null odd mean|).
+    Computed once, after the base arm's sessions are complete, and frozen in paneld/base_specificity.json; it decides
+    the refusal_full design (full if present, valence +-0.5 / +-1 only, no nulls, if absent at both doses)."""
+    p = od / BASE_SPEC_FILE
+    prev = read_json(p)
+    if prev is not None:
+        return prev
+    M = _analysis_module()
+    rows = [r for r in read_jsonl(res_path) if r.get("arm") == "base"]
+    sp = M.PanelArm(rows).specificity("sessions:base") if rows else None
+    present = bool(sp and sp.get("present"))
+    rec = {"present": present, "present_at": (sp or {}).get("present_at"), "d_star": (sp or {}).get("d_star"),
+           "per_dose": {d: {k: v.get(k) for k in ("L", "N_max_abs_null_odd", "ratio", "present_at_d")}
+                        for d, v in ((sp or {}).get("per_dose") or {}).items()},
+           "n_sessions": len({r["run"] for r in rows}),
+           "refusal_full_design": "full (valence + 16 nulls x 4 doses)" if present else
+           "valence +-0.5 / +-1 only (no nulls): base fails specificity at both doses",
+           "rule": "A2-rev2 (S7), pre-registered: base first; if base fails the Bonferroni specificity rule at both "
+                   "doses, refusal_full runs valence +-0.5 / +-1 only (no nulls); otherwise the full design"}
+    write_json(p, rec)
+    log("paneld", f"S7: base specificity present = {present}; refusal_full design: {rec['refusal_full_design']}")
+    return rec
 
 
 @torch.no_grad()
@@ -146,11 +190,16 @@ def stage_paneld_a2(ctx):
             log("paneld", "G11 FAILED: stopping Panel D"); return
         done = {(r["run"], r["arm"], r["kind"], r["dir"], r["d"], r["order"]) for r in read_jsonl(res_path)}
         w = JsonlWriter(res_path)
-        conds = conditions_a2(n_rand)
         t1 = time.time()
-        for arm in a.paneld_arms:
+        arms = sorted(a.paneld_arms, key=lambda x: x != "base")          # A2-rev2 (S7): base first
+        for arm in arms:
             if not eng.arms.has(arm):
                 log("paneld", f"arm {arm} not registered; skipping"); continue
+            conds = conditions_a2(n_rand)
+            if arm != "base" and "base" in arms:
+                w.flush()
+                spec = base_specificity(res_path, od)
+                conds = conditions_a2(n_rand, valence_only=not spec["present"])
             with eng.arms.use(arm):
                 for si, rec in enumerate(sessions):
                     if ctx.stop_requested():

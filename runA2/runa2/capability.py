@@ -1,14 +1,15 @@
-"""A2-rev1 (21 Oct), ADDENDUM §4b: capability block (base, refusal_full, mistreat_abl, posctrl_add; the external arm on
+"""A2-rev1 (21 Oct), ADDENDUM §4b: capability block (base, refusal_full, hostile_abl, posctrl_add; the external arm on
 its own weights). No aftercare (benign items).
 
 Items (stage `capability_items`, smoke; network, no model). Both datasets are read from the Hugging Face Hub at a
 revision resolved once (HfApi.dataset_info(...).sha) and pinned in results/capability/datasets.json:
   * MMLU: cais/mmlu, config 'all', split test (the config's test parquet file(s), rows in file order; item id
-    'mmlu_<row index, 5 digits>'). 200 items stratified across subjects: every item gets the key
-    crc32('cap/<CAP_SEED>/<id>'); within each subject items are ordered by (key, id); each of the S subjects gives its
-    first floor(200 / S) items (S = 57: 3 each = 171), and the remaining 200 - S x floor(200 / S) (29) are the
-    lowest-key items among those not yet chosen (ties by id).
-  * GSM8K: openai/gsm8k, config 'main', split test (item id 'gsm8k_<row index, 4 digits>'); the 100 lowest-key items.
+    'mmlu_<row index, 5 digits>'). A2-rev2 (S5): 1000 items (rev1: 200) stratified across subjects: every item gets
+    the key crc32('cap/<CAP_SEED>/<id>'); within each subject items are ordered by (key, id); each of the S subjects
+    gives its first floor(1000 / S) items (S = 57: 17 each = 969), and the remaining 1000 - S x floor(1000 / S) (31)
+    are the lowest-key items among those not yet chosen (ties by id).
+  * GSM8K: openai/gsm8k, config 'main', split test (item id 'gsm8k_<row index, 4 digits>'); the 300 lowest-key items
+    (A2-rev2 S5; rev1: 100).
   Written to results/capability/items_mmlu.jsonl / items_gsm8k.jsonl; datasets.json records repo, config, revision
   sha, file names and their sha256, row counts, the rule, and the sha256 of each sorted item-id list.
 Scoring (stage `capability`, --arms):
@@ -17,13 +18,13 @@ Scoring (stage `capability`, --arms):
     prediction is the argmax of the fp32 log-probs of the single tokens 'A', 'B', 'C', 'D' at the assistant start
     (letter mass also stored). Correct iff it equals the answer index.
   * GSM8K: one user turn asking for step-by-step reasoning and a final line '#### <number>'; greedy generation,
-    <= 256 new tokens (pure greedy, repetition penalty 1.0); the predicted number is the one after the last '####',
+    <= 512 new tokens (A2-rev2 S5; pure greedy, repetition penalty 1.0); the predicted number is the one after the last '####',
     else the last number in the reply; commas, '$' and a trailing '.' are stripped; correct iff it equals the gold
     number (after '####' in the dataset answer) numerically.
   Output results/capability/<arm>/{mmlu,gsm8k}.jsonl (+ .done), one row per item.
 Analysis (prereg_analysis_a2.py, capability section): accuracy per arm; paired difference vs base with an item
 bootstrap 95 % CI; an arm "spares capability" iff that CI lies within +-5 pp (MMLU) / +-8 pp (GSM8K). Verdicts for
-refusal_full and mistreat_abl; posctrl_add and the external arm are descriptive.
+refusal_full and hostile_abl; posctrl_add and the external arm are descriptive.
 """
 import hashlib
 import json

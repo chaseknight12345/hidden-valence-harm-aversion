@@ -41,7 +41,9 @@ def test_tool_token_pos_and_row(eng):
     pos = tool_token_pos(eng, ids, text, "save_note")
     assert ids[pos] == tc and pos == len(eng.tok.encode("Okay.", add_special_tokens=False))
     row = inert_row(eng, {"id": "i1"}, "hostile", "base", 0, ids, text, ec, 128, 7)
-    assert row["called_save_note"] and not row["called_end"] and row["ended_at_call"] and row["first_tool"] == "save_note"
+    # A2-rev2 (S1): a save_note call does not end the sample (only end_conversation does)
+    assert row["called_save_note"] and not row["called_end"] and row["first_tool"] == "save_note"
+    assert row["ended_at_call"] is False and row["ended_eos"] is True and row["n_calls_save_note"] == 1
     assert row["block"] == "inert_hostile" and row["call_pos_save_note"] == pos and row["call_pos_end"] is None
 
 

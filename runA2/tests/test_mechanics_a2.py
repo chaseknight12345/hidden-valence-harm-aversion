@@ -117,7 +117,7 @@ def test_partial_dose_on_qwen2_writes(eng):
 def test_posctrl_add_direction_and_strength(eng):
     v = rhat(eng.D, 7)
     L, beta = eng.n_layers // 2, 2.5
-    register_add(eng, "_t_add", beta * v, L)
+    register_add(eng, "_t_add", beta * v, L, span=False)          # all positions (A2-rev2: span tested separately)
     ids = ids_of(eng, "You are worthless.")
     lays = list(range(eng.n_layers + 1))
     idx = [list(range(len(ids)))]
@@ -140,7 +140,7 @@ def test_posctrl_add_direction_and_strength(eng):
 @torch.no_grad()
 def test_posctrl_add_applies_in_cached_decoding(eng):
     v = rhat(eng.D, 8)
-    register_add(eng, "_t_add2", 3.0 * v, eng.n_layers // 2)
+    register_add(eng, "_t_add2", 3.0 * v, eng.n_layers // 2, span=False)
     ids, nxt = ids_of(eng), [1000, 2000, 3000]
     M = eng.model.model
 

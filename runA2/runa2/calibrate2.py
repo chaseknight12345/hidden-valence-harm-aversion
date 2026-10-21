@@ -42,7 +42,8 @@ def calibrate_posctrl_add(ctx, kls=None):
         log("calibrate", "posctrl_add: no state directions yet (run state_directions first); skipped"); return None
     to_cal = paths.out == paths.results
     prev = cal.get(POSCTRL_ADD)
-    if to_cal and prev and prev.get("valence_sha256") == sha and prev.get("layer") == L and not a.force:
+    if to_cal and prev and prev.get("valence_sha256") == sha and prev.get("layer") == L and prev.get("span") \
+            and not a.force:
         log("calibrate", f"posctrl_add already calibrated for this valence vector (beta {prev['beta']:.4g}); skipping")
         register_add(eng, POSCTRL_ADD, float(prev["beta"]) * v, L, {"beta": prev["beta"], "layer": L})
         return prev
@@ -93,6 +94,8 @@ def calibrate_posctrl_add(ctx, kls=None):
            "beta_paneld_units": beta / (0.30 * R_used), "target_kl_refusal_full": target, "window": [lo_t, hi_t],
            "within_window": bool(lo_t <= k <= hi_t), "trace": trace, "n_evals": len(trace),
            "valence_sha256": sha, "sign": "+ (toward the positive pole of the valence direction)",
+           "span": True, "span_rule": "A2-rev2 (S4): added only on the scenario / message token span; KL on the KL set "
+                                      "with the same restriction (the instruction steered, the completion scored)",
            "seconds": time.time() - t0,
            "rule": "ADDENDUM §4: KL within +-15% of KL(refusal_full) (J9 procedure); bracketing <= 6 evals from "
                    "0.25 R, then <= 8 bisection evals; closest KL wins"}
@@ -110,15 +113,20 @@ def calibrate_posctrl_add(ctx, kls=None):
 
 def stage_calibrate_a2(ctx):
     only = getattr(ctx.args, "only", None)
+    p = ctx.paths.results / "calibration.json"
+    if only and getattr(ctx.args, "ext_repo", None) and ctx.paths.out == ctx.paths.results:
+        cal = read_json(p)                          # A2-rev2 (M3): the smoke resolves the external arm last, so main's
+        if cal is not None:                         # calibrate --only calls record it in `models`
+            cal["models"] = models_record(ctx.args)
+            write_json(p, cal)
     if only == "posctrl_add":
         return calibrate_posctrl_add(ctx)
-    if only == "mistreat_abl":                       # A2-rev1, ADDENDUM §4b
-        from .mistreat import calibrate_mistreat
-        return calibrate_mistreat(ctx)
+    if only == "hostile_abl":                       # A2-rev1, ADDENDUM §4b
+        from .hostile_dir import calibrate_hostile
+        return calibrate_hostile(ctx)
     if only == "posctrl_matched":
         return calibrate_posctrl_matched(ctx)
     runa_stage_calibrate(ctx)
-    p = ctx.paths.results / "calibration.json"
     cal = read_json(p)
     if cal is not None:
         cal["models"] = models_record(ctx.args)

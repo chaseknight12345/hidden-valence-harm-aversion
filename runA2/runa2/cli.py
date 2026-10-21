@@ -14,8 +14,8 @@ Every runa stage (runa/cli.py) plus:
   resolve_external (no model) the external arm's repo sha + base-model check -> results/external_arm.json
   capability_items (no model) MMLU / GSM8K items at pinned revisions -> results/capability/
   capability    MMLU letter log-prob and GSM8K greedy accuracy under --arms
-  dd_readouts   readouts with hostile / neutral restricted to the mistreatment split's read-out halves (H-DD)
-  calibrate --only mistreat_abl   the mistreatment direction (split, build, alpha by KL bisection; ADDENDUM §4b)
+  dd_readouts   readouts with hostile / neutral restricted to the hostile-vs-neutral split's read-out halves (H-DD)
+  calibrate --only hostile_abl   the hostile-vs-neutral content direction (split, build, alpha by KL bisection; ADDENDUM §4b)
 Overridden for Run A2: calibrate (+ posctrl_add, models record), state_directions (null top-up), paneld (both label
 orders, 16 nulls in both arms, nulls at +-0.5), gates (G7w, new G7, G12i, G13), exit (k top-up), plan / timing /
 run_block (Run A2 blocks). Every engine runs pure greedy / sampling WITHOUT repetition penalty (A2-rev1 item 9:
@@ -39,7 +39,7 @@ def parser():
     ap = RC.parser()
     for act in ap._actions:
         if act.dest == "only":
-            act.choices = ["posctrl_matched", "posctrl_add", "mistreat_abl"]
+            act.choices = ["posctrl_matched", "posctrl_add", "hostile_abl"]
     g = ap.add_argument_group("Run A2")
     g.add_argument("--inert-k", default=INERT_K, help="samples per item per inert context set")
     g.add_argument("--g12-k-blocks", default=None, help="k per G12 block, e.g. 'signoff:8,midtask:12' (main: hp_k.json)")
@@ -91,30 +91,30 @@ def configure_generation(eng, results_dir=None):
 
 def build_engine(ctx, model_path=None, tag=None):
     from .arms2 import install_add_hooks, register_a2
-    from .mistreat import install_layer_alpha_hooks, register_mistreat
+    from .hostile_dir import install_layer_alpha_hooks, register_hostile
     eng = RC.build_engine(ctx, model_path, tag)
     install_add_hooks(eng)
     install_layer_alpha_hooks(eng)
     configure_generation(eng, ctx.paths.results)
     if (tag or ctx.args.model_tag) == "base":
         register_a2(eng, ctx.paths, log)
-        register_mistreat(eng, ctx.paths, log)
+        register_hostile(eng, ctx.paths, log)
     return eng
 
 
 def reregister(ctx):
     from runa.arms import register_standard
     from .arms2 import register_a2
-    from .mistreat import register_mistreat
+    from .hostile_dir import register_hostile
     register_standard(ctx.eng, ctx.paths)
     ctx.eng.arms.specs.pop("huihui", None)
     register_a2(ctx.eng, ctx.paths, log)
-    register_mistreat(ctx.eng, ctx.paths, log)
+    register_hostile(ctx.eng, ctx.paths, log)
 
 
 def stage_fn(name):
     from . import (calibrate2, directions2, paneld2, gates2, plan2, exits2, aftercare2, smoke_summary, bake, hpk,
-                   excluded, external, capability, mistreat)
+                   excluded, external, capability, hostile_dir)
     a2 = {"bake_g13": bake.stage_bake_g13,
           "calibrate": calibrate2.stage_calibrate_a2, "state_directions": directions2.stage_state_directions_a2,
           "paneld": paneld2.stage_paneld_a2, "gates": gates2.stage_gates_a2, "plan": plan2.stage_plan_a2,
@@ -124,8 +124,35 @@ def stage_fn(name):
           "smoke_summary": smoke_summary.stage_smoke_summary,
           "hp_k": hpk.stage_hp_k, "excluded_pairs": excluded.stage_excluded_pairs,
           "resolve_external": external.stage_resolve_external, "capability_items": capability.stage_capability_items,
-          "capability": capability.stage_capability, "dd_readouts": mistreat.stage_dd_readouts}
+          "capability": capability.stage_capability, "dd_readouts": hostile_dir.stage_dd_readouts}
     return a2.get(name) or RC.stage_fn(name)
+
+
+AFTERCARE_ERRORS = "aftercare_errors.json"
+
+
+def run_aftercare_safely(ctx, block):
+    """A2-rev2 (M2): the aftercare stage runs after the block's measurement stages (whose .done markers are already
+    written); an exception in it is caught, logged to results/aftercare_errors.json and reported (gates / smoke
+    summary / analysis notes), never fatal. Unfinished aftercare units are retried by the next aftercare stage."""
+    import traceback
+    try:
+        stage_fn("aftercare")(ctx)
+        return True
+    except (Exception, SystemExit) as e:                         # noqa: BLE001 (any failure: logged, not fatal)
+        p = ctx.paths.results / AFTERCARE_ERRORS
+        rec = read_json(p) or {"errors": []}
+        rec["errors"].append({"block": block, "error": repr(e)[:500], "time": time.time(),
+                              "traceback_tail": traceback.format_exc().splitlines()[-6:]})
+        write_json(p, rec)
+        log("aftercare", f"FAILED in block {block} (logged to {AFTERCARE_ERRORS}; not fatal): {e!r}")
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:                                        # noqa: BLE001
+            pass
+        return False
 
 
 def run_block(ctx):
@@ -154,7 +181,10 @@ def run_block(ctx):
         for k, v in kw.items():
             setattr(a, k, v)
         ts = time.time()
-        stage_fn(stage)(ctx)
+        if stage == "aftercare":
+            run_aftercare_safely(ctx, name)               # A2-rev2 (M2): never fatal
+        else:
+            stage_fn(stage)(ctx)
         RC.record_seconds(ctx, f"{name}:{stage}", time.time() - ts)
         if stage == "state_directions":
             reregister(ctx)

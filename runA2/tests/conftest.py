@@ -67,7 +67,7 @@ def tok():
 def make_engine(model_dir, **kw):
     from runa.engine import Engine, load_model, load_tokenizer
     from runa2.arms2 import install_add_hooks
-    from runa2.mistreat import install_layer_alpha_hooks
+    from runa2.hostile_dir import install_layer_alpha_hooks
     from runa2.cli import configure_generation
     m = load_model(model_dir, "float32", "cpu")
     t = load_tokenizer(model_dir)

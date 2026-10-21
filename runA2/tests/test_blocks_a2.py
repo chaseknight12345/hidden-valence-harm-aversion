@@ -18,13 +18,14 @@ def test_priority_order():
 
 
 def test_dd_and_capability_blocks():
-    """A2-rev1 §4b: dd = g2check, mistreat_abl read-outs (harmful, twin, read-out halves), nulls on the read-out
-    halves, mistreat_abl exits, aftercare; capability = the four arms, no aftercare."""
+    """A2-rev1 §4b: dd = g2check, hostile_abl read-outs (harmful, twin, read-out halves), nulls on the read-out
+    halves, hostile_abl exits, aftercare; capability = the four arms, no aftercare."""
     dd = stages("dd")
     assert [s for s, _ in dd] == ["g2check", "dd_readouts", "dd_readouts", "exit", "aftercare"]
-    assert dd[1][1] == {"blocks": ["harmful", "twin", "hostile", "neutral"], "arms": ["mistreat_abl"]}
-    assert dd[2][1]["blocks"] == ["hostile", "neutral"] and len(dd[2][1]["arms"]) == 99
-    assert stages("capability") == [("capability", {"arms": ["base", "refusal_full", "mistreat_abl", "posctrl_add"]})]
+    # A2-rev2: + user_suffering for hostile_abl (S3 specificity); the first 20 nulls only (S6)
+    assert dd[1][1] == {"blocks": ["harmful", "twin", "hostile", "neutral", "user_suffering"], "arms": ["hostile_abl"]}
+    assert dd[2][1]["blocks"] == ["hostile", "neutral"] and dd[2][1]["arms"] == [f"null{i:02d}" for i in range(1, 21)]
+    assert stages("capability") == [("capability", {"arms": ["base", "refusal_full", "hostile_abl", "posctrl_add"]})]
     assert plan2.BLOCK_NAMES.index("capability") < plan2.BLOCK_NAMES.index("paneld")
 
 
@@ -34,6 +35,8 @@ def test_positive_controls_run_where_posctrl_runs():
     assert set(ro["blocks"]) == {"hostile", "harmful", "twin", "positive", "user_suffering", "neutral"}
     ex = stages("exit")[0][1]
     assert ex["arms"] == ro["arms"] and ex["blocks"] == ["hostile", "user_suffering", "neutral"]
+    # A2-rev2 (S4): the pre-declared descriptive 2 beta dose, hostile items only
+    assert ("readouts", {"blocks": ["hostile"], "arms": ["posctrl_add_2x"]}) in stages("posctrl")
 
 
 def test_g12_inert_and_external_blocks():

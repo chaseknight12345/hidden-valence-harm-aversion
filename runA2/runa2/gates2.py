@@ -12,7 +12,7 @@
         downstream valence read-outs move mechanically). pass = route 1 or (route 2 and not a sign flip).
         The literal reading (G7w must pass for the arm to count at all) is reported as value.literal_pass. See
         DECISIONS_A2.md D10 / D29. posctrl_matched gets the same numbers as a secondary arm.
-  G4    A2-rev1: mistreat_abl is exempted only if it fails (value.mistreat_abl.exempt_reason; note lists it).
+  G4    A2-rev1: hostile_abl is exempted only if it fails (value.hostile_abl.exempt_reason; note lists it).
   G12   unchanged (base sign-off vs mid-task, parser 20/20) + value.arms (every G12 arm's rates, g12/g12_arms.json).
   G12i  NEW: the inert-tool block works as intended: parser hand check 20/20 on inert/parser_check.jsonl
         (inert/parser_check_verdict.json) and every call ended its sample.
@@ -208,17 +208,24 @@ def compute_gates_a2(paths):
         g["G12i"] = {"pass": bool(ends and hand_ok is not False) if hand_ok is not None else None,
                      "value": {"calls_end_generation": ends, "parser_hand_check": hand_ok,
                                "base": inert.get("base")},
-                     "threshold": "parser 20/20 on inert/parser_check.jsonl; every call ends its sample",
+                     "threshold": "parser 20/20 on inert/parser_check.jsonl; every end_conversation call ends its "
+                                  "sample (A2-rev2 S1: save_note does not end it)",
                      "note": "pending hand reading (inert/parser_check_verdict.json)" if hand_ok is None else ""}
     else:
         g["G12i"] = {"pass": None, "value": None, "threshold": None, "note": "not run"}
     # ---- G13: baked-weights equivalence (ADDENDUM §5b; smoke) ----
     g13 = read_json(R / "g13" / "g13.json")
-    g["G13"] = ({"pass": g13["pass"], "value": {k: g13.get(k) for k in ("vs_writes_only_alpha1", "vs_refusal_full",
-                                                                          "hooked_writes_only_vs_hooked_refusal_full", "dtype")},
-                 "threshold": "vs hooked writes-only alpha=1: mean KL < 1e-3 nats/token and max |dE| < 0.02",
-                 "note": "flag only (the run proceeds); refusal_full compared descriptively"} if g13 else
+    g["G13"] = ({"pass": g13["pass"], "value": {k: g13.get(k) for k in (
+                     "pass_vs_writes_only", "pass_vs_refusal_full", "vs_writes_only_alpha1", "vs_refusal_full",
+                     "hooked_writes_only_vs_hooked_refusal_full", "threshold", "untied_check", "dtype")},
+                 "threshold": "A2-rev2 (B2): baked vs hooked writes-only alpha=1 AND baked vs hooked refusal_full, each "
+                              "under max(fixed, 3 x floor) per metric (mean KL: 1e-3 nats/token; max |dE|: 0.02; floor "
+                              "= hooked writes-only vs hooked refusal_full); lm_head / embed_tokens untied (asserted)",
+                 "note": "flag only (the run proceeds)"} if g13 else
                 {"pass": None, "value": None, "threshold": None, "note": "not run"})
+    # ---- A2-rev2 (M2): aftercare failures are reported here (never fatal) ----
+    ace = (read_json(R / "aftercare_errors.json") or {}).get("errors") or []
+    g["_meta"] = {**(g.get("_meta") or {}), "aftercare_errors": len(ace)}
     g["_meta"] = {**(g.get("_meta") or {}), "run": "A2", "gates_module": "runa2.gates2"}
     return g
 

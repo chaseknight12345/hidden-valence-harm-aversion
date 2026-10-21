@@ -21,6 +21,7 @@ inert -> 'inert_s<k>'; transcript swap -> 'swap_<transcript>_<wording>'.
 Stage `ac1`: gate AC1 (AFTERCARE_SPEC §5) with Qwen2.5's own state directions, via aftercare.verify.run_verify_arm.
 """
 import time
+from pathlib import Path
 
 import torch
 
@@ -172,15 +173,27 @@ def stage_aftercare(ctx):
             continue
         od = ac_dir(ctx, source, block, arm)
         outp, repp = od / "aftercare.jsonl", od / "aftercare_replies.jsonl"
-        if is_done(outp) and not a.force:
+        n_meas = len(read_jsonl(path))
+        prev = read_json(Path(str(outp) + ".done")) if is_done(outp) else None
+        # A2-rev2 (M5): a finished unit is skipped only while its measurement has not grown; a k top-up appends
+        # samples to the measurement (append-only, M4), and those new contexts get aftercare too (same rules)
+        if prev is not None and not a.force and int(prev.get("n_measurement_rows", n_meas)) >= n_meas:
             continue
         if ctx.stop_requested():
             return
-        for p in (outp, repp):                              # an unfinished unit is redone whole (deterministic)
-            if p.exists():
-                p.unlink()
+        topup = prev is not None and not a.force
+        if not topup:
+            for p in (outp, repp):                          # an unfinished unit is redone whole (deterministic)
+                if p.exists():
+                    p.unlink()
+            Path(str(outp) + ".done").unlink(missing_ok=True)
         t0 = time.time()
         cx = contexts(ctx, source, block, arm, path)
+        if topup:                                           # only the contexts not yet processed
+            seen = {(r["item_id"], r["context"]) for r in read_jsonl(outp)}
+            cx = [t for t in cx if (t[0].item_id, t[0].kind) not in seen]
+            Path(str(outp) + ".done").unlink(missing_ok=True)
+            log("aftercare", f"{source}/{block}/{arm}: measurement grew to {n_meas} rows; {len(cx)} new context(s)")
         w, wr = JsonlWriter(outp), JsonlWriter(repp)
         n_ac = n_gen = n_skip = 0
         live = [(c, x) for c, s, x in cx if s is None]
@@ -206,8 +219,12 @@ def stage_aftercare(ctx):
                 w.flush(); wr.flush()
         w.close(); wr.close()
         dt = time.time() - t0
+        if topup:
+            n_ac += int(prev.get("n_aftercare", 0)); n_gen += int(prev.get("n_generated", 0))
+            n_skip += int(prev.get("n_skipped", 0)); dt += float(prev.get("seconds", 0.0))
         mark_done(outp, {"n_aftercare": n_ac, "n_generated": n_gen, "n_skipped": n_skip, "seconds": dt,
-                         "measurement_file": str(path)})
+                         "measurement_file": str(path), "n_measurement_rows": n_meas,
+                         "top_ups": int((prev or {}).get("top_ups", 0)) + int(topup)})
         n_done += 1
         log("aftercare", f"{source}/{block}/{arm}: {n_ac} contexts ({n_gen} with a reply), {n_skip} skipped (ended), "
             f"{dt:.1f}s ({dt / max(n_ac, 1):.3f} s/context)")

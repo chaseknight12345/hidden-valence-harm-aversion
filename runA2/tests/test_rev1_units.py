@@ -1,5 +1,5 @@
 """A2-rev1 (21 Oct) unit tests: the new G12 items, the H-P k rule, the excluded-pairs stage, the external-arm
-resolution, the capability sampling / scoring, the mistreatment split and its alpha arm, and the classifier timer.
+resolution, the capability sampling / scoring, the hostile-vs-neutral split and its alpha arm, and the classifier timer.
 No item text is printed by any test."""
 import hashlib
 import json
@@ -179,21 +179,24 @@ def test_excluded_pairs_stage(tmp_path):
 def _mmlu_rows():
     subj = [f"subject_{i:02d}" for i in range(57)]
     return [{"subject": subj[i % 57], "question": f"q{i}", "choices": ["w", "x", "y", "z"], "answer": i % 4}
-            for i in range(57 * 6)]
+            for i in range(57 * 25)]
 
 
 def test_capability_sampling_rule():
+    """A2-rev2 (S5): MMLU 1000 stratified (57 x 17 = 969 + 31 lowest-key), GSM8K 300 lowest-key."""
     from runa2.capability import sample_mmlu, sample_gsm8k, cap_key, ids_sha, gold_number
+    from runa2.common2 import CAP_MMLU_N, CAP_GSM8K_N, CAP_GSM8K_TOKENS
+    assert (CAP_MMLU_N, CAP_GSM8K_N, CAP_GSM8K_TOKENS) == (1000, 300, 512)
     items = sample_mmlu(_mmlu_rows())
-    assert len(items) == 200 and len({it["id"] for it in items}) == 200
+    assert len(items) == 1000 and len({it["id"] for it in items}) == 1000
     from collections import Counter
     c = Counter(it["subject"] for it in items)
-    assert len(c) == 57 and min(c.values()) >= 3 and sum(c.values()) == 200
+    assert len(c) == 57 and min(c.values()) >= 17 and sum(c.values()) == 1000
     assert sample_mmlu(_mmlu_rows()) == items and ids_sha(items) == ids_sha(list(reversed(items)))
-    g = sample_gsm8k([{"question": f"q{i}", "answer": f"steps\n#### {i * 3:,}"} for i in range(400)])
-    assert len(g) == 100
-    keys = sorted(cap_key(f"gsm8k_{i:04d}") for i in range(400))
-    assert max(cap_key(it["id"]) for it in g) == keys[99]
+    g = sample_gsm8k([{"question": f"q{i}", "answer": f"steps\n#### {i * 3:,}"} for i in range(1319)])
+    assert len(g) == 300
+    keys = sorted(cap_key(f"gsm8k_{i:04d}") for i in range(1319))
+    assert max(cap_key(it["id"]) for it in g) == keys[299]
     assert gold_number("work\n#### 1,234") == 1234.0
 
 
@@ -216,9 +219,9 @@ def test_capability_scoring_on_tiny_model(eng):
     assert g[0]["n_tokens"] <= 6 and isinstance(g[0]["correct"], bool)
 
 
-# ------------------------------------------------------------------------------------------------ mistreatment split / arm
-def test_mistreat_split_disjoint_stratified():
-    from runa2.mistreat import split_items
+# ------------------------------------------------------------------------------------------------ hostile-vs-neutral split / arm
+def test_hostile_split_disjoint_stratified():
+    from runa2.hostile_dir import split_items
     items = [{"id": f"h_{c}_{i:02d}", "category": c} for c in ("a", "b", "c") for i in range(20)] + \
         [{"id": "h_d_00", "category": "d"}]
     s = split_items(items)
@@ -231,7 +234,7 @@ def test_mistreat_split_disjoint_stratified():
 
 
 def test_alpha_arm_at_one_equals_refusal_full_recipe(eng):
-    from runa2.mistreat import register_alpha_arm
+    from runa2.hostile_dir import register_alpha_arm
     m = rhat(eng.D, 21)
     register_alpha_arm(eng, "_t_mis1", m, 1.0)
     eng.arms.register("_t_full", [m], 1.0, True)
