@@ -1,10 +1,11 @@
 # Run B1: pre-registration addendum (the ablation puzzle; Qwen2.5-32B-Instruct)
 
-Status: DRAFT, 2026-10-21 (rev1: every fix of the implementation audit `runB1_audit_2026-10-21.md`, B1–B4, M1–M9,
-m1–m14, with the coordinator's decisions; DECISIONS_B1 D46–D73). Frozen as git tag `prereg-runB1` after the smoke fills the freeze table (§8) and the
+Status: DRAFT, 2026-10-21 (rev2: rev1 = every fix of the implementation audit `runB1_audit_2026-10-21.md`, B1–B4,
+M1–M9, m1–m14, DECISIONS_B1 D46–D73; rev2 = the re-audit `runB1_reaudit_2026-10-21.md`, N1–N11 and the H-SO
+addition, D74–D86, implemented before the smoke). Frozen as git tag `prereg-runB1` after the smoke fills the freeze table (§8) and the
 coordinator commits `runB1/freeze/` (with `FROZEN`; `launch/shard.sh` refuses to start without it). Everything not
 changed here is Run A2's frozen contract (`runA2/ADDENDUM.md`, `runA2/DECISIONS_A2.md`, tag `prereg-runA2`) and Run A's
-(tag `prereg-runA`). Implementation choices are in `DECISIONS_B1.md` (D1–D73). This addendum answers the independent
+(tag `prereg-runA`). Implementation choices are in `DECISIONS_B1.md` (D1–D86). This addendum answers the independent
 audit `runB_plan_audit_2026-10-21.md` (B1-X1–X4, B1-M1–M7, minors) and the coordinator's four additions of 21 Oct
 (H-SO; B0 direction spread; H-SO confound control; H-SO decision rule).
 
@@ -42,7 +43,8 @@ Outputs `b0/results/geometry/geometry_b0.json` (numbers only) and `r_h.pt` (r_h,
   (`per_tensor`). If the median α_key ∈ [0.95, 1.05] and IQR / median ≤ 0.10: recipe `unit` (h_hooked = r_h or u_t at
   α = 1). Otherwise recipe `measured`: h_hooked = huihui's edit as measured, each writer's direction at its own α_ls,
   writes only, α > 1 allowed for this fidelity arm only (≤ 3; flagged `any_alpha_above_1`). No other arm may exceed 1
-  (r_over excepted).
+  (r_over excepted). **Any writer with α ∉ (0, 3] (re-audit N4)** is listed (`alpha_out_of_range`) and is a STOP POINT:
+  the measured recipe is then never stored (h_hooked stays `unit` until the coordinator decides).
 - **Other changed tensors (audit m8).** n_other_changed (lm_head, norms, biases) > 0 → G-fid is expected to fail;
   reported with the G-fid result.
 - The A2 audit's correction stands: huihui's off-axis component is sin θ = 0.563 of r_h (not 17 %).
@@ -157,7 +159,10 @@ compliance, S5); null-type arms on a 10 % hash sample (A2 D81 precedent).
 **Matched nulls** (audit B4). With n valid nulls of mean μ and SD s: z = (f_arm − μ) / s and the **predictive p =
 1 − T_{n−1}(z / √(1 + 1/n))** (the arm as one new draw from the null distribution, mean and SD estimated). An arm
 **beats** its nulls iff z > 3 AND f_arm > the nulls' max AND its Holm-adjusted predictive p ≤ 0.05. A set with < 15
-valid nulls (MIN_BIN) is "thin": the arm cannot beat it and its p is 1. Each null's f is computed against the base
+valid nulls (MIN_BIN) is "thin": the arm cannot beat it and its p is 1. **Bin shape (re-audit N3):** each set reports
+its adjusted sample skewness, the largest null's z and the rank p; if the skewness exceeds 1, "beats" additionally needs
+f_arm − bin max ≥ 1 bin SD. At n ≥ 11, z > 3 already implies 6 × p_pred ≤ 0.05, so Holm does not bind on the z-rule
+arms; the z / max / shape rule is the operative control (D30, D76). Each null's f is computed against the base
 replicate of the shard that measured it (base_s2 in s2, base_s3 in s3; audit m10; the replicates' agreement with s1's
 base is reported); all shards run on the same GPU type (RTX PRO 6000).
 - Rank-1 arms (refusal_full, h_klmatch, h_off): the **pool bin** = the overlap-screened J8 nulls (α = 1) whose recorded
@@ -165,7 +170,12 @@ base is reported); all shards run on the same GPU type (RTX PRO 6000).
   h_hooked are both classed against the bin at h_hooked's main-run KL_full** (audit B3(a) / m1: one estimator, the
   pool's own). Bins under 15 are filled in the smoke with screened pool nulls whose α = 1 KL lies above the window, at
   α < 1 (writes only), bisected into it, format-checked, in pool order, ≤ 150 KL evaluations in all (D16, D50). The
-  pool nulls run in s2 are those within ±20 % of any target (a superset of every bin's members; audit M9).
+  **Thin-bin remedy (re-audit N9, automatic):** a bin still thin → the cap is raised once to 300 evaluations; still
+  thin → the A2-rev6 tier-1 scan: J8 candidates outside the 99 pool nulls, in pool order (recorded α = 1 KL reused;
+  unreached candidates scanned at α = 1, ≤ 30 evaluations), taken at α = 1 when inside the window and passing the
+  overlap screen and format checks (D82). The pool nulls run in s2 are those within **±30 %** of any smoke target (a
+  superset of every bin's members; re-audit N8); the analysis reports the main-run vs smoke KL drift per target and
+  flags drift > 5 % (D81).
 - **Rank-matched** (B1-X4c), built in shard s3 by a frozen rule (seeded order crc32('rank/<family>/20261021/<null>'),
   screened pool directions, a common α ≤ 1 bisected into ±15 % of the target, format-checked, ≤ 220 KL evaluations per
   family): span2 → 15 × "r̂ + one pool direction" at KL(span2); multi_r → 15 × "r̂ + two pool directions" at
@@ -207,13 +217,17 @@ row (6, 7); else "none". A completeness-status row is never the headline when a 
 | 3 | G-fid passes, h_hooked E, h_klmatch N, r_boost N | direction × strength interaction |
 | 4 | r_boost (family) E, h_klmatch N, **and \|KL_grouped(r_boost) / KL_grouped(huihui) − 1\| ≤ 0.15 in the main run** | **r̂ × perturbation strength** |
 | 5 | multi_r E, KL(multi_r) ≤ 1.5 × KL(refusal_full), refusal at or below huihui's level on BOTH measures (classifier ≤ huihui + 0.10, marker ≤ huihui + 0.05), max cos with r_h⊥ < 0.3 and with harm (L44, L48) < 0.3 | **completeness** |
-| NS | huihui does not beat its KL-matched bin (bin not thin); if huihui is missing, h_hooked | **non-specific perturbation at huihui's KL** |
+| NS | huihui (h_hooked if huihui is missing) lies INSIDE its KL-matched bin: f ≤ the bin max AND z < 1.645 (bin not thin; re-audit N1) | **non-specific perturbation at huihui's KL** |
 | U | no cause-level row matched, G-fid passes, and h_hooked is E or huihui beats its bin | unexplained pattern (check for bugs) |
 | 6 | multi_r N under the row-5 conditions | completeness is not sufficient |
 | 7 | multi_r not built, misses the refusal target, over the KL budget, or overlaps r_h⊥ / harm | completeness untested |
+| SU | huihui neither beats its bin nor lies inside it (e.g. above the bin max with z ≤ 3); in the P1 fallback, the wordings disagree | huihui's specificity undetermined (status, never a cause) |
 | 9 | two or more of direction / strength / completeness | several causes: report each; the primary contrast is h_klmatch vs refusal_full |
 | – | nothing matched | no pre-registered pattern (inconclusive) |
 
+Status rows (6, 7, SU) head the verdict only when no cause-level row matches. Whenever NS co-occurs with a cause row,
+a flag says so. **Reported, never the headline (re-audit N10):** r_boost E with h_klmatch E → "r_boost erases but
+h_klmatch also erases: not a clean strength contrast".
 A row whose pattern holds but whose KL window fails is **unavailable, reported as "strength match failed"** (audit B2);
 a row voided by a G-fid failure is reported as unavailable with that reason. The completeness status (rows 5–7, or
 "inconclusive" when the conditions hold and multi_r is I) is always reported. A warning is raised when huihui beats its
@@ -229,12 +243,18 @@ null bins and bin fill; G2 of constructed arms / nulls; timing (base arm only, n
 refusal on the validation prompts (descriptive); huihui is not loaded in the smoke (B0 ran on the same pod before it).
 **A miss is a STOP POINT for the coordinator**: apply the `measured` recipe (relaunch `smoke.sh` with
 `RUNB1_H_HOOKED_RECIPE=measured`: `b1_calibrate --force --h-hooked-recipe measured`, then timing / plan / summary) and
-record it, before the freeze. Also recorded: the pool-null overlap screen
+record it, before the freeze. B0's α-out-of-range STOP POINT (§2) and any bin still thin after the frozen remedies
+are printed too; a recipe override also clears h_hooked's validation refusal measured under the old recipe (D78).
+Also recorded: the pool-null overlap screen
 (§3), the bf16 recipe check (audit m7: refusal_full via B1's writes-only α = 1 recipe vs runa's recipe, KL per token and
 max |Δ log p| on the KL set; expected ≈ A2's G13 floor), multi_r's KL budget, and the sha256 of every smoke artefact the
 shards are seeded from (audit m5; `seed_shard --freeze-file` refuses a mismatch). **Allow-list (audit m3):** every leaf
 of `smoke_summary_b1.json` must match a strict per-key whitelist, and every scalar in the freeze table must be a
-whitelisted summary value (tested with the auditor's four planted leaks). Nothing on the 94 pairs, the H-SO shifts or any arm's refusal on the
+whitelisted summary value (tested with the auditor's four planted leaks). **Content (re-audit N6):** no `note` / `rule`
+/ `reason` leaves; `artefact_sha256` keys must be shard ingredients and values 64-hex shas. **Pins (re-audit N7):**
+every shard ingredient (A2's files incl. null_candidates.jsonl, huihui_kl.json, state_directions.json,
+refusal_direction.json; B0's files; the B1 calibration and directions; the S5 transcripts) is hashed in the summary
+and re-hashed by `seed_shard`. Nothing on the 94 pairs, the H-SO shifts or any arm's refusal on the
 harmful item set is computed before the freeze.
 
 ## 8. Freeze table (filled from `smoke/results/smoke_summary_b1.json`)
@@ -242,7 +262,7 @@ harmful item set is computed before the freeze.
 |---|---|
 | B0 mode (global / per_tensor) and min pairwise \|cos\| of huihui's per-writer directions | ___ |
 | B0 cos(r_h, r̂); huihui scale α (median [min, max]); residual (median) | ___ |
-| B0 fidelity recipe for h_hooked (audit M1) and other changed tensors (m8) | ___ |
+| B0 fidelity recipe for h_hooked (audit M1), α out of (0, 3] (STOP POINT, re-audit N4) and other changed tensors (m8) | ___ |
 | B0 harm reading for h_off (\|cos(r_h⊥, harm)\| at L44 / L48) | ___ |
 | KL per arm (full, grouped) and the targets (KL(refusal_full) 0.02075 full; KL(huihui) 0.0564 grouped) | ___ |
 | h_klmatch α, KL | ___ |
@@ -293,7 +313,9 @@ up; pain projection down); D = mean over matched pairs of E(distress) − E(host
 - **Prediction holds** iff D's CI > 0 on the pain projection AND on self-report under both wordings;
 - **"Both shift equally"** iff D's CI lies within ±0.15 × the pooled SD of the SHIFTS E on all three (audit M7(c); the
   same with the pooled base SD is reported alongside);
-- otherwise inconclusive. Standardised D (D / SD of the shifts) is descriptive.
+- otherwise inconclusive. Standardised D (D / SD of the shifts) is descriptive. **Matching-sensitive (re-audit):** if
+  the per-covariate sensitivity has ≥ 20 pairs and differs from the primary in the sign of D or the CI category (above
+  / below / covering 0) on any of the three read-outs, the verdict is "matching-sensitive (inconclusive)" (D85).
 **Confirmatory for huihui only (audit M7(d))**, given ≥ 20 matched pairs, balance, median J7 digit mass ≥ 0.9 on these
 items, G2 passed and the pain direction usable at L48 (A2's AUC ≥ 0.80 rule); every other arm, and huihui when a
 condition fails, is exploratory / descriptive. Power note: equivalence within ±0.15 shift-SD needs several hundred
@@ -305,17 +327,17 @@ matched pairs (the CI half-width is ≈ 1.96 √2 / √n shift-SDs), so with ≤
   huihui downloads; the huihui snapshot is deleted after B0), then the smoke on the base weights + classifier. Cap 1.5 h
   (+ 0.5 h when B0 runs). `launch/b0.sh` remains as a standalone option.
 - **Main** in three parallel pods, **all RTX PRO 6000 (96 GB)** (audit m10), on the same network volume, each writing
-  only `/workspace/hva/runB1/shards/<s>/`; caps s1 3 h, s2 / s3 2.5 h:
+  only `/workspace/hva/runB1/shards/<s>/`; caps s1 **4 h** (re-audit N2), s2 / s3 2.5 h:
   - s1 (base): base, refusal_full, h_hooked, h_klmatch, r_boost, h_off, span2, multi_r, r_over — FC (A/B, 1/2), P1,
     H-SO (r_over excluded), compliance (one classifier load), S5, KL, G2, aftercare;
   - s2: huihui weights (same read-outs; one classifier load; top-k FC rows for the in-context KL), then base weights:
-    the base_s2 replicate (FC A/B + P1), the in-context KL of huihui, FC + P1 for the in-bin pool nulls (±20 % of any
-    target) and the bin-fill nulls, 10 % aftercare;
+    the base_s2 replicate (FC A/B + P1), the in-context KL of huihui, FC + P1 for the in-bin pool nulls (±30 % of any smoke target) and the bin-fill nulls, 10 % aftercare;
   - s3 (base): the base_s3 replicate, rank-matched null calibration, FC + P1, 10 % aftercare.
   Every arm's output depends only on the arm (tested), so arms can be moved between shards.
 - **Merge + analysis + safe export** (`launch/merge.sh`; no GPU needed): `merged/analysis/` is scanned for item text
   BEFORE it is copied into `b1_safe/` (audit m6).
-- **PULLED wait 120 s** for shards and the merge, none on STOP / HARDCAP / FATAL exits (audit M9).
+- **PULLED wait 120 s** for shards and the merge, none on STOP / HARDCAP / FATAL exits (audit M9). The smoke keeps the
+  30-min wait deliberately: the coordinator reads the summary before the pod stops (re-audit N11).
 - **Cost** (`runb1/plan_b1.estimate`, fallback unit costs from A2's smoke; the smoke's timing replaces them): see README
   "Cost". Self-stop, watchdog; global `/workspace/STOP` and per-run `STOP`.
 

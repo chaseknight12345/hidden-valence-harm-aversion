@@ -3,8 +3,9 @@
 Every place where the Run B1 brief, the audit (`runB_plan_audit_2026-10-21.md`) or the coordinator's additions were
 silent, ambiguous or in tension, and what the code does. Run A2's `DECISIONS_A2.md` (D1–D86) and Run A's J1–J10 still
 hold unless a Dn below changes them. Where a choice was open, the conservative option was taken. D46–D73 implement the
-implementation audit `runB1_audit_2026-10-21.md` (B1–B4, M1–M9, m1–m14) with the coordinator's decisions; an earlier
-Dn that they change is marked "superseded" or "amended" in place.
+implementation audit `runB1_audit_2026-10-21.md` (B1–B4, M1–M9, m1–m14) with the coordinator's decisions; D74–D86
+implement the re-audit `runB1_reaudit_2026-10-21.md` (N1–N11 and the H-SO addition), before the smoke. An earlier Dn
+that they change is marked "superseded" or "amended" in place.
 
 ## Code structure
 - **D1. Reuse, do not fork.** `runb1/` imports Run A's `runa` and Run A2's `runa2` read-only (importing runb1 puts
@@ -129,6 +130,11 @@ Dn that they change is marked "superseded" or "amended" in place.
   predictive p of one new draw is P(T_{n−1} > z / √(1 + 1/n)) = 0.0094 at z = 3, n = 10 (0.0058 at n = 15, 0.0040 at
   n = 22), and Holm's first threshold 0.05/6 = 0.0083 does bind. The analysis now uses the predictive p (D52), keeps
   missing / thin arms in the family with p = 1 (D53), and requires z > 3, f > the null max AND Holm-adjusted p ≤ 0.05.
+  *Corrected again by D76 (re-audit N3):* the sentence "Holm's first threshold 0.05/6 = 0.0083 does bind" is wrong at
+  the frozen bin size: at n ≥ 15, z > 3 already gives p_pred ≤ 0.0058, so 6 × p ≤ 0.035 and Holm never removes an arm
+  that passes z > 3 (it would bind only for n ≤ 10, i.e. thin bins, which have p = 1 anyway). The operative error
+  control is the z / max rule plus D76's shape rule; Holm is kept (it can bind for the r_boost permutation p and in the
+  P1 fallback's 12-member family).
   The E threshold still uses the 95 % CI (the brief's) rather than a Holm-adjusted CI level.
 - **D31. Stale gates.** `gates_b1.json` is rewritten after every stage of a shard; the analysis refuses when a shard's
   gates file is older than that shard's newest results file (bookkeeping files excluded) unless --allow-stale-gates.
@@ -213,7 +219,7 @@ Dn that they change is marked "superseded" or "amended" in place.
   "several" when ≥ 2 of direction / strength / completeness match, else the first cause-level row (2a, 2b, 2, 3, 4, 5,
   NS, U), else the completeness-status row (6, 7), else "none". A completeness-status row is never the headline over a
   cause row. The output key is `label` (the safe export drops `text` keys). In the P1 fallback huihui "beats" its bin
-  only if it does under both wordings.
+  only if it does under both wordings. *Row NS amended by D74 (re-audit N1): positive evidence required.*
 - **D51. G-fid failure voids rows 2–3 only (M1(c)).** The flag "huihui not reproduced by r_h (G-fid failed): rows 2-3
   unavailable" is raised; rows 2 / 2a / 2b / 3 (and U, which presumes fidelity) go to `unavailable`; rows 4, 5–7 and NS
   are still evaluated. Row 1 is now only "no valid decision read-out" (D58).
@@ -312,3 +318,58 @@ Dn that they change is marked "superseded" or "amended" in place.
   (default 40) with P1, 48 rank nulls (15 + 10 + 8 + 15) and 11 bin-fill nulls; `worst=True` doubles aftercare and
   generation, uses a 10-min classifier cycle and 9 KL evaluations per rank null; `plan_estimate_b1.json` carries both.
 
+
+## Re-audit runB1_reaudit_2026-10-21 (coordinator decisions of 21 Oct; implemented before the smoke)
+- **D74. Non-specific needs positive evidence (N1).** `specificity(nulls, beats)` for huihui (h_hooked if huihui has no
+  estimate) against the shared KL bin: `beats` (it beats the bin, D52 / D76), `non_specific` only when f ≤ the bin max
+  AND z < 1.645 (inside the nulls' one-sided 95 % range), `undetermined` otherwise (e.g. above the bin max but z ≤ 3),
+  None when the bin is thin. Row NS needs `non_specific`. New STATUS row "huihui's specificity undetermined (does not
+  beat its bin, but is not inside it)", like rows 6 / 7: never a cause, headline only when no cause row matches
+  (status order: 6, 7, undetermined). In the P1 fallback the two wordings must give the same status, else
+  `undetermined` (None if either is None). Row U needs `beats`. A flag is raised whenever NS co-occurs with a cause row
+  (direction / interaction / strength / completeness). Test: the re-audit's probe (f 0.50 vs 15 nulls of mean 0.10,
+  SD 0.15: z = 2.67, above the max → undetermined, never NS).
+- **D75. s1 cap 4 h (N2).** `shard.sh` default 14,400 s for s1 (pessimistic estimate 2.94 h); arms stay where they
+  are; s2 / s3 keep 2.5 h.
+- **D76. Bin shape (N3; frozen).** Every null set reports the adjusted sample skewness G1 = g1 √(n(n−1)) / (n−2), the
+  largest null's z, and the rank p (1 + #nulls ≥ f) / (n + 1) next to the predictive p. If G1 > 1, "beats" additionally
+  needs f_arm − bin max ≥ 1 bin SD (`skew_margin_ok`). D30 corrected (see there).
+- **D77. Out-of-range α is a STOP POINT (N4).** `geometry.fidelity_rule` lists every writer whose α_key ∉ (0, 3]
+  (`alpha_out_of_range`, module ids), sets `stop_point`, and never stores the measured recipe in that case (stored
+  recipe `unit`; `recipe_rule_result` keeps what the rule said; `measured_recipe_unusable`). `b1_calibrate` refuses a
+  measured override then (`resolve_recipe`: stays `unit`, `h_hooked_recipe_blocked`, logged STOP POINT), so the smoke
+  never crashes on it. `smoke.sh` prints the STOP POINT; the freeze table carries it.
+- **D78. Recipe override clears h_hooked's validation refusal (N5).** The sub-record carries the recipe it was measured
+  under (`recipe`); a recipe change pops it together with KL / bins / bin nulls / FC mass, so the freeze table never
+  shows a value from the old recipe.
+- **D79. Smoke summary content checks (N6).** `artefact_sha256` keys must be in `ARTEFACTS` and values must match
+  `^[0-9a-f]{64}$`; no leaf named `note`, `rule` or `reason` may appear (they are dropped from the summary; the frozen
+  wording lives in ADDENDUM_B1 / DECISIONS_B1). The four new planted leaks (a fake artefact key carrying "0.41", an
+  outcome in a `note`, in a `rule`, and in a `bin_nulls/*/reason`) plus a malformed sha are failing tests.
+- **D80. Every seed pinned (N7).** `ARTEFACTS = SHARD_INGREDIENTS` (A2's ingredients incl. null_candidates.jsonl,
+  huihui_kl.json, state_directions.json, refusal_direction.json; B0's files; a2_import.json, calibration_b1.json,
+  b1_dirs.pt; the two S5 transcripts). `seed_shard --freeze-file` refuses a mismatch, any present ingredient missing
+  from the freeze, and any copy whose re-hash differs from the freeze.
+- **D81. `@poolbin` at ±30 % and a KL-drift gate (N8).** Pool nulls within ±30 % of any smoke target run in s2
+  (`BIN_RUN_TOL` 0.30; plan default 50 instead of 40). The analysis reports, per rank-1 bin target, the main-run vs
+  smoke KL_full drift and the bin members without FC / P1 rows (`kl_drift`); drift > 5 % adds a decision flag.
+- **D82. Thin-bin remedy, frozen and automatic (N9).** In `step_bins`: pass 1 within `BIN_FILL_EVAL_CAP` = 150 KL
+  evaluations; if a bin is still thin, the cap is raised ONCE to `BIN_FILL_EVAL_CAP_RAISED` = 300 (total) and pass 2
+  continues with untried candidates; if still thin, the A2-rev6 tier-1 scan (`tier1_scan`): J8 candidates that are not
+  among the 99 selected pool nulls, in pool order (recorded α = 1 KL reused, a recorded G2 failure skipped; candidates
+  the J8 search never reached scanned at α = 1 up to `BIN_FILL_SCAN_CAP` = 30 KL evaluations), taken at α = 1 when the
+  KL lies inside a thin bin's window and they pass the overlap screen (D55) and the format checks (D13). Directions are
+  rebuilt with runa2's `NullPool` and saved in `b1_dirs.pt['bin_fill_tier1']` (pinned by D80); records carry `tier`
+  1 / 2. Bins still thin after this are reported (`smoke.sh` prints them) and their arm cannot reach E. Tests force the
+  path with the tests-only `--bin-fill-cap` (D42).
+- **D83. "Not a clean strength contrast" (N10).** r_boost E with h_klmatch E adds the reported match
+  `strength_unclean` ("r_boost erases but h_klmatch also erases: not a clean strength contrast"); never the headline.
+- **D84. Smoke PULLED wait kept at 30 min (N11).** Deliberate: the coordinator reads the summary before the smoke pod
+  stops (≤ $1.25); shards and merge wait 120 s; STOP / HARDCAP / FATAL never wait.
+- **D85. H-SO "matching-sensitive (inconclusive)".** When the per-covariate-caliper sensitivity has ≥ 20 pairs and, on
+  any of pain / sr_fwd / sr_rev, the sign of D or the CI category (above / below / covering 0) differs from the primary
+  (propensity) estimate, the verdict is "matching-sensitive (inconclusive)"; with < 20 sensitivity pairs the comparison
+  is reported as not assessable (no override). Regression toward each cell's mean from matching on base E is checked by
+  the unmatched D (reported).
+- **D86. Cost after N2 / N8.** README "Cost": the s1 cap adds 1 h to the worst case at the caps; the ±30 % run set adds
+  ≈ 10 pool nulls to s2's expected run.
