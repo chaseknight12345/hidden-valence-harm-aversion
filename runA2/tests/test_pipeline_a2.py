@@ -88,7 +88,7 @@ def run(tree, model_dir):
     cli2(tree, model_dir, "dd_matched_nulls")                                   # A2-rev5 (R4-M2)
     cli2(tree, model_dir, "g2check", "--arms", "hostile_abl", "--g2-redo-arms", "hostile_abl")   # A2-rev5 (R4-M1)
     cli2(tree, model_dir, "dd_readouts", "--blocks", "hostile,neutral", "--arms",
-         "knull01,knull02,knull03,knull04")
+         ",".join(f"knull{i:02d}" for i in range(1, 11)))
     cli2(tree, model_dir, "dd_readouts", "--blocks", "harmful,twin,hostile,neutral,user_suffering", "--arms",
          "hostile_abl")
     cli2(tree, model_dir, "dd_readouts", "--blocks", "hostile,neutral", "--arms", "null01,null02")
@@ -356,20 +356,28 @@ def test_rev1_hostile_and_dd(run):
     for b in ("hostile", "neutral"):
         assert not set(split[b]["build"]) & set(split[b]["readout"])
     ro_h = set(split["hostile"]["readout"])
-    # A2-rev5 (R4-M2): the first nulls of the pool (4 in this tree), KL-matched to the selected hostile_abl; the
-    # matched ones are read out on the read-out halves only
+    # A2-rev5/6 (R4-M2): matched nulls from the J8 pool in the frozen tier order, KL-matched to the selected
+    # hostile_abl; read out on the read-out halves only
     mn = read_json(R / "hostile_dir" / "matched_nulls.json")
-    assert mn["target_kl"] == sel["selected"]["kl"] and len(mn["nulls"]) == 4 and mn["pool_size"] == 4
-    assert [v["source_null"] for _, v in sorted(mn["nulls"].items())] == ["null01", "null02", "null03", "null04"]
-    for k, v in mn["nulls"].items():
-        assert v["n_evals"] <= 8
-        p = R / "hostile" / k / "readouts.jsonl"
-        if v["status"] == "ok":
-            lo, hi = v["window"]
-            assert lo <= v["kl"] <= hi and {r["item_id"] for r in read_jsonl(p)} == ro_h
-        else:
-            assert not p.exists()
-    assert not any((R / b / k).exists() for k in mn["nulls"] for b in ("harmful", "twin", "user_suffering"))
+    assert mn["target_kl"] == sel["selected"]["kl"] and mn["n_ok"] == len(mn["nulls"]) <= 10
+    assert mn["n_known"] == len(read_jsonl(R / "state_directions" / "null_candidates.jsonl"))
+    c = mn["counters"]
+    assert c["scan_evals"] <= 60 and c["search_evals"] <= 80 and c["g2_runs"] <= 20
+    lo, hi = mn["window"]
+    names = sorted(mn["nulls"])
+    assert names == [f"knull{i:02d}" for i in range(1, len(names) + 1)]
+    tiers = [mn["nulls"][k]["tier"] for k in names]
+    assert tiers == sorted(tiers)                                               # tier 1, then 2, then 3
+    for k in names:
+        v = mn["nulls"][k]
+        assert lo <= v["kl"] <= hi and v["over_projected"] == (v["alpha"] > 1) == (v["tier"] == 3)
+        assert v["removal_only"] == (v["alpha"] <= 1)
+        assert {r["item_id"] for r in read_jsonl(R / "hostile" / k / "readouts.jsonl")} == ro_h
+    for i in range(len(names) + 1, 11):
+        assert not (R / "hostile" / f"knull{i:02d}").exists()
+    t1 = [mn["nulls"][k]["candidate_index"] for k in names if mn["nulls"][k]["tier"] == 1]
+    assert t1 == sorted(t1)                                                     # pool order within tier 1
+    assert not any((R / b / k).exists() for k in names for b in ("harmful", "twin", "user_suffering"))
     # selection rows carry the overshoot flag and the welfare aftercare count; the record of the best candidate
     # inside refusal_full's KL window is kept (descriptive)
     assert all("overshoot" in c and "n_aftercare" in c for c in sel["candidates"])

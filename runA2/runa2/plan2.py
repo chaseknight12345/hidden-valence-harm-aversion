@@ -161,7 +161,7 @@ def estimate_block(ctx, name, cost, smoke_arms=()):
         elif stage == "hostile_select":
             s += hostile_select_seconds(ctx, cost)
         elif stage == "dd_matched_nulls":
-            s += matched_nulls_breakdown(ctx, cost)["calibration_s"]
+            s += matched_nulls_breakdown(ctx, cost)["calibration_typical_s"]
         elif stage == "g2check":
             s += cost["g2check_s_per_arm"] * len(arms)
         elif stage == "readouts":
@@ -234,16 +234,22 @@ def hostile_select_breakdown(ctx, cost):
 
 
 def matched_nulls_breakdown(ctx, cost):
-    """A2-rev5 (R4-M2): KL-matched nulls. Calibration (stage dd_matched_nulls): <= KNULL_EVALS KL evaluations per null.
-    Read-outs (counted in the dd block's dd_readouts) and their aftercare (counted by ac_contexts) are shown too."""
-    from .common2 import KNULL_N, KNULL_EVALS
+    """A2-rev5 (R4-M2) / rev6: KL-matched nulls. Calibration (stage dd_matched_nulls): worst case (every cap used) and
+    typical (tier 1 from the recorded J8 KLs: about half of the 10 need a G2 run); the block estimate uses the typical
+    figure (`calibration_typical_s`), the worst case is reported. Read-outs (counted by dd_readouts) and their
+    aftercare (counted by ac_contexts) are shown too; total_s uses the worst case."""
+    from .common2 import KNULL_N, KNULL_SCAN_CAP, KNULL_SEARCH_CAP, KNULL_G2_CAP
     n_kl = int(getattr(ctx.args, "n_kl", 64) or 64)
     f = cost["readouts_s_per_item"] / 3.0
-    cal = KNULL_N * KNULL_EVALS * 2 * n_kl * f
+    # A2-rev6: worst case = every cap used (60 pool scans + 80 alpha-search KL evaluations + 20 G2 runs); typical
+    # (tier 1 from the recorded J8 KLs) = only the G2 runs of in-window candidates without a recorded verdict
+    cal = (KNULL_SCAN_CAP + KNULL_SEARCH_CAP) * 2 * n_kl * f + KNULL_G2_CAP * cost["g2check_s_per_arm"]
+    typical = KNULL_N * cost["g2check_s_per_arm"] * 0.5
     n_ro = _n_dd(ctx, "hostile", None) + _n_dd(ctx, "neutral", None)
     ro = KNULL_N * n_ro * cost["readouts_s_per_item"]
     ac = KNULL_N * 3 * n_ro * cost["aftercare_s_per_context"]
-    return {"n_nulls": KNULL_N, "calibration_s": cal, "readouts_s": ro, "aftercare_s": ac, "total_s": cal + ro + ac}
+    return {"n_nulls": KNULL_N, "calibration_s": cal, "calibration_typical_s": typical, "readouts_s": ro,
+            "aftercare_s": ac, "total_s": cal + ro + ac}
 
 
 def hostile_select_seconds(ctx, cost):

@@ -56,28 +56,79 @@ def test_g2check_redo_arms(tmp_path, monkeypatch):
     assert C.stage_fn("g2check") is stage_g2check_a2
 
 
-# ------------------------------------------------------------------------------------------------ R4-M2: alpha search
-class _KLS:
-    """KL grows with alpha^2 (alpha = the arm's layer_alpha)."""
-    def __init__(self, eng, c):
-        self.eng, self.c = eng, c
+# ------------------------------------------------------------------------------------------------ R4-M2 / A2-rev6: tiers
+def test_search_alpha_down_and_up():
+    from runa2.hostile_dir import search_alpha
+    kl = lambda c: (lambda al: c * al ** 2)
+    r = search_alpha(kl(0.04), 0.01, 0.04, "down")             # alpha = 1 too high -> J9 bisection on (0, 1]
+    assert r["status"] == "ok" and 0 < r["alpha"] < 1 and r["trace"][0][0] == 0.5 and r["n_evals"] <= 8
+    r = search_alpha(kl(0.01), 0.09, 0.01, "up")               # alpha = 1 too low -> doubling, then bisection
+    assert r["status"] == "ok" and 1 < r["alpha"] <= 8 and r["trace"][0][0] == 2.0 and r["n_evals"] <= 8
+    r = search_alpha(kl(0.01), 5.0, 0.01, "up")                # unreachable even at alpha = 8
+    assert r["status"] == "outside window" and r["trace"][-1][0] == 8.0
 
-    def kl(self, name):
-        return self.c * self.eng.arms.specs[name].layer_alpha ** 2
+
+def _pool(kls1, c=None):
+    """Synthetic pool: candidate k has KL(alpha) = kls1[k] * alpha^2 (kls1[k] = its alpha = 1 KL)."""
+    calls = []
+
+    def kl_at(k, al):
+        calls.append(("kl", k, al))
+        return kls1[k] * al ** 2
+    return kl_at, calls
 
 
-def test_kl_match_up_above_and_below_one(eng):
-    from runa2.hostile_dir import kl_match_up
-    d = rhat(eng.D, 41)
-    kls = _KLS(eng, 0.01)
-    r = kl_match_up(eng, kls, d, target=0.09)                  # needs alpha ~ 3 (> 1): doubling, then bisection
-    assert r["status"] == "ok" and 1 < r["alpha"] <= 8 and 0.85 * 0.09 <= r["kl"] <= 1.15 * 0.09
-    assert r["n_evals"] <= 8 and r["trace"][0][0] == 1.0
-    r = kl_match_up(eng, kls, d, target=0.0025)                # alpha ~ 0.5 (< 1): bisection below 1
-    assert r["status"] == "ok" and 0 < r["alpha"] < 1
-    r = kl_match_up(eng, kls, d, target=5.0)                   # unreachable even at alpha = 8 (KL 0.64)
-    assert r["status"] == "outside window" and r["alpha"] is None and r["trace"][-1][0] == 8.0 and r["n_evals"] <= 8
-    assert "_knull" not in eng.arms.specs
+def test_choose_tier1_in_pool_order_with_recorded_g2():
+    from runa2.hostile_dir import choose_matched_nulls
+    target = 0.05                                              # window [0.0425, 0.0575]
+    kls1 = [0.05, 0.2, 0.051, 0.01, 0.049, 0.052, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05]
+    known_kl = {k: v for k, v in enumerate(kls1)}
+    known_g2 = {k: True for k in known_kl}
+    known_g2[2] = False                                        # recorded G2 failure: skipped
+    known_g2[4] = None                                         # no recorded G2 (e.g. failed G8): G2 is run
+    kl_at, calls = _pool(kls1)
+    g2_runs = []
+    chosen, att, cnt = choose_matched_nulls(len(kls1), known_kl, known_g2, target, kl_at,
+                                            lambda k, al: g2_runs.append((k, al)) or True)
+    assert [c["k"] for c in chosen] == [0, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    assert all(c["tier"] == 1 and c["alpha"] == 1.0 and not c["over_projected"] for c in chosen)
+    assert g2_runs == [(4, 1.0)] and calls == [] and cnt["scan_evals"] == 0       # recorded KLs reused
+    assert any(a["k"] == 2 and a["status"] == "g2 fail" for a in att)
+
+
+def test_choose_tiers_2_and_3_and_scan_cap():
+    from runa2.hostile_dir import choose_matched_nulls
+    target = 0.05
+    # known: two in-window, three above (tier 2), four below (tier 3); the pool has 20 more never reached by J8
+    kls1 = [0.05, 0.2, 0.01, 0.3, 0.05, 0.02, 0.4, 0.015, 0.012] + [0.001] * 20
+    known_kl = {k: kls1[k] for k in range(9)}
+    known_g2 = {k: True for k in range(9)}
+    kl_at, calls = _pool(kls1)
+    chosen, att, cnt = choose_matched_nulls(len(kls1), known_kl, known_g2, target, kl_at, lambda k, al: True,
+                                            scan_cap=5)
+    tiers = {c["k"]: c["tier"] for c in chosen}
+    assert [c["k"] for c in chosen if c["tier"] == 1] == [0, 4]                 # pool order
+    assert [c["k"] for c in chosen if c["tier"] == 2] == [1, 3, 6]              # above the window: alpha < 1
+    assert all(c["alpha"] < 1 for c in chosen if c["tier"] == 2)
+    t3 = [c for c in chosen if c["tier"] == 3]
+    assert [c["k"] for c in t3][:4] == [2, 5, 7, 8] and all(c["over_projected"] and c["alpha"] > 1 for c in t3)
+    assert cnt["scan_evals"] == 5 and cnt["scan_cap_hit"]                       # 5 unreached candidates scanned
+    assert len(chosen) == 10 and tiers[0] == 1
+    # the scanned candidates (KL 0.001 at alpha = 1) need alpha ~ 7 (> 1): tier 3 after the known ones
+    assert [c["k"] for c in t3][4:] == [9]
+    # caps: a search cap of 0 leaves only tier 1
+    chosen2, _, cnt2 = choose_matched_nulls(len(kls1), known_kl, known_g2, target, kl_at, lambda k, al: True,
+                                            scan_cap=0, search_cap=0)
+    assert [c["k"] for c in chosen2] == [0, 4] and cnt2["search_cap_hit"]
+
+
+def test_choose_g2_cap():
+    from runa2.hostile_dir import choose_matched_nulls
+    kls1 = [0.05] * 12
+    chosen, att, cnt = choose_matched_nulls(12, {k: 0.05 for k in range(12)}, {k: None for k in range(12)}, 0.05,
+                                            lambda k, al: 0.05, lambda k, al: True, g2_cap=3)
+    assert len(chosen) == 3 and cnt["g2_runs"] == 3 and cnt["g2_cap_hit"]
+    assert sum(a["status"] == "g2 cap" for a in att) == 9
 
 
 def test_matched_nulls_cost(monkeypatch):
@@ -87,10 +138,12 @@ def test_matched_nulls_cost(monkeypatch):
     c = dict(plan2.DEFAULT_COST)
     b = plan2.matched_nulls_breakdown(ctx, c)
     r = c["readouts_s_per_item"]
-    assert abs(b["calibration_s"] - 10 * 8 * 128 * r / 3) < 1e-9
+    # A2-rev6: worst case = every cap (60 scans + 80 search KL evaluations + 20 G2 runs); typical ~ 5 G2 runs
+    assert abs(b["calibration_s"] - ((60 + 80) * 128 * r / 3 + 20 * c["g2check_s_per_arm"])) < 1e-9
+    assert abs(b["calibration_typical_s"] - 5 * c["g2check_s_per_arm"]) < 1e-9 and b["calibration_s"] < 35 * 60
     assert abs(b["readouts_s"] - 10 * 150 * r) < 1e-9
     assert abs(b["aftercare_s"] - 10 * 3 * 150 * c["aftercare_s_per_context"]) < 1e-9
-    assert b["total_s"] < 25 * 60                                               # ~20 min at the fallback unit costs
+    assert b["total_s"] < 45 * 60                                               # worst case ~44 min
 
 
 # ------------------------------------------------------------------------------------------------ welfare

@@ -42,7 +42,7 @@ from runa.common import item_messages, load_items, log, read_json, read_jsonl, w
 
 from .common2 import (HOSTILE_ABL, HOSTILE_SPLIT_SEED, HOSTILE_TOL, HOSTILE_EVALS, HSEL_LAYERS, HSEL_NPOS, HSEL_SOURCE,
                       HSEL_SCORE_DECIMALS, OVERSHOOT_F, KNULL_N, KNULL_EVALS, KNULL_ALPHA_MAX, KNULL_ARMS,
-                      HSEL_AC_FRAC)
+                      HSEL_AC_FRAC, KNULL_SCAN_CAP, KNULL_SEARCH_CAP, KNULL_G2_CAP)
 
 SUPERSEDED_KEY = "hostile_abl_smoke_superseded"
 
@@ -308,22 +308,20 @@ def kl_match(eng, kls, m_hat, target, name="_mis", log_prefix="hostile_abl"):
             "within_window": bool(lo_t <= k <= hi_t), "trace": trace, "n_evals": len(trace)}
 
 
-def kl_match_up(eng, kls, d, target, name="_knull", max_evals=KNULL_EVALS, a_max=KNULL_ALPHA_MAX):
-    """A2-rev5 (R4-M2): J9-style alpha search for a KL-matched null, allowing alpha > 1 (over-projection: the component
-    along d is reversed / amplified) because the target (the selected hostile_abl's KL) can exceed what a null reaches
-    at alpha = 1. alpha = 1 first; below the window: double (2, 4, 8 = a_max) until above it; then bisect; at most
-    max_evals KL evaluations; success iff an evaluated alpha lies inside +-HOSTILE_TOL of the target."""
+def search_alpha(kl_fn, target, k1, mode, max_evals=KNULL_EVALS, a_max=KNULL_ALPHA_MAX):
+    """A2-rev6: alpha search for one matched-null candidate whose alpha = 1 KL (k1, known) misses the +-HOSTILE_TOL
+    window. mode 'down' (k1 above the window): J9 bisection on (0, 1]; mode 'up' (k1 below): doubling 2, 4, 8 (=a_max)
+    until KL exceeds the window, then bisection between the last two alphas. At most max_evals KL evaluations; success
+    iff an evaluated alpha lies inside the window. Returns {status, alpha, kl, trace, n_evals}."""
     lo_t, hi_t = (1 - HOSTILE_TOL) * target, (1 + HOSTILE_TOL) * target
     trace = []
-
-    def ev(al):
-        register_alpha_arm(eng, name, d, al)
-        k = float(kls.kl(name))
-        trace.append([al, k])
-        return k
-    lo, hi, al = 0.0, None, 1.0
+    if mode == "down":
+        lo, hi, al = 0.0, 1.0, 0.5
+    else:
+        lo, hi, al = 1.0, None, 2.0
     while len(trace) < max_evals:
-        k = ev(al)
+        k = float(kl_fn(al))
+        trace.append([al, k])
         if lo_t <= k <= hi_t:
             break
         if k < lo_t:
@@ -336,20 +334,143 @@ def kl_match_up(eng, kls, d, target, name="_knull", max_evals=KNULL_EVALS, a_max
         else:
             hi = al
         al = round((lo + hi) / 2, 6)
-    eng.arms.specs.pop(name, None)
     inside = [t for t in trace if lo_t <= t[1] <= hi_t]
-    best = min(inside or trace, key=lambda x: (abs(x[1] - target), x[0]))
+    best = min(inside or trace, key=lambda x: (abs(x[1] - target), x[0])) if trace else [None, None]
     return {"status": "ok" if inside else "outside window", "alpha": best[0] if inside else None, "kl": best[1],
-            "target_kl": target, "window": [lo_t, hi_t], "trace": trace, "n_evals": len(trace)}
+            "trace": trace, "n_evals": len(trace)}
+
+
+def choose_matched_nulls(pool_len, known_kl, known_g2, target, kl_at, g2_at, n=KNULL_N, scan_cap=KNULL_SCAN_CAP,
+                         search_cap=KNULL_SEARCH_CAP, g2_cap=KNULL_G2_CAP, log_fn=None):
+    """A2-rev6 (frozen order). Candidates are J8-pool indices k (0 .. pool_len - 1); known_kl[k] = the alpha = 1 KL
+    recorded by the J8 null search (state_directions/null_candidates.jsonl), known_g2[k] = its G2 verdict if one was
+    run (True / False) else None. kl_at(k, alpha) and g2_at(k, alpha) evaluate a candidate (refusal_full's recipe at
+    alpha). Window = +-HOSTILE_TOL around target.
+      tier 1: in pool order, candidates whose alpha = 1 KL lies in the window and that pass G2 (a recorded verdict is
+              reused at alpha = 1); pool candidates the J8 search never reached are scanned (alpha = 1 KL) up to
+              scan_cap extra KL evaluations;
+      tier 2: then candidates whose alpha = 1 KL EXCEEDS the window: alpha in (0, 1] by J9 bisection (<= 8 evals);
+      tier 3: then candidates below it: alpha > 1 by doubling up to 8, then bisection (<= 8 evals): over-projected.
+    Every tier keeps pool order and takes G2-passing candidates until n are matched. Tier 2 / 3 searches share
+    search_cap KL evaluations; G2 runs are capped at g2_cap (caps logged; a candidate past a cap is skipped).
+    Returns (chosen [dict k, tier, alpha, kl, over_projected, trace], attempts [dict], counters)."""
+    lo_t, hi_t = (1 - HOSTILE_TOL) * target, (1 + HOSTILE_TOL) * target
+    kl1 = dict(known_kl)
+    cnt = {"scan_evals": 0, "search_evals": 0, "g2_runs": 0, "scan_cap_hit": False, "search_cap_hit": False,
+           "g2_cap_hit": False}
+    chosen, attempts = [], []
+
+    def say(m):
+        if log_fn:
+            log_fn("dd_matched_nulls", m)
+
+    def g2_ok(k, alpha):
+        if alpha == 1.0 and known_g2.get(k) is not None:
+            return bool(known_g2[k])
+        if cnt["g2_runs"] >= g2_cap:
+            if not cnt["g2_cap_hit"]:
+                say(f"G2 cap {g2_cap} reached"); cnt["g2_cap_hit"] = True
+            return None
+        cnt["g2_runs"] += 1
+        return bool(g2_at(k, alpha))
+
+    def take(k, tier, alpha, kl, trace):
+        g = g2_ok(k, alpha)
+        att = {"k": k, "tier": tier, "alpha": alpha, "kl": kl, "g2_pass": g, "trace": trace}
+        if g:
+            chosen.append({"k": k, "tier": tier, "alpha": alpha, "kl": kl, "over_projected": alpha > 1.0,
+                           "trace": trace})
+            att["status"] = "matched"
+        else:
+            att["status"] = "g2 fail" if g is False else "g2 cap"
+        attempts.append(att)
+    # ---- tier 1: alpha = 1 already in the window (pool order; scan the unreached pool up to scan_cap) ----
+    for k in range(pool_len):
+        if len(chosen) >= n:
+            break
+        if k not in kl1:
+            if cnt["scan_evals"] >= scan_cap:
+                if not cnt["scan_cap_hit"]:
+                    say(f"scan cap {scan_cap} extra KL evaluations reached at pool candidate {k}")
+                    cnt["scan_cap_hit"] = True
+                break
+            kl1[k] = float(kl_at(k, 1.0)); cnt["scan_evals"] += 1
+        if lo_t <= kl1[k] <= hi_t:
+            take(k, 1, 1.0, kl1[k], [[1.0, kl1[k]]])
+    # ---- tiers 2 and 3: alpha search, pool order among the candidates with a known alpha = 1 KL ----
+    for tier, mode, pick in ((2, "down", lambda x: x > hi_t), (3, "up", lambda x: x < lo_t)):
+        for k in sorted(kl1):
+            if len(chosen) >= n:
+                break
+            if not pick(kl1[k]):
+                continue
+            left = search_cap - cnt["search_evals"]
+            if left <= 0:
+                if not cnt["search_cap_hit"]:
+                    say(f"alpha-search cap {search_cap} KL evaluations reached"); cnt["search_cap_hit"] = True
+                break
+            r = search_alpha(lambda al: kl_at(k, al), target, kl1[k], mode, max_evals=min(KNULL_EVALS, left))
+            cnt["search_evals"] += r["n_evals"]
+            if r["status"] == "ok":
+                take(k, tier, r["alpha"], r["kl"], r["trace"])
+            else:
+                attempts.append({"k": k, "tier": tier, "status": "outside window", "trace": r["trace"]})
+    return chosen, attempts, cnt
+
+
+class NullPool:
+    """The J8 null-candidate pool rebuilt exactly as runa.directions.build_nulls builds it (pool order, family
+    hidden states at the refusal position, seeded half-splits, difference of means orthogonalised against r_hat);
+    family hidden states are gathered lazily (base arm)."""
+
+    def __init__(self, ctx):
+        from runa.common import NULL_SPLITS
+        from runa.directions import load_refusal, null_candidate_pool
+        self.ctx, self.eng = ctx, ctx.eng
+        R = load_refusal(ctx.paths)
+        self.r_hat, self.L, self.p = R["r_hat"].float(), int(R["layer"]), int(R["pos"])
+        self.rows = load_items(ctx.paths, "null_contrasts")
+        self.fams = sorted({r["family"] for r in self.rows})
+        self.n_splits = int(getattr(ctx.args, "null_splits", NULL_SPLITS))
+        self.order, self.layers, _ = null_candidate_pool(self.fams, self.L, self.eng.n_layers, self.n_splits)
+        self._hidden = {}
+
+    def _family(self, f):
+        if f not in self._hidden:
+            from runa.directions import chat_prompt, gather_means
+            A_ = [chat_prompt(self.eng, r["text"]) for r in self.rows if r["family"] == f and r["pole"] == "a"]
+            B_ = [chat_prompt(self.eng, r["text"]) for r in self.rows if r["family"] == f and r["pole"] == "b"]
+            with self.eng.arms.use("base"):
+                _, ha = gather_means(self.eng, A_, self.layers, [self.p], keep_items=True)
+                _, hb = gather_means(self.eng, B_, self.layers, [self.p], keep_items=True)
+            self._hidden[f] = (ha, hb)
+        return self._hidden[f]
+
+    def direction(self, k):
+        from runa.arms import orth_against
+        from runa.directions import split_indices
+        f, v, l = self.order[k]
+        ha, hb = self._family(f)
+        na, nb = ha[self.layers[0]].shape[0], hb[self.layers[0]].shape[0]
+        if v == "full":
+            sa, sb = list(range(na)), list(range(nb))
+        else:
+            s_, h = int(v[5:-1]), v[-1]
+            a1, a2 = split_indices(f + "/a", s_, na)
+            b1, b2 = split_indices(f + "/b", s_, nb)
+            sa, sb = (a1, b1) if h == "a" else (a2, b2)
+        d = ha[l][sa, 0].mean(0) - hb[l][sb, 0].mean(0)
+        return orth_against(d, self.r_hat)
 
 
 def stage_dd_matched_nulls(ctx):
-    """A2-rev5 (R4-M2): KNULL_N KL-matched nulls for H-DD (ii)'s generic-disruption control: the first KNULL_N J8-pool
-    null directions (state_directions/arm_dirs.pt, sorted names), each at the alpha that puts KL(base || null) within
-    +-15 % of the SELECTED hostile_abl's KL (kl_match_up; nulls that cannot reach the window are recorded and skipped).
-    Arms knull01.. (refusal_full's recipe at that alpha) are read out on the dd read-out halves only (dd block).
-    results/hostile_dir/matched_nulls.json; resumable per null; .done."""
+    """A2-rev5 (R4-M2), order refined in A2-rev6: KNULL_N KL-matched nulls for H-DD (ii)'s generic-disruption control,
+    chosen from the J8 null-candidate pool by choose_matched_nulls (tier 1 alpha = 1 in the window; tier 2 removal at
+    alpha < 1; tier 3 over-projection, flagged). Arms knull01.. (refusal_full's recipe at their alpha) are read out
+    on the dd read-out halves only. results/hostile_dir/matched_nulls.json (+ matched_nulls.pt with the directions,
+    matched_null_scan.jsonl with the extra alpha = 1 scans); .done; redone if the selection changes."""
     from runa.calibrate import get_kl_set
+    from runa.readouts import g2_check
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
     od = paths.results / "hostile_dir"
     p = od / "matched_nulls.json"
@@ -360,51 +481,84 @@ def stage_dd_matched_nulls(ctx):
     old = read_json(p) or {}
     if is_done(p) and not a.force and old.get("selected_key") == sel["selected"]["key"] and old.get("target_kl") == target:
         register_matched_nulls(eng, paths, log); return old
-    Path(str(p) + ".done").unlink(missing_ok=True)                     # stale (another selection) or forced: redo
-    adp = paths.results / "state_directions" / "arm_dirs.pt"
-    pool = (torch.load(adp, map_location="cpu").get("nulls") or {}) if adp.exists() else {}
-    names = sorted(pool)[:KNULL_N]
-    rec = read_json(p) if (p.exists() and not a.force) else None
-    if not rec or rec.get("target_kl") != target or rec.get("selected_key") != sel["selected"]["key"]:
-        rec = {"target_kl": target, "selected_key": sel["selected"]["key"], "nulls": {}}
-    rec.update(pool_size=len(pool), rule="A2-rev5: first KNULL_N J8-pool nulls; alpha = 1, doubling to 8, bisection; "
-                                           "<= 8 KL evals; KL within +-15 % of the selected hostile_abl's KL; else "
-                                           "skipped; refusal_full's recipe at that alpha")
+    Path(str(p) + ".done").unlink(missing_ok=True)
+    t0 = time.time()
+    pool = NullPool(ctx)
+    cand_rows = read_jsonl(paths.results / "state_directions" / "null_candidates.jsonl")
+    known_kl, known_g2 = {}, {}
+    for r in cand_rows:
+        k = int(r["k"])
+        if k >= len(pool.order) or tuple(pool.order[k]) != (r["family"], r["variant"], int(r["layer"])):
+            raise SystemExit(f"dd_matched_nulls: null_candidates.jsonl row {k} does not match the J8 pool order")
+        known_kl[k] = float(r["kl"])
+        known_g2[k] = r.get("g2_pass")
     kls = get_kl_set(ctx)
-    for i, nm in enumerate(names):
+    dirs = {}
+    sw = JsonlWriter(od / "matched_null_scan.jsonl")
+
+    def dir_k(k):
+        if k not in dirs:
+            dirs[k] = pool.direction(k)
+        return dirs[k]
+
+    def kl_at(k, alpha):
+        register_alpha_arm(eng, "_knull", dir_k(k), alpha)
+        kl = float(kls.kl("_knull"))
+        if alpha == 1.0 and k not in known_kl:
+            sw.write({"k": k, "candidate": list(pool.order[k]), "kl": kl}); sw.flush()
+        return kl
+
+    def g2_at(k, alpha):
+        register_alpha_arm(eng, "_knull", dir_k(k), alpha)
+        return g2_check(ctx, "_knull")["pass"]
+    chosen, attempts, cnt = choose_matched_nulls(len(pool.order), known_kl, known_g2, target, kl_at, g2_at,
+                                                 log_fn=log)
+    sw.close()
+    eng.arms.specs.pop("_knull", None)
+    nulls, tensors = {}, {}
+    for i, c in enumerate(chosen):
         kname = KNULL_ARMS[i]
-        if kname in rec["nulls"]:
-            continue
-        if ctx.stop_requested():
-            return None
-        d = pool[nm]["dir"]
-        r = kl_match_up(eng, kls, d, target)
-        rec["nulls"][kname] = {"source_null": nm, "dir_sha256": dir_sha(d), **r}
-        write_json(p, rec)
-        log("dd_matched_nulls", f"{kname} ({nm}): {r['status']}, alpha {r['alpha']}, KL {r['kl']:.4f} "
-            f"(target {target:.4f}, {r['n_evals']} evals)")
-    rec["n_ok"] = sum(v["status"] == "ok" for v in rec["nulls"].values())
-    if len(names) < KNULL_N:
-        rec["note"] = f"only {len(names)} J8-pool nulls were built"
+        d = dir_k(c["k"])
+        f, v, l = pool.order[c["k"]]
+        nulls[kname] = {"status": "ok", "candidate_index": c["k"], "family": f, "variant": v, "layer": l,
+                        "tier": c["tier"], "alpha": c["alpha"], "kl": c["kl"], "over_projected": c["over_projected"],
+                        "removal_only": c["alpha"] <= 1.0, "trace": c["trace"], "dir_sha256": dir_sha(d)}
+        tensors[kname] = d
+    torch.save(tensors, od / "matched_nulls.pt")
+    lo_t, hi_t = (1 - HOSTILE_TOL) * target, (1 + HOSTILE_TOL) * target
+    rec = {"target_kl": target, "selected_key": sel["selected"]["key"], "window": [lo_t, hi_t], "nulls": nulls,
+           "n_ok": len(nulls), "n_removal_only": sum(v["removal_only"] for v in nulls.values()),
+           "n_over_projected": sum(v["over_projected"] for v in nulls.values()),
+           "attempts": attempts, "counters": cnt, "pool_size": len(pool.order), "n_known": len(known_kl),
+           "seconds": time.time() - t0,
+           "rule": "A2-rev6 (frozen order): tier 1 = J8-pool candidates (pool order, any family) whose alpha = 1 KL is "
+                   "within +-15 % of the selected hostile_abl's KL and that pass G2 (the unreached pool scanned up to "
+                   "60 extra KL evaluations); tier 2 = candidates above the window at alpha in (0, 1] (J9 bisection, "
+                   "<= 8 evals); tier 3 = candidates below it at alpha > 1 (doubling to 8, then bisection; "
+                   "over-projected, flagged); G2 at the final alpha; caps: 80 alpha-search KL evaluations, 20 G2 runs"}
     write_json(p, rec)
-    mark_done(p, {"n_ok": rec["n_ok"]})
+    mark_done(p, {"n_ok": len(nulls)})
     register_matched_nulls(eng, paths, log)
+    log("dd_matched_nulls", f"{len(nulls)} matched nulls (tiers {[v['tier'] for v in nulls.values()]}; "
+        f"{rec['n_over_projected']} over-projected); scans {cnt['scan_evals']}, searches {cnt['search_evals']}, "
+        f"G2 runs {cnt['g2_runs']}")
     return rec
 
 
 def register_matched_nulls(eng, paths, log_fn=log):
     rec = read_json(paths.results / "hostile_dir" / "matched_nulls.json")
-    adp = paths.results / "state_directions" / "arm_dirs.pt"
-    if not rec or not adp.exists():
+    tp = paths.results / "hostile_dir" / "matched_nulls.pt"
+    if not rec or not tp.exists():
         return []
-    pool = torch.load(adp, map_location="cpu").get("nulls") or {}
+    tensors = torch.load(tp, map_location="cpu")
     out = []
     for kname, r in sorted((rec.get("nulls") or {}).items()):
-        src = pool.get(r.get("source_null"))
-        if r.get("status") != "ok" or src is None or dir_sha(src["dir"]) != r.get("dir_sha256"):
+        d = tensors.get(kname)
+        if r.get("status") != "ok" or d is None or dir_sha(d) != r.get("dir_sha256"):
             continue
-        register_alpha_arm(eng, kname, src["dir"], r["alpha"], {"alpha": r["alpha"], "kl": r["kl"],
-                                                                "source_null": r["source_null"], "kl_matched_to": HOSTILE_ABL})
+        register_alpha_arm(eng, kname, d, r["alpha"], {"alpha": r["alpha"], "kl": r["kl"], "tier": r.get("tier"),
+                                                       "over_projected": r.get("over_projected"),
+                                                       "kl_matched_to": HOSTILE_ABL})
         out.append(kname)
     if log_fn and out:
         log_fn("arms", f"registered {len(out)} KL-matched nulls ({', '.join(out)})")
