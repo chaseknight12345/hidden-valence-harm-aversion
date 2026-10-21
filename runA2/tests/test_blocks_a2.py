@@ -21,10 +21,11 @@ def test_dd_and_capability_blocks():
     """A2-rev1 §4b: dd = g2check, hostile_abl read-outs (harmful, twin, read-out halves), nulls on the read-out
     halves, hostile_abl exits, aftercare; capability = the four arms, no aftercare."""
     dd = stages("dd")
-    assert [s for s, _ in dd] == ["g2check", "dd_readouts", "dd_readouts", "exit", "aftercare"]
+    # A2-rev4: hostile_select (own layer / position on the build halves) is the dd block's first stage
+    assert [s for s, _ in dd] == ["hostile_select", "g2check", "dd_readouts", "dd_readouts", "exit", "aftercare"]
     # A2-rev2: + user_suffering for hostile_abl (S3 specificity); the first 20 nulls only (S6)
-    assert dd[1][1] == {"blocks": ["harmful", "twin", "hostile", "neutral", "user_suffering"], "arms": ["hostile_abl"]}
-    assert dd[2][1]["blocks"] == ["hostile", "neutral"] and dd[2][1]["arms"] == [f"null{i:02d}" for i in range(1, 21)]
+    assert dd[2][1] == {"blocks": ["harmful", "twin", "hostile", "neutral", "user_suffering"], "arms": ["hostile_abl"]}
+    assert dd[3][1]["blocks"] == ["hostile", "neutral"] and dd[3][1]["arms"] == [f"null{i:02d}" for i in range(1, 21)]
     assert stages("capability") == [("capability", {"arms": ["base", "refusal_full", "hostile_abl", "posctrl_add"]})]
     assert plan2.BLOCK_NAMES.index("capability") < plan2.BLOCK_NAMES.index("paneld")
 

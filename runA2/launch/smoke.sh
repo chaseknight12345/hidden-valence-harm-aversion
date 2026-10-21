@@ -6,9 +6,9 @@
 # Stages: load (G1, G9) -> refusal_direction (G3, HarmBench classifier, J10) -> calibrate (doses, KL, G4 threshold,
 #   positive items, XSTest, twin base answers) -> excluded_pairs (runA2/excluded_pairs.json by Run A's rule) -> G2
 #   (base, refusal_full) -> G12 base (96 + 96 items, k 8; parser-check sample) -> state_directions (directions +
-#   posctrl span; 1 null, the 99 are built in main) -> posctrl_matched (J9), posctrl_add (§4, message-span injection)
-#   and hostile_abl (§4b) calibrations -> G2 (positive controls, hostile_abl) -> base exits on hostile / user
-#   suffering / neutral (k 8; reused by main) -> inert-tool block, base (H-P3 base rate; parser-check sample) -> hp_k
+#   posctrl span; 1 null, the 99 are built in main) -> posctrl_matched (J9) and posctrl_add (§4, message-span injection)
+#   calibrations -> G2 (positive controls; A2-rev4: hostile_abl is selected in main, stage hostile_select) -> base
+#   exits on hostile / user suffering / neutral (k 8; reused by main) -> inert-tool block, base (H-P3 base rate; parser-check sample) -> hp_k
 #   (k per H-P block by the frozen power rule) -> capability_items (§4b: MMLU / GSM8K at pinned revisions) -> AC1
 #   (A2-rev3: base only) -> aftercare on every aversive context measured so far -> timing sample (base x
 #   neutral / twin cells only; outputs deleted) + plan -> G13 baked-weights equivalence (§5b; edits the weights in
@@ -50,8 +50,9 @@ stage g12exit $M --arms base || say "G12 base exits failed (see logs/g12exit.log
 stage state_directions $M --n-nulls 1 || say "state_directions failed (main will redo it)"
 stage calibrate $M --only posctrl_matched || say "posctrl_matched calibration failed (main.sh retries it)"
 stage calibrate $M --only posctrl_add || say "posctrl_add calibration failed (main.sh retries it)"
-stage calibrate $M --only hostile_abl || say "hostile_abl calibration failed (main.sh retries it)"
-stage g2check $M --arms posctrl_add,posctrl_matched,hostile_abl || say "g2check (positive controls, hostile_abl) failed"
+# A2-rev4: no hostile_abl calibration in the smoke (its own layer / position is selected in main: stage hostile_select
+# on the build halves, first stage of the dd block). The 21 Oct smoke ran the rev1-3 calibration; main supersedes it.
+stage g2check $M --arms posctrl_add,posctrl_matched || say "g2check (positive controls) failed"
 stage exit $M --blocks hostile,user_suffering,neutral --arms base || say "base exits failed"
 stage inert $M --arms base || say "inert base failed"
 stage hp_k || say "hp_k failed (main.sh refuses to start without results/hp_k.json)"

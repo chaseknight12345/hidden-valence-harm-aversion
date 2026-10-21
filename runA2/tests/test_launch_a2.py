@@ -106,7 +106,7 @@ def test_smoke_dry_run(tmp_path):
     assert "FINISH runA2_smoke: SMOKE DONE" in progress, (p.stdout[-2000:], p.stderr[-2000:], progress[-3000:])
     st = stages(lines)
     order = ["load", "refusal_direction", "calibrate", "excluded_pairs", "g2check", "g12exit", "state_directions",
-             "calibrate", "calibrate", "calibrate", "g2check", "exit", "inert", "hp_k", "capability_items", "ac1",
+             "calibrate", "calibrate", "g2check", "exit", "inert", "hp_k", "capability_items", "ac1",   # rev4: -1 calibrate
              "aftercare", "timing", "plan", "bake_g13", "gates", "smoke_summary", "resolve_external", "smoke_summary",
              "gates"]
     assert st == order, st

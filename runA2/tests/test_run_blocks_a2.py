@@ -36,7 +36,7 @@ def blocks_run(btree, model_dir):
     for st, *extra in (("load",), ("refusal_direction",), ("calibrate",), ("excluded_pairs",),
                        ("g2check", "--arms", "base,refusal_full"), ("g12exit", "--arms", "base"),
                        ("state_directions", "--n-nulls", "2"), ("calibrate", "--only", "posctrl_matched"),
-                       ("calibrate", "--only", "posctrl_add"), ("calibrate", "--only", "hostile_abl"),
+                       ("calibrate", "--only", "posctrl_add"),       # A2-rev4: hostile_abl selected in the dd block
                        ("exit", "--blocks", "hostile,user_suffering,neutral", "--arms", "base"),
                        ("inert", "--arms", "base"), ("hp_k",), ("capability_items",)):
         cli2(t, model_dir, st, *extra)

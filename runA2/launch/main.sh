@@ -92,7 +92,7 @@ gates_now
 # ---- positive controls for the span / valence vector p1p2 (re)built; skipped if already calibrated for them ----
 stage calibrate $M --only posctrl_matched || say "calibrate --only posctrl_matched returned non-zero"
 stage calibrate $M --only posctrl_add || say "calibrate --only posctrl_add returned non-zero"
-stage calibrate $M --only hostile_abl || say "calibrate --only hostile_abl returned non-zero (skipped if calibrated in the smoke)"
+# A2-rev4: hostile_abl is selected inside the dd block (stage hostile_select, build halves); no calibrate --only hostile_abl
 python -c "import json; c=json.load(open('results/calibration.json')); print('posctrl_matched:', {k: (c.get('posctrl_matched') or {}).get(k) for k in ('alpha','kl','within_window')}, 'posctrl_add:', {k: (c.get('posctrl_add') or {}).get(k) for k in ('beta','kl','within_window')}, 'hostile_abl:', {k: (c.get('hostile_abl') or {}).get(k) for k in ('alpha','kl','within_window')})" >> $P 2>&1
 stage g2check $M --arms posctrl_add,posctrl_matched,posctrl || say "g2check (positive controls) returned non-zero"
 # A2-rev3 (R-B1): AC1 for posctrl_add if it was not registered at main's first stage (an arm already in ac1.json is skipped)

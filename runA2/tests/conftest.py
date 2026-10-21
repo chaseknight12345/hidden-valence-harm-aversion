@@ -103,7 +103,8 @@ SMALL_A2 = [a for a in rc.SMALL] + ["--inert-k", "hostile:2,neutral:1,midtask:2"
                                     "--exit-k", "hostile:2,user_suffering:2,neutral:2",
                                     "--paneld-rand-base", "2", "--paneld-rand-abl", "2", "--ac1-n", "2",
                                     "--ac1-boot", "50", "--ac1-mass-min", "0", "--ac-chunk", "8",
-                                    "--g12-extra", "none", "--hp-k-nsim", "20", "--hp-k-nboot", "100"]
+                                    "--g12-extra", "none", "--hp-k-nsim", "20", "--hp-k-nboot", "100",
+                                    "--hsel-layers", "2,4", "--hsel-npos", "2"]          # A2-rev4: 4 candidates
 
 
 def cli2(root, model_dir, stage, *extra):

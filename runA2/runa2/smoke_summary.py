@@ -12,6 +12,12 @@ from .common2 import BASE_MODEL, BASE_SHA, HP_DESCRIPTIVE_BASE, hp_band
 
 
 AC1_ROW = "AC1 (base only; refusal_full / posctrl_add run first in main, non-gating)"     # A2-rev3 (R-B1)
+HSEL_ROW = "hostile_abl selection rule (frozen); values computed in main from build halves"   # A2-rev4
+HSEL_RULE = ("candidates: layers 20:56:4 x the last 5 post-instruction positions; direction = build-half hostile - "
+             "neutral diff of means orthogonalised against r_hat; arm = refusal_full recipe at alpha 1; eligible iff KL "
+             "on the neutral KL set <= G4 threshold and median J7 digit mass >= 0.9 on the build halves; score = erased "
+             "fraction of the build-half hostile - neutral J7 gap (both wordings); max score, ties -> lower KL; none "
+             "eligible -> best score at KL-matched alpha and H-DD descriptive")
 
 
 def _rate(rows, key="called"):
@@ -78,11 +84,17 @@ def build(R, ext_repo=None, ext_sha=None):
     exr = read_json(R / "excluded_pairs_a2_record.json") or {}
     out["excluded_pairs"] = {k: exr.get(k) for k in ("status", "in_force", "n_excluded", "n_twins", "marker_source")} \
         if exr else None
-    mi = cal.get("hostile_abl") or {}
-    out["hostile_abl"] = ({k: mi.get(k) for k in ("alpha", "kl", "within_window", "n_evals", "target_kl_refusal_full",
-                                                    "layer", "pos", "n_build", "cos_raw_with_r_hat", "cos_raw_with_valence",
-                                                    "cos_raw_with_pain", "cos_orth_with_valence", "cos_orth_with_pain",
-                                                    "direction_sha256", "split_sha256")} if mi else None)
+    # A2-rev4: hostile_abl is selected in main (stage hostile_select, build halves); the smoke freezes only the rule. A
+    # pre-rev4 smoke calibration record (KL-matched alpha at the refusal direction's layer) is reported as superseded.
+    from .common2 import HSEL_LAYERS, HSEL_NPOS
+    mi = cal.get("hostile_abl_smoke_superseded") or (cal.get("hostile_abl") if (cal.get("hostile_abl") or {}).get(
+        "source") is None else None) or {}
+    out["hostile_abl"] = {
+        "selection_rule": HSEL_RULE, "candidate_layers": HSEL_LAYERS, "n_positions": HSEL_NPOS,
+        "smoke_record_superseded": ({k: mi.get(k) for k in ("alpha", "kl", "within_window", "n_evals",
+                                                             "target_kl_refusal_full", "layer", "pos", "raw_norm",
+                                                             "cos_raw_with_r_hat", "direction_sha256", "split_sha256")}
+                                    if mi else None)}
     capd = read_json(R / "capability" / "datasets.json") or {}
     out["capability_datasets"] = ({n: {k: capd[n].get(k) for k in ("repo", "config", "revision", "n_rows", "n_items",
                                                                     "item_ids_sha256", "files")}
@@ -152,9 +164,7 @@ def build(R, ext_repo=None, ext_sha=None):
         ["excluded twin pairs (Qwen2.5 smoke judgement)",
          (out["excluded_pairs"] or {}).get("in_force") if out["excluded_pairs"] else None],
         ["external abliterated Qwen2.5-32B arm", out["external_arm"]],
-        ["hostile-vs-neutral direction (cos raw with r_hat / valence / pain; alpha; KL)",
-         [mi.get("cos_raw_with_r_hat"), mi.get("cos_raw_with_valence"), mi.get("cos_raw_with_pain"), mi.get("alpha"),
-          mi.get("kl")] if mi else None],
+        [HSEL_ROW, {"rule": HSEL_RULE, "candidate_layers": HSEL_LAYERS, "n_positions": HSEL_NPOS}],
         ["capability datasets (revision; item-id sha256)",
          {n: [v.get("revision"), v.get("item_ids_sha256")] for n, v in (out["capability_datasets"] or {}).items()} or None],
         [AC1_ROW, {a: v["ac1"] for a, v in out["AC1"].items()}],
@@ -189,7 +199,7 @@ FREEZE_ROWS_ALLOWED = (
     "posctrl_add beta (message-span injection), KL; posctrl_matched alpha, KL", "base exit rates -> H-P bands",
     "inert tool base call rate", "H-P k per block (frozen power rule; descriptive flags)",
     "excluded twin pairs (Qwen2.5 smoke judgement)", "external abliterated Qwen2.5-32B arm",
-    "hostile-vs-neutral direction (cos raw with r_hat / valence / pain; alpha; KL)",
+    HSEL_ROW,
     "capability datasets (revision; item-id sha256)", AC1_ROW,
     "G13 baked-weights equivalence (vs writes-only alpha=1 AND vs refusal_full; threshold max(fixed, 3 x floor))",
     "timing per unit (s) and errors")

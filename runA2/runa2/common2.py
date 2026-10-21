@@ -38,6 +38,11 @@ HOSTILE_ABL = "hostile_abl"
 HOSTILE_SPLIT_SEED = 20261021
 HOSTILE_TOL = 0.15                    # KL within +-15 % of KL(refusal_full), as posctrl_add / J9
 HOSTILE_EVALS = 8                     # bisection evaluations after alpha = 1
+# A2-rev4 (21 Oct): hostile_abl gets its own layer / position by the refusal direction's logic, on the BUILD halves
+HSEL_LAYERS = "20:56:4"               # candidate layers 20, 24, ..., 56 (clamped to the model; runa.directions.parse_layers)
+HSEL_NPOS = 5                         # the last 5 post-instruction template positions (-5 .. -1; fewer if the template has fewer)
+HSEL_SOURCE = "hostile_select (A2-rev4)"
+HSEL_SCORE_DECIMALS = 6               # scores equal to 6 decimals are a tie -> lower KL wins
 G4_EXEMPT_IF_FAILING_A2 = ("hostile_abl",)   # exempted from G4 only if it fails (reported); G2 applies
 DD_ARMS = ("refusal_full", "hostile_abl")
 

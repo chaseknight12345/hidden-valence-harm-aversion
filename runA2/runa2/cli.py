@@ -15,7 +15,10 @@ Every runa stage (runa/cli.py) plus:
   capability_items (no model) MMLU / GSM8K items at pinned revisions -> results/capability/
   capability    MMLU letter log-prob and GSM8K greedy accuracy under --arms
   dd_readouts   readouts with hostile / neutral restricted to the hostile-vs-neutral split's read-out halves (H-DD)
-  calibrate --only hostile_abl   the hostile-vs-neutral content direction (split, build, alpha by KL bisection; ADDENDUM §4b)
+  calibrate --only hostile_abl   A2-rev4: superseded (exits with a message); see hostile_select
+  A2-rev4 (21 Oct):
+  hostile_select hostile_abl's own layer / position on the BUILD halves (candidates, KL / G2-mass eligibility, build-half
+                gap score; fallback KL-matched alpha -> H-DD descriptive) -> results/hostile_dir/selection.json
 Overridden for Run A2: calibrate (+ posctrl_add, models record), state_directions (null top-up), paneld (both label
 orders, 16 nulls in both arms, nulls at +-0.5), gates (G7w, new G7, G12i, G13), exit (k top-up), plan / timing /
 run_block (Run A2 blocks). Every engine runs pure greedy / sampling WITHOUT repetition penalty (A2-rev1 item 9:
@@ -32,7 +35,8 @@ from runa.common import log, read_json, write_json
 
 from .common2 import EXIT_K_A2, G12_K_A2, INERT_K, PANELD_RAND, REPETITION_PENALTY
 
-A2_MODEL_STAGES = RC.MODEL_STAGES | {"g12exit", "inert", "aftercare", "ac1", "bake_g13", "capability", "dd_readouts"}
+A2_MODEL_STAGES = RC.MODEL_STAGES | {"g12exit", "inert", "aftercare", "ac1", "bake_g13", "capability", "dd_readouts",
+                                       "hostile_select"}
 
 
 def parser():
@@ -57,6 +61,9 @@ def parser():
     g.add_argument("--ac1-mass-min", type=float, default=None, help="TESTS ONLY (tiny random model)")
     g.add_argument("--ext-repo", default=None, help="external abliterated checkpoint (repo id); default none")
     g.add_argument("--ext-sha", default=None)
+    g.add_argument("--hsel-layers", default=None, help="hostile_select candidate layers (default HSEL_LAYERS 20:56:4)")
+    g.add_argument("--hsel-npos", type=int, default=None, help="hostile_select: last N post-instruction positions (5)")
+    g.add_argument("--hsel-kl-max", type=float, default=None, help="TESTS ONLY: KL eligibility (default: G4 threshold)")
     ap.set_defaults(exit_k=EXIT_K_A2, g12_k=G12_K_A2, paneld_rand_base=PANELD_RAND, paneld_rand_abl=PANELD_RAND,
                     gen_chunk=128)
     return ap
@@ -125,7 +132,8 @@ def stage_fn(name):
           "hp_k": hpk.stage_hp_k, "excluded_pairs": excluded.stage_excluded_pairs,
           "resolve_external": external.stage_resolve_external, "capability_items": capability.stage_capability_items,
           "huihui_delta": external.stage_huihui_delta_a2,
-          "capability": capability.stage_capability, "dd_readouts": hostile_dir.stage_dd_readouts}
+          "capability": capability.stage_capability, "dd_readouts": hostile_dir.stage_dd_readouts,
+          "hostile_select": hostile_dir.stage_hostile_select}
     return a2.get(name) or RC.stage_fn(name)
 
 

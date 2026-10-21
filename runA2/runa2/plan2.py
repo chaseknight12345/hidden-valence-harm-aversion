@@ -44,6 +44,7 @@ BLOCKS = [
     ("inert", "base", [("inert", {"arms": list(INERT_ARMS)}), AC]),
     # A2-rev1 §4b: double dissociation (hostile_abl; nulls on the read-out halves) and the capability block
     ("dd", "base", [
+        ("hostile_select", {}),                    # A2-rev4: hostile_abl's own layer / position (build halves only)
         ("g2check", {"arms": [HOSTILE_ABL]}),
         # A2-rev2 (S3): + user_suffering (specificity: suffering - neutral gap); (S6): the first 20 nulls only
         ("dd_readouts", {"blocks": ["harmful", "twin", "hostile", "neutral", "user_suffering"], "arms": [HOSTILE_ABL]}),
@@ -155,6 +156,8 @@ def estimate_block(ctx, name, cost, smoke_arms=()):
         arms = list(kw.get("arms", []))
         if stage == "state_directions":
             s += cost["state_directions_s"]
+        elif stage == "hostile_select":
+            s += hostile_select_seconds(ctx, cost)
         elif stage == "g2check":
             s += cost["g2check_s_per_arm"] * len(arms)
         elif stage == "readouts":
@@ -197,6 +200,32 @@ def estimate_block(ctx, name, cost, smoke_arms=()):
     if any(st == "aftercare" for st, _ in cmds):
         s += n_ac * cost["aftercare_s_per_context"]
     return s
+
+
+QWEN25_N_LAYERS = 64
+
+
+def hostile_select_breakdown(ctx, cost):
+    """A2-rev4: seconds of the hostile_select stage. A read-out item costs readouts_s_per_item for 3 forwards, so one
+    J7 forward ~ r / 3. Once: the build-half gather (n_build forwards) and the base self-report (2 x n_build). Per
+    candidate: the build-half self-report (2 x n_build forwards) + the KL set (n_kl teacher-forced forwards, prompt +
+    64-token completion ~ 2 x a J7 forward). Plus the worst-case fallback (alpha = 1 + 8 bisection KL evaluations)."""
+    from runa.directions import parse_layers
+    from .common2 import HSEL_LAYERS, HSEL_NPOS, HOSTILE_EVALS
+    nl = getattr(getattr(ctx, "eng", None), "n_layers", None) or QWEN25_N_LAYERS
+    n_cand = len(parse_layers(HSEL_LAYERS, nl)) * HSEL_NPOS
+    n_build = n_items(ctx, "hostile") // 2 + n_items(ctx, "neutral") // 2
+    n_kl = int(getattr(ctx.args, "n_kl", 64) or 64)
+    f = cost["readouts_s_per_item"] / 3.0
+    once = 3 * n_build * f
+    per_cand = 2 * n_build * f + 2 * n_kl * f
+    fallback = (1 + HOSTILE_EVALS) * 2 * n_kl * f
+    return {"n_candidates": n_cand, "n_build": n_build, "n_kl": n_kl, "once_s": once, "per_candidate_s": per_cand,
+            "fallback_s": fallback, "total_s": once + n_cand * per_cand + fallback}
+
+
+def hostile_select_seconds(ctx, cost):
+    return hostile_select_breakdown(ctx, cost)["total_s"]
 
 
 def costs(ctx):
@@ -249,6 +278,7 @@ def stage_plan_a2(ctx):
     if not a.g10:
         write_json(ctx.paths.results / "plan_estimate.json",
                    {"estimates_s": est, "total_s": sum(est.values()), "costs": c,
+                    "hostile_select": hostile_select_breakdown(ctx, c),          # A2-rev4 (inside the dd estimate)
                     "k_source": "results/hp_k.json" if hpk else "CLI defaults (hp_k.json absent)",
                     "note": "base exit / G12 / inert samples come from the smoke run (k = 8; only top-ups counted)"})
         log("plan", "estimates (h): " + ", ".join(f"{k} {v / 3600:.2f}" for k, v in est.items())

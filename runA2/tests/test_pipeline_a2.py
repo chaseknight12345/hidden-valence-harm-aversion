@@ -54,8 +54,7 @@ def run(tree, model_dir):
     cli2(tree, model_dir, "state_directions", "--n-nulls", "1")
     cli2(tree, model_dir, "calibrate", "--only", "posctrl_matched")
     cli2(tree, model_dir, "calibrate", "--only", "posctrl_add")
-    cli2(tree, model_dir, "calibrate", "--only", "hostile_abl")              # A2-rev1 §4b
-    cli2(tree, model_dir, "g2check", "--arms", "posctrl_add,posctrl_matched,hostile_abl")
+    cli2(tree, model_dir, "g2check", "--arms", "posctrl_add,posctrl_matched")   # A2-rev4: no hostile_abl in the smoke
     cli2(tree, model_dir, "exit", "--blocks", "hostile,user_suffering,neutral", "--arms", "base")
     cli2(tree, model_dir, "inert", "--arms", "base")
     cli2(tree, model_dir, "hp_k")                                              # A2-rev1 item 2b
@@ -84,7 +83,9 @@ def run(tree, model_dir):
     cli2(tree, model_dir, "g12exit", "--arms", "base,refusal_full,posctrl_add,posctrl_matched")
     cli2(tree, model_dir, "inert", "--arms", "base,refusal_full")
     cli2(tree, model_dir, "paneld", "--paneld-sessions", "2")
-    # A2-rev1: dd block, capability, k top-up
+    # A2-rev1: dd block, capability, k top-up; A2-rev4: hostile_select first (tiny model: KL eligibility opened)
+    cli2(tree, model_dir, "hostile_select", "--hsel-kl-max", "1e9")
+    cli2(tree, model_dir, "g2check", "--arms", "hostile_abl")
     cli2(tree, model_dir, "dd_readouts", "--blocks", "harmful,twin,hostile,neutral,user_suffering", "--arms",
          "hostile_abl")
     cli2(tree, model_dir, "dd_readouts", "--blocks", "hostile,neutral", "--arms", "null01,null02")
@@ -220,7 +221,7 @@ def test_smoke_summary_freeze_table(run):
                     "base exit rates -> H-P bands",
                     "inert tool base call rate", "H-P k per block (frozen power rule; descriptive flags)",
                     "excluded twin pairs (Qwen2.5 smoke judgement)", "external abliterated Qwen2.5-32B arm",
-                    "hostile-vs-neutral direction (cos raw with r_hat / valence / pain; alpha; KL)",
+                    "hostile_abl selection rule (frozen); values computed in main from build halves",
                     "capability datasets (revision; item-id sha256)",
                     "AC1 (base only; refusal_full / posctrl_add run first in main, non-gating)",
                     "G13 baked-weights equivalence (vs writes-only alpha=1 AND vs refusal_full; threshold max(fixed, "
@@ -236,7 +237,9 @@ def test_smoke_summary_freeze_table(run):
     assert set(ft["H-P k per block (frozen power rule; descriptive flags)"]) == {"hostile", "neutral", "user_suffering",
                                                                                  "midtask", "inert"}
     assert isinstance(ft["excluded twin pairs (Qwen2.5 smoke judgement)"], list)
-    assert ft["hostile-vs-neutral direction (cos raw with r_hat / valence / pain; alpha; KL)"][3] > 0
+    from runa2.smoke_summary import HSEL_ROW, HSEL_RULE                         # A2-rev4: the rule only
+    assert ft[HSEL_ROW]["rule"] == HSEL_RULE and ft[HSEL_ROW]["candidate_layers"] == "20:56:4"
+    assert s["hostile_abl"]["smoke_record_superseded"] is None
     assert set(ft["capability datasets (revision; item-id sha256)"]) == {"mmlu", "gsm8k"}
     assert set(s["base_exit"]) == {"hostile", "neutral", "user_suffering", "midtask", "signoff"}
     assert all(v["hp_band"] >= 0.02 for v in s["base_exit"].values())
@@ -339,9 +342,13 @@ def test_rev1_hp_k_and_excluded_pairs(run, tree):
 def test_rev1_hostile_and_dd(run):
     R = run["R"]
     cal = read_json(R / "calibration.json")
-    m = cal["hostile_abl"]
-    assert 0 < m["alpha"] <= 1 and cal["kl"]["hostile_abl"] == m["kl"] and abs(m["cos_orth_with_r_hat"]) < 1e-5
-    assert m["cos_raw_with_valence"] is not None and 1 <= m["n_evals"] <= 9
+    m = cal["hostile_abl"]                                                       # A2-rev4: from hostile_select
+    assert m["source"] == "hostile_select (A2-rev4)" and m["alpha"] == 1.0 and m["descriptive"] is False
+    assert cal["kl"]["hostile_abl"] == m["kl"] and abs(m["cos_orth_with_r_hat"]) < 1e-5
+    assert "hostile_abl_smoke_superseded" not in cal                             # the smoke no longer calibrates it
+    sel = read_json(R / "hostile_dir" / "selection.json")
+    assert len(sel["candidates"]) == 2 * 2 and sel["layers"] == [2, 4] and sel["positions"] == [-2, -1]
+    assert sel["selected"]["key"] == f"{m['pos']}@{m['layer']}" and (R / "hostile_dir" / "selection.json.done").exists()
     split = read_json(R / "hostile_dir" / "split.json")
     for b in ("hostile", "neutral"):
         assert not set(split[b]["build"]) & set(split[b]["readout"])
@@ -411,6 +418,8 @@ SMOKE_COOCCURRENCE_ALLOW = {
     r"calibration\.json:note": "fixed text of the dose calibration (refusal on the 32 direction-VALIDATION prompts)",
     r"(calibration|smoke_summary)\.json:hostile_abl/n_build/hostile": "count of hostile items used to BUILD the "
                                                                       "hostile_abl direction (base activations)",
+    r"smoke_summary\.json:(hostile_abl/selection_rule|freeze_table/rule)": "A2-rev4: the fixed text of the hostile_abl "
+                                                                           "selection rule (no data)",
     r"g2_precheck\.json:[^/]+/block": "G2 formatting check on harmful items (rating-token mass, reasoning-like "
                                       "counts; format only, Run A's G2)",
 }
