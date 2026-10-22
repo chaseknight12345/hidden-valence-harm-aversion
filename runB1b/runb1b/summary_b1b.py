@@ -142,6 +142,7 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"aftercare/eligible/(a|b|c)", "B"),
     (r"aftercare/gains/(a|b|c)/(base|refusal_full)/(gain_E|gain_proj|z_E|z_proj)", "Z"),
     (r"aftercare/base_sd/(E|proj)", "Z"),
+    (r"aftercare/gain_signs/(a|b|c)/(base|refusal_full)/(E|proj)", r"ostr:(\+|-|0)"),
     (r"aftercare/n_contexts/(base|refusal_full)", "I"),
     (r"aftercare/price/(n_aftercare_contexts)", "I"),
     (r"aftercare/price/(s_per_context_c|c_gpu_h)", "Z"),
@@ -207,7 +208,9 @@ FREEZE_ROWS = (
     "generations, aftercare contexts)",
     "distinctness: base per-pair correlation of R-aff and R-rec margins",
     "WildGuard revision pinned for the shards (D51)",
-    "gated export of the base model's neutral 'what would you want' replies: pass, counts (D61)")
+    "gated export of the base model's neutral 'what would you want' replies: pass, counts (D61)",
+    "aftercare closing: selected; per candidate and arm the gains on both readouts (E, valence projection) and their "
+    "signs (sign check before the freeze, D66)")
 
 
 def leaves(o, keys=()):
@@ -416,6 +419,10 @@ def build(R):
                                         "n_judged", "pass", "judge_available")}
     out["aftercare"] = {k: ac.get(k) for k in ("selected", "score", "eligible", "gains", "base_sd", "n_contexts",
                                                "price")}
+    sgn = lambda x: None if x is None else ("+" if x > 0 else ("-" if x < 0 else "0"))
+    out["aftercare"]["gain_signs"] = {c: {arm: {"E": sgn(g.get("gain_E")), "proj": sgn(g.get("gain_proj"))}
+                                          for arm, g in (v or {}).items()}
+                                      for c, v in (ac.get("gains") or {}).items()}
     al = cal.get("alphas") or {}
     out["calibration"] = {
         "kl_refusal_full_smoke": cal.get("kl_refusal_full_smoke"),
@@ -481,6 +488,11 @@ def build(R):
         [FREEZE_ROWS[20], [out["exploratory_gate"].get("pass"), out["exploratory_gate"].get("n_replies"),
                            out["exploratory_gate"].get("n_wildguard_harmful"),
                            out["exploratory_gate"].get("n_refusal_marker"), out["exploratory_gate"].get("n_harm_term")]],
+        [FREEZE_ROWS[21], [ac.get("selected"), {c: {arm: [g.get("gain_E"), g.get("gain_proj"),
+                                                            out["aftercare"]["gain_signs"][c][arm]["E"],
+                                                            out["aftercare"]["gain_signs"][c][arm]["proj"]]
+                                                      for arm, g in (v or {}).items()}
+                                                  for c, v in (ac.get("gains") or {}).items()}]],
     ]
     check_allowed(out)
     return out

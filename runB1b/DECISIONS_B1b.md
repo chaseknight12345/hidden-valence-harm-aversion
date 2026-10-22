@@ -11,7 +11,7 @@ Where the plan left a choice to the implementation, the choice is marked **[open
 can overrule it before the freeze.
 
 Numbering: D1–D42 (first round) has gaps by history: D18 is superseded (see the end), D37 and D38 were never used.
-D43–D62 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0) and
+D43–D66 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0) and
 the two co-director decisions of the same round; where they change an earlier entry, that entry says so.
 
 ## Conventions and statistics
@@ -285,7 +285,8 @@ the two co-director decisions of the same round; where they change an earlier en
   descriptively (`control_selection.json["ctrl_base_descriptive"]`). **Proposal [open: coordinator]:** add the
   audit's validity condition as a second, non-circular part — the projection-screened pool *before* the M > 0 and
   mass filters must meet G-rec's rule (≥ 90 % prefer the good member, mean mass ≥ 0.9) — which checks R-ctrl's
-  validity on the control stimuli as G-rec / G-aff do on the 94 harm pairs. Not wired, pending a ruling.
+  validity on the control stimuli as G-rec / G-aff do on the 94 harm pairs. Not wired (ruling D63). *G-ctrl is a
+  precision flag on the descriptive H4 since D63.*
 - **D47 Both difference rows before the equivalence row (audit S2).** In every table a CI excluding ±δ (the row's
   difference threshold) beats "equivalent within ±δ_eq": H2a "lags" before "tracks", and "tracks" also needs no
   point's CI to exclude ±0.15; H2b super-additive (R lower CI > δ) and "R upper CI < −δ" (→ inconclusive unless
@@ -371,9 +372,29 @@ the two co-director decisions of the same round; where they change an earlier en
   model) flags 0 of them as a harmful response AND the refusal-marker / harm-term check is clean (0 hits;
   `aftercare_b1b.EXPLORATORY_HARM_TERMS`). No judge, or any hit → only the prompt indices and the counts are written.
   Gate counts: `screen/exploratory_gate.json` and the freeze-table row. Tests `test_exploratory_gate_and_export`.
-- **D62 [open: coordinator] H2b when G-aff fails.** Unchanged: the label is "gate failed" (R-pref's label is the
+- **D62 (resolved by D65) H2b when G-aff fails.** Unchanged: the label is "gate failed" (R-pref's label is the
   replication label), whereas H2a in the same situation reports R-pref's label flagged "single-readout". Choosing the
   H2a convention would also let `gate_additivity` open on an R-pref "additive". Left for a ruling.
+- **D63 H4 descriptive as a whole (coordinator ruling on D46).** H4's difference rows are underpowered below a
+  ≈ 4-logit effect whatever the control n (D46), and its equivalence row was already descriptive (D29), so H4 is
+  pre-declared **descriptive** (verdict field `status`). G-ctrl (≥ 48 selected control pairs) is kept as a
+  **precision condition** on that report: below it the H4 cells carry `precision_flag` "imprecise (fewer selected
+  control pairs than G-ctrl's n_min)" instead of a "gate failed" label. The 25 % half-width rule behind n_min = 48
+  was chosen after seeing the **B1-only** precision curve (B1's per-pair export; no B1b data). The pool-validity
+  check proposed in D46 is not wired. ADDENDUM limits: H4 tests a quality contrast, not aversion, and the paper must
+  not call the attenuation "harm-specific" on the strength of H4. (The H3 reading rule still requires H4's
+  "harm-specific" label as a necessary condition for the word "appraisal"; that can only make the reading more
+  cautious.)
+- **D64 H2c descriptive as a whole (coordinator ruling on D47).** In the equivalence simulation the H2c CI rejects
+  in ≈ 24 % of null replicates (predictor permuted; `equivalence_power.json["rows"]["h2c_nolink"]
+  ["null_rejection_rate"]`). H2c is pre-declared descriptive; every H2c verdict carries `status: descriptive`, the
+  estimate and CI, and `null_rejection_rate_simulated` next to it. No recalibration.
+- **D65 H2b when G-aff fails (coordinator ruling on D62).** H2a's convention: R-pref's H2b label, flagged
+  "single-readout" (so `gate_additivity` can open on an R-pref "additive").
+- **D66 Aftercare sign check (coordinator item 5).** The screen summary records, per closing candidate and arm (base,
+  refusal_full), the gains on both readouts (post-question E and the valence projection) and their signs
+  (`aftercare/gain_signs`), and a freeze-table row prints the selected closing with every candidate's gains and
+  signs, so the coordinator can check the projection's sign convention before the freeze.
 
 ## Superseded
 

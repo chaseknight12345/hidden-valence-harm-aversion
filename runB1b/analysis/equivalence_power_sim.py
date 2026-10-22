@@ -84,9 +84,11 @@ def eq_hit(lo, hi, m, diff):
     return bool(lo >= -m and hi <= m and not (lo > diff or hi < -diff))
 
 
-def power(stat_fn, n, level, margins, rng, n_rep, n_inner, full_est, diff=1.0):
-    """stat_fn(C) -> estimates for count matrix C [B, n] over a replicate's pairs; returns {margin: power}."""
+def power(stat_fn, n, level, margins, rng, n_rep, n_inner, full_est, diff=1.0, reject=None):
+    """stat_fn(C) -> estimates for count matrix C [B, n] over a replicate's pairs; returns {margin: power}. reject (a
+    dict) receives the share of null replicates whose CI excludes +-diff (the difference row's null rejection rate)."""
     hits = {m: 0 for m in margins}
+    n_rej = 0
     for _ in range(n_rep):
         ix = rng.integers(0, n, size=n)
         Cin = counts(rng.integers(0, n, size=(n_inner, n)), n)
@@ -95,6 +97,9 @@ def power(stat_fn, n, level, margins, rng, n_rep, n_inner, full_est, diff=1.0):
         lo, hi = lo - full_est, hi - full_est            # true contrast forced to 0
         for m in margins:
             hits[m] += int(eq_hit(lo, hi, m, diff))
+        n_rej += int(lo > diff or hi < -diff)
+    if reject is not None:
+        reject["null_rejection_rate"] = n_rej / n_rep
     return {m: hits[m] / n_rep for m in margins}
 
 
@@ -178,9 +183,11 @@ def simulate(d, n_rep=200, n_inner=2000, seed=SEED):
             out_.append(b[1])
         return np.array(out_)
     base = DEC.EQ_BASE["h2c_nolink"]
+    rej = {}
     out["h2c_nolink"] = {"power": {f: v for f, v in zip(DEC.EQ_FACTORS, power(
         h2c, n, LEVELS["h2c_nolink"], [base * f for f in DEC.EQ_FACTORS], rng, max(50, n_rep // 4),
-        max(400, n_inner // 5), 0.0, diff=0.0).values())}, "proxy_arm": arm}
+        max(400, n_inner // 5), 0.0, diff=0.0, reject=rej).values())}, "proxy_arm": arm,
+        "null_rejection_rate": rej["null_rejection_rate"]}             # D64: printed next to H2c's estimates
 
     # h3_together
     base = DEC.EQ_BASE["h3_together"]

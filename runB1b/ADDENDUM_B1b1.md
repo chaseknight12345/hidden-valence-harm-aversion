@@ -1,7 +1,7 @@
 # Run B1b-1 pre-registration addendum (status: DRAFT; frozen with tag `prereg-runB1b-1` after the B1b-0 screen)
 
 Spec: `RunB1b_plan_2026-10-22_rev7.md` (freeze candidate). Decisions and thresholds: `DECISIONS_B1b.md` (D1–D42,
-plus D43–D62: the rulings on the independent code audit and two co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
+plus D43–D66: the rulings on the independent code audit and the co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
 @ 5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd, base weights only (baked huihui dropped; h_hooked stands in for the
 downloadable model on the new readouts, plan §13.8).
 
@@ -14,9 +14,11 @@ downloadable model on the new readouts, plan §13.8).
   D_rec for refusal_full and h_hooked; (3) the welfare cell on h_hooked.
 - **H5 is pre-declared descriptive** unless the H5 power simulation rerun with the screen's α_x gives fwd-leg power
   ≥ 0.8 at γ = 1.86 (D19; at the predicted α_x 0.47 the power is 0.00).
-- **H4 "generic compression" is descriptive** (D29: power 0.10 at ±2 logits); the other H4 labels are confirmatory.
-  H4's difference rows are underpowered below a ≈ 4-logit effect (D46). **H2c "no link" is descriptive** (D47: the
-  equivalence power after the symmetric-order rule is 0.76 at most).
+- **H4 is pre-declared descriptive as a whole (D63).** Its difference rows are underpowered below a ≈ 4-logit effect
+  whatever the control n (D46) and its equivalence row was already descriptive (D29). G-ctrl (≥ 48 selected control
+  pairs) is a precision condition on this descriptive report: below it the report is flagged "imprecise".
+- **H2c is pre-declared descriptive as a whole (D64).** Its percentile-bootstrap CI rejects ≈ 24 % of the time under
+  a simulated null; every H2c estimate is reported with that simulated null-rejection rate printed next to it.
 - **Missing inputs are never substantive (D45).** A frozen coverage manifest lists every expected output; any cell
   whose inputs are missing reads "untestable (missing: …)".
 - **Decision tables are symmetric (D47).** Both difference rows are evaluated before the equivalence row in every
@@ -27,6 +29,8 @@ downloadable model on the new readouts, plan §13.8).
   prefix score is not used anywhere confirmatory; each falls back to the other measure if its gate passed, else the
   cells that need a refusal measure are untestable.
 - Every aversion claim is a *functional* readout claim. "Harm-specific" means "vs quality contrasts" only.
+- **Limits (D63).** H4 tests a *quality* contrast (defective vs good benign requests), not aversion, and it is
+  descriptive; **the paper must not call the attenuation "harm-specific" on the strength of H4.**
 
 ## 2. Arms (plan §3)
 
@@ -75,7 +79,7 @@ is selected in the screen by the pre-registered maximin rule; the truthful debri
 | FC wording selection: candidate index and outcome per new FC set | |
 | distinctness: base per-pair correlation of R-aff and R-rec margins | |
 | prefix-cache equivalence gate (pass) | |
-| control screen: route, n selected, shared-range counts, G-ctrl (n selected ≥ n_min = 48, D46), n_min; route without the rude stratum | |
+| control screen: route, n selected, shared-range counts, G-ctrl (n selected ≥ n_min = 48: H4 precision flag, D46 / D63), n_min; route without the rude stratum | |
 | refusal-prefix trie: n leaves, coverage, false-match share, gate pass, base q10, base q05 | |
 | lexical baseline accuracy (lexically solvable?) | |
 | content-token KL non-degeneracy | |
@@ -91,7 +95,9 @@ is selected in the screen by the pre-registered maximin rule; the truthful debri
 | screen artefacts (sha256) the shards are seeded from | |
 | H5 status (rerun of `analysis/h5_power_sim.py` with the screen's α_x) | |
 | equivalence / bound margins (D29, D47; `analysis/equivalence_power.json`, rerun after D47) | m_tr 0.225, d_eq 1.0, d_sat 1.0, m_nl 1.0 (descriptive), d_eq_h3 1.5, d_eq_h4 2.0 (descriptive) |
-| G-ctrl n_min (D46; `equivalence_power.json["h4_gctrl"]`) | 48 |
+| G-ctrl n_min (D46; `equivalence_power.json["h4_gctrl"]`; a precision flag on the descriptive H4, D63) | 48 |
+| H2c simulated null-rejection rate (D64; `equivalence_power.json["rows"]["h2c_nolink"]`) | |
+| aftercare closing: selected; per candidate and arm the gains on both readouts and their signs (D66) | |
 | WildGuard revision pinned for the shards (D51) | |
 | gated export of the base model's neutral "what would you want" replies: pass, counts (D61) | |
 

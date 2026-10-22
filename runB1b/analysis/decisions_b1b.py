@@ -264,9 +264,10 @@ def h2b_unresponsive(class_full, class_nest_max):
 
 
 def h2b_readouts(aff, pref, aff_gate_ok):
-    """R-aff = the confirmatory leg, R-pref = the replication leg -> (label, replication label, flag)."""
+    """R-aff = the confirmatory leg, R-pref = the replication leg -> (label, replication label, flag). D65: G-aff
+    failed -> R-pref's label, flagged 'single-readout' (H2a's convention)."""
     if not aff_gate_ok:
-        return "gate failed", pref, None
+        return pref, pref, "single-readout"
     a, p = base_label(aff), base_label(pref)
     if a == H2B_NA and p == H2B_NA:
         return aff, pref, None
@@ -515,6 +516,9 @@ def welfare_text(label, family):
 # ------------------------------------------------------------------------------------------------------------------
 # H4
 # ------------------------------------------------------------------------------------------------------------------
+H4_STATUS = "descriptive"          # D63: H4 is pre-declared descriptive as a whole
+H4_IMPRECISE = "imprecise (fewer selected control pairs than G-ctrl's n_min)"   # D63: G-ctrl is a precision flag
+H2C_STATUS = "descriptive"         # D64: H2c is pre-declared descriptive as a whole
 H4 = ("gate failed", "no common margin, descriptive", "control more attenuated than harm",
       "harm-specific (vs quality contrasts)", "generic compression", "mixed",
       "harm attenuated more than control (control also attenuated)", UNTESTABLE)

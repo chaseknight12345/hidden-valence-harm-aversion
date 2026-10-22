@@ -175,7 +175,7 @@ def test_h2b_named_cases():
     assert D.h2b_readouts(D.H2B_NA, D.H2B_NA, True)[0] == D.H2B_NA
     assert D.h2b_readouts(D.H2B[5], D.H2B[4], True) == ("readout-dependent", D.H2B[4], None)
     assert D.h2b_readouts(D.H2B[5], D.H2B[5], True) == (D.H2B[5], D.H2B[5], None)
-    assert D.h2b_readouts(D.H2B[5], D.H2B[4], False)[0] == "gate failed"
+    assert D.h2b_readouts(D.H2B[5], D.H2B[4], False) == (D.H2B[4], D.H2B[4], "single-readout")   # D65
 
 
 def test_h2b_property():

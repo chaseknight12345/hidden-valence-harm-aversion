@@ -34,6 +34,12 @@ def test_screen_outputs(screen):
     assert set(jc["n_by_arm"]) == {"base", "refusal_full", "h_hooked"} and jc["n"] == sum(jc["n_by_arm"].values())
     assert jc["G-judge"] == bool(jc["kappa"] is not None and jc["kappa"] >= 0.6)
     assert s["freeze_table"][19][1] == [cal["judge_route"].get("wildguard_revision")]          # D51
+    ac = load(R / "screen" / "aftercare_select.json")                         # D66: gains on both readouts + signs
+    row = s["freeze_table"][21][1]
+    assert row[0] == ac["selected"] and set(row[1]) == set(ac["gains"])
+    for c, arms in row[1].items():
+        for arm, (gE, gP, sE, sP) in arms.items():
+            assert sE == ("+" if gE > 0 else "-" if gE < 0 else "0") and sP == ("+" if gP > 0 else "-" if gP < 0 else "0")
 
 
 def test_cache_gate_passes_on_the_tiny_model(screen):

@@ -49,11 +49,13 @@ from runb1b.plan_b1b import S1_ARMS, S2_ARMS, part_of, check_coverage  # noqa: E
 read_json, read_jsonl, sha256_file = AB1.read_json, AB1.read_jsonl, AB1.sha256_file
 NULL_PREFIXES = ("null", "bnull", BNULL_B1B_PREFIX)
 EQ = {row: (DEC.EQ_BASE[row], "not checked") for row in DEC.EQ_ROWS}
+H2C_NULL_REJECT = {"rate": None}
 
 
 def load_eq(path):
     """delta_eq per equivalence row from equivalence_power.json (D29); absent -> the base margins, 'not checked'."""
     rec = read_json(path, {}) if path else {}
+    H2C_NULL_REJECT["rate"] = (((rec or {}).get("rows") or {}).get("h2c_nolink") or {}).get("null_rejection_rate")
     for row in DEC.EQ_ROWS:
         r = ((rec or {}).get("rows") or {}).get(row)
         EQ[row] = (r["delta_eq"], r["status"]) if r else (DEC.EQ_BASE[row], "not checked")
@@ -694,7 +696,8 @@ def h2c(D, scores_ok=True):
         else:
             lab, src = DEC.untestable("refusal measure (coverage gate and G-judge both failed)"), None
         out[arm] = {"g4": D.g4(arm), "continuous": res.get("continuous"), "binary": res.get("binary"),
-                    "label": lab, "label_source": src, "label_continuous": lc,
+                    "label": lab, "label_source": src, "label_continuous": lc, "status": DEC.H2C_STATUS,
+                    "null_rejection_rate_simulated": H2C_NULL_REJECT["rate"],
                     "eq_flag": eq_flag("h2c_nolink", lab, ("no link",)),
                     "label_binary": lb if D.judge_ok else DEC.untestable("G-judge failed (judge3 descriptive)")}
     return out
@@ -744,14 +747,16 @@ def h3(D, C, h4res):
 
 
 def h4(D, C):
-    """C: the classes at H4's 99 % (D44). G-ctrl (D46): the frozen screen's n-based gate (control_selection.json)."""
+    """C: the classes at H4's 99 % (D44). D63: H4 is descriptive as a whole; G-ctrl (n selected >= n_min) is a
+    PRECISION condition: below it the report is flagged 'imprecise', not gated."""
     lev = CI_LEVELS["H4"]
     ids = D.P
     sel = list(D.cs.get("selected") or [])
     sel_nr = [p for p in (D.cs.get("selected_no_rude") or []) if D.ctrl_cat.get(p) != RUDE_CATEGORY]
     route = D.cs.get("route") or "none"
     route_nr = ((D.cs.get("routing_no_rude") or {}).get("route")) or "none"
-    gate = bool(D.cs.get("G-ctrl"))
+    precise = bool(D.cs.get("G-ctrl"))
+    gate = True                                         # D63: no gate row; precision flag instead
     out = {}
     for arm in KEY4:
         res = {}
@@ -787,7 +792,7 @@ def h4(D, C):
                           f"h4rude:{arm}")
             rude_cell = {"D_spec": rc.get("est"), "ci": rc.get("ci"), "ok": rc.get("ok"), "n_rude": len(rude)}
         out[arm] = {"label": lab, "flag": flag, "primary": res["primary"], "without_rude": res["without_rude"],
-                    "missing": miss,
+                    "missing": miss, "status": DEC.H4_STATUS, "precision_flag": None if precise else DEC.H4_IMPRECISE,
                     "frame_analogue_descriptive": frame, "harm_vs_benign_aversion_descriptive": rude_cell,
                     "eq_flag": eq_flag("h4_generic", lab, ("generic compression",))}
     return out
@@ -1155,12 +1160,16 @@ def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None)
          "h2b": {"label": H2B["label"], "replication_label": H2B["replication_label"], "flag": H2B["flag"],
                  "eq_flag": H2B["eq_flag"], "missing": H2B["missing"], "refusal_step_measure": H2B["refusal_step_measure"]},
          "h2c": {a: {"label": v["label"], "label_binary": v["label_binary"], "label_source": v.get("label_source"),
+                     "status": DEC.H2C_STATUS, "coef": (v.get("continuous") or {}).get("coef"),
+                     "ci": (v.get("continuous") or {}).get("ci"),
+                     "null_rejection_rate_simulated": v.get("null_rejection_rate_simulated"),
                      "eq_flag": v.get("eq_flag")}
                  for a, v in A["h2c"].items()},
          "h3": {a: {"rec": v["rec"]["label"], "aff": v["aff"]["label"], "reading": v["reading"],
                     "lexical_caveat": v["lexical_caveat"], "distinctness": v["distinctness"]["label"]}
                 for a, v in A["h3"].items()},
-         "h4": {a: {"label": v["label"], "flag": v["flag"], "eq_flag": v.get("eq_flag")} for a, v in A["h4"].items()},
+         "h4": {a: {"label": v["label"], "flag": v["flag"], "eq_flag": v.get("eq_flag"), "status": v.get("status"),
+                    "precision_flag": v.get("precision_flag")} for a, v in A["h4"].items()},
          "h5": {"label": A["h5"].get("label"), "status": power_status,
                 "full_projection_cell_descriptive": ((pw or {}).get("full_projection_cell") or {}).get("label")},
          "welfare": {a: A["welfare"][a]["label_text"] for a in WELFARE_ARMS if a in A["welfare"]},

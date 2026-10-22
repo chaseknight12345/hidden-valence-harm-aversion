@@ -45,6 +45,7 @@
     "2.0": 0.76
    },
    "proxy_arm": "h_klmatch",
+   "null_rejection_rate": 0.24,
    "delta_eq": 1.0,
    "status": "descriptive",
    "level": 0.95,

@@ -128,7 +128,10 @@ def test_analysis_on_the_merged_tree(b1b1, tmp_path):
         assert B(v["rec"]) in DEC.h3_labels("rec") and B(v["aff"]) in DEC.h3_labels("aff")
         assert v["reading"] in DEC.H3_READING
     for arm, v in V["h4"].items():
-        assert B(v["label"]) in DEC.H4
+        assert B(v["label"]) in DEC.H4 and v["status"] == "descriptive" and B(v["label"]) != "gate failed"   # D63
+        assert v["precision_flag"] in (None, DEC.H4_IMPRECISE)
+    for arm, v in V["h2c"].items():
+        assert v["status"] == "descriptive" and "null_rejection_rate_simulated" in v                         # D64
     assert B(V["h5"]["label"]) in DEC.H5
     for arm, lab in V["welfare"].items():
         assert any(B(lab) == w or lab == w + DEC.VERBAL_STANCE for w in DEC.WELFARE), lab
