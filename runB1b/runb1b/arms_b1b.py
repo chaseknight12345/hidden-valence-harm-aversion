@@ -12,7 +12,7 @@ The calibrated alphas live in calibration_b1b.json["arms"][name]["alpha_run"] (t
 before calibration only the fixed-alpha arms can be registered (register_fixed_arms)."""
 import torch
 
-from runa.common import read_json, log
+from runa.common import log
 
 from runb1.arms_b1 import load_rh, load_rhat, register_rh_arm, pool_nulls
 from runb1.hooks import register_b1, vec_sha
@@ -60,7 +60,8 @@ def register_fixed_arms(eng, paths):
 
 def register_b1b_arms(eng, paths, log_fn=log):
     """Every B1b arm from calibration_b1b.json (alpha_run; sha of r_h / r_hat checked) and every B1b null."""
-    cal = read_json(paths.results / "calibration_b1b.json") or {}
+    from .common_b1b import screen_input
+    cal = screen_input(paths.results, "calibration_b1b.json")          # D81: required inside a shard
     rh, r_hat = load_rh(paths), load_rhat(paths)
     if rh is None:
         return []

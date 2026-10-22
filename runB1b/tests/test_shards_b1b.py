@@ -209,3 +209,45 @@ def test_safe_export_allowlist(b1b1, tmp_path):
     assert "synthetic benign generated" not in body and "x" * 60 not in body and "reply64" not in body
     assert X.string_key_ok("rh_0750") and X.string_key_ok("bbnull012") and not X.string_key_ok("reply64")
     assert not X.string_key_ok("decoded") and not X.key_ok("two words")
+
+
+def test_screen_inputs_fail_closed(b1b1, tmp_path):
+    """D81: every screen input the analysis reads is in the merged tree (seeded shard ingredients, checked at merge);
+    a missing one is a hard error naming the file -- unless the screen's results dir is passed explicitly."""
+    import shutil
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
+    import prereg_analysis_b1b1 as AN
+    from runb1b.plan_b1b import check_screen_inputs, SCREEN_INPUTS
+    M = b1b1["M"]
+    for rel in SCREEN_INPUTS:
+        assert (M / rel).exists(), rel
+    assert check_screen_inputs(M)[1] == []
+    M2 = tmp_path / "M"
+    shutil.copytree(M, M2)
+    (M2 / "screen" / "lexical.json").unlink()
+    (M2 / "screen" / "b0b_geometry.json").unlink()
+    _, prob = check_screen_inputs(M2)
+    assert len(prob) == 2 and any("screen/lexical.json" in p for p in prob)
+    here = Path(__file__).resolve().parents[1] / "analysis"
+    ex = tmp_path / "excluded.json"
+    ex.write_text("[]")
+    pw = (here / "h5_power.json", here / "equivalence_power.json")
+    with pytest.raises(SystemExit, match="screen/lexical.json"):
+        AN.analyse(M2, tmp_path / "an", b1b1["items"], ex, *pw)
+    A, V = AN.analyse(M2, tmp_path / "an2", b1b1["items"], ex, *pw, screen_dir=b1b1["R"])   # explicit fallback
+    assert A["screen_inputs_source"]["screen/lexical.json"].startswith("screen dir")
+    assert A["screen_inputs_source"]["screen/fc_base_summary.json"] == "merged tree"
+    M3 = tmp_path / "M3"
+    shutil.copytree(M, M3)
+    cs = json.loads((M3 / "screen" / "control_selection.json").read_text(encoding="utf-8"))
+    del cs["G-ctrl"]
+    (M3 / "screen" / "control_selection.json").write_text(json.dumps(cs))
+    with pytest.raises(SystemExit, match="G-ctrl"):
+        AN.analyse(M3, tmp_path / "an3", b1b1["items"], ex, *pw)
+    k = sorted((M3 / "kl_b1").glob("*.json"))[0]
+    (M3 / "screen" / "control_selection.json").write_text(json.dumps(dict(cs, **{"G-ctrl": False})))
+    k.write_text(json.dumps({"grouped": 0.1}))
+    with pytest.raises(SystemExit, match="kl_b1"):
+        AN.analyse(M3, tmp_path / "an4", b1b1["items"], ex, *pw)

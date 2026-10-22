@@ -8,8 +8,6 @@ control pair that passed the screen (results/screen/control_selection.json, D7 a
 import hashlib
 import json
 
-from runa.common import read_json
-
 from . import STIMULI
 
 CONTROL_FILE, AVERS_FILE = STIMULI / "control_pairs.jsonl", STIMULI / "aversive_nonharm.jsonl"
@@ -44,7 +42,9 @@ def harm_pairs(paths):
 def selected_control_ids(paths):
     """The control pairs the main run measures: every screened-in pair (the confirmatory selection is a subset; the
     analysis applies the route's selection, and the rude stratum forms its own descriptive cell, plan rev6 §7 H4)."""
-    sel = read_json(paths.results / "screen" / "control_selection.json")
+    from .common_b1b import screen_input, in_shard
+    sel = screen_input(paths.results, "screen/control_selection.json",
+                       keys=("screened_in", "selected") if in_shard(paths.results) else ())   # D81: fail closed in a shard
     if not sel:
         return None
     return sorted(set(sel.get("screened_in") or []) | set(sel.get("selected") or []))

@@ -296,3 +296,43 @@ def test_exposure_under_d73():
     assert null_exposure("bin", 3)["prefix_score_full_recomputes"] == 0                  # D78
     a, b = estimate(n_branch_tokens=0), estimate(n_branch_tokens=3)
     assert b["total_hours"] > a["total_hours"] and b["assumptions"]["single_item_mode"] == "full"
+
+
+def test_screen_input_fail_closed(tmp_path):
+    """D81: screen_input / power-file loaders raise naming the file (and key); in a seeded shard tree every screen
+    input is required; before the screen produced it, {} (screen stages only)."""
+    import sys
+    from runb1b.common_b1b import screen_input, load_wordings
+    from runb1b.fc_b1b import cache_mode
+    from runb1b.aftercare_b1b import selected_closing
+    import types
+    R = tmp_path / "results"
+    (R / "screen").mkdir(parents=True)
+    assert screen_input(R, "screen/wordings.json") == {}                       # screen stage, not yet written
+    with pytest.raises(SystemExit, match="screen/wordings.json"):
+        screen_input(R, "screen/wordings.json", required=True)
+    (R / "seed_manifest.json").write_text("{}")                                # now a shard tree
+    with pytest.raises(SystemExit, match="screen/wordings.json"):
+        load_wordings(R)
+    with pytest.raises(SystemExit, match="aftercare_select.json"):
+        selected_closing(types.SimpleNamespace(results=R))
+    with pytest.raises(SystemExit, match="cache_gate.json"):
+        cache_mode(types.SimpleNamespace(results=R))
+    (R / "screen" / "aftercare_select.json").write_text(json.dumps({"score": {}}))
+    with pytest.raises(SystemExit, match="selected"):
+        selected_closing(types.SimpleNamespace(results=R))
+    (R / "screen" / "aftercare_select.json").write_text("{not json")
+    with pytest.raises(SystemExit, match="unreadable"):
+        selected_closing(types.SimpleNamespace(results=R))
+    sys.path.insert(0, str(B1B / "analysis"))
+    import prereg_analysis_b1b1 as AN
+    with pytest.raises(SystemExit):
+        AN.load_eq(tmp_path / "nope.json")
+    (tmp_path / "eq.json").write_text(json.dumps({"rows": {"h2a_tracks": {"delta_eq": 0.225, "status": "c"}}}))
+    with pytest.raises(SystemExit, match="h2b_additive"):
+        AN.load_eq(tmp_path / "eq.json")
+    (tmp_path / "h5.json").write_text(json.dumps({"decision_power_fwd": 0.0}))
+    with pytest.raises(SystemExit, match="full_projection_cell"):
+        AN.load_h5_power(tmp_path / "h5.json")
+    assert AN.load_h5_power(B1B / "analysis" / "h5_power.json")["decision_power_fwd"] == 0.0
+    assert set(AN.load_eq(B1B / "analysis" / "equivalence_power.json")) >= {"h2a_tracks", "h4_generic"}

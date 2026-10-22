@@ -212,11 +212,49 @@ def set_wordings(sel):
     _WORDINGS.update(sel or {})
 
 
-def load_wordings(results_dir):
+def in_shard(results_dir):
+    """A B1b-1 shard tree (seeded from the frozen screen): every screen input must then exist (D81)."""
+    from pathlib import Path
+    return (Path(results_dir) / "seed_manifest.json").exists()
+
+
+def _key_present(d, dotted):
+    for k in dotted.split("."):
+        if not isinstance(d, dict) or k not in d:
+            return False
+        d = d[k]
+    return True
+
+
+def screen_input(results_dir, rel, required=None, keys=()):
+    """D81 (fail closed): read a screen input (a file the screen writes and the shards / analysis consume). Missing
+    or unreadable, or lacking a required key -> SystemExit naming the file (and key) when required; required=None
+    means 'required inside a seeded shard tree' (in the screen itself a later stage may legitimately not have run yet,
+    and then {} is returned)."""
     import json
     from pathlib import Path
-    p = Path(results_dir) / "screen" / "wordings.json"
-    set_wordings(json.loads(p.read_text(encoding="utf-8")).get("selected") if p.exists() else {})
+    p = Path(results_dir) / rel
+    req = in_shard(results_dir) if required is None else required
+    if not p.exists():
+        if req:
+            raise SystemExit(f"required screen input missing: {rel} ({p})")
+        return {}
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise SystemExit(f"screen input unreadable: {rel} ({type(e).__name__})")
+    if not isinstance(d, dict):
+        raise SystemExit(f"screen input malformed (not an object): {rel}")
+    miss = [k for k in keys if not _key_present(d, k)]
+    if miss:
+        raise SystemExit(f"screen input {rel} lacks required key(s): {miss}")
+    return d
+
+
+def load_wordings(results_dir):
+    """The frozen wording selection; required (fail closed, D81) inside a shard, index 0 before the screen chose."""
+    d = screen_input(results_dir, "screen/wordings.json", keys=("selected",) if in_shard(results_dir) else ())
+    set_wordings(d.get("selected") or {})
     return dict(_WORDINGS)
 
 

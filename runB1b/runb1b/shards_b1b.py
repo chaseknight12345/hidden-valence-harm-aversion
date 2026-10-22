@@ -7,7 +7,7 @@ from pathlib import Path
 from runa import cli as RC
 from runa.common import log
 
-from .plan_b1b import SHARD_PLAN, expand_arms, policy_arms, check_coverage
+from .plan_b1b import SHARD_PLAN, expand_arms, policy_arms, check_coverage, check_screen_inputs
 
 
 def run_shard(ctx):
@@ -23,8 +23,8 @@ def run_shard(ctx):
     if ctx.eng is None:
         build_engine(ctx, tag=tag)
     t0 = time.time()
-    from runa.common import read_json
-    cal = read_json(ctx.paths.results / "calibration_b1b.json") or {}
+    from .common_b1b import screen_input
+    cal = screen_input(ctx.paths.results, "calibration_b1b.json", required=True)      # D81: fail closed
     for stage, kw in stages:
         if ctx.stop_requested():
             log("run_shard", f"stop requested before {stage}"); return
@@ -86,6 +86,10 @@ def stage_merge_b1b(ctx):
     from runa.common import write_json
     cov = check_coverage(a.merge_out)
     write_json(Path(a.merge_out) / "coverage_check_b1b.json", cov)
+    _, sprob = check_screen_inputs(a.merge_out)                 # D81: fail closed on any missing screen input
+    if sprob:
+        write_json(Path(a.merge_out) / "coverage_check_b1b.json", dict(cov, screen_inputs=sprob))
+        raise SystemExit(f"merge_b1b: screen inputs missing or incomplete in the merged tree: {sprob}")
     if cov["missing"]:
         log("merge_b1b", f"COVERAGE INCOMPLETE: {len(cov['missing'])} of {cov['expected']} expected outputs missing; "
             f"first: {cov['missing'][:5]}")

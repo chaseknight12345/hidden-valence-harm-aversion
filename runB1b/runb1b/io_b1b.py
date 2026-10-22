@@ -15,7 +15,8 @@ B1_SMOKE_FILES = ("calibration_b1.json", "b1_dirs.pt")
 SCREEN_FILES = ("calibration_b1b.json", "b1b_dirs.pt", "b1b_import.json", "screen/control_selection.json",
                 "screen/refusal_prefixes.json", "screen/judge_check.json", "screen/probe.json", "screen/wordings.json",
                 "screen/val_refusal.json", "screen/fc_base_summary.json", "screen/cache_gate.json",
-                "screen/aftercare_select.json", "coverage_manifest_b1b.json")
+                "screen/aftercare_select.json", "coverage_manifest_b1b.json",
+                "screen/lexical.json", "screen/b0b_geometry.json")     # D81: every screen input the analysis reads
 SHARD_INGREDIENTS_B1B = tuple(dict.fromkeys(B1_INGREDIENTS + B1_SMOKE_FILES + SCREEN_FILES))
 
 

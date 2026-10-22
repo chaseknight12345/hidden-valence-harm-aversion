@@ -42,7 +42,7 @@ rating_sha256 readout recipe_rule_result refusal_direction_sha256 refusal_measur
 refusal_tokens_source route rule rule_version run runa_framing scale seed_from selected self_block set sha256 shard
 side source source_sha256 tried twin variant variants wildguard wording wordings eoi_tokens ids
 alias_of dedup_of reason label status outcome route_no_rude flip_rule wildguard_revision base_sha
-measurement_file one_load_for readouts readouts_in_pass
+measurement_file one_load_for readouts readouts_in_pass argmax label_across null_rule
 """.split())
 KEY_PATTERNS = [re.compile(p) for p in (
     r"R-(pref|aff|rec|ctrl|ctrl-j|avers|avers-j)",                     # readouts

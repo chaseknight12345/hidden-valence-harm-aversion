@@ -20,7 +20,7 @@ import time
 
 import torch
 
-from runa.common import JsonlWriter, is_done, mark_done, log, read_json, write_json
+from runa.common import JsonlWriter, is_done, mark_done, log, write_json
 
 from runb1.common_b1 import FC_LABELS, FC_PREFILL, FC_ANSWER
 from runb1.fc import label_token_ids
@@ -108,8 +108,9 @@ def cache_mode(paths, component="fc"):
     always 'full'."""
     if component == "single":
         return "full"
-    g = read_json(paths.results / "screen" / "cache_gate.json") or {}
-    return "cache" if cache_gate_components(g.get("arms") or {})["fc"] else "full"
+    from .common_b1b import screen_input
+    g = screen_input(paths.results, "screen/cache_gate.json", required=True, keys=("arms",))   # D81: fail closed
+    return "cache" if cache_gate_components(g["arms"])["fc"] else "full"
 
 
 @torch.no_grad()

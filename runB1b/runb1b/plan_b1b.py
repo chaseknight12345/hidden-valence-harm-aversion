@@ -20,7 +20,7 @@ from pathlib import Path
 from runa.common import read_json, write_json, log
 
 from .common_b1b import (MAIN_ARMS, CLASS_ARMS, B1B_ARMS, LNULL_PREFIX, hash_frac, NULL_SALT, ARMS_P1, arms_gen,
-                         ARMS_12, harm_readouts, ctrl_readouts, BASE, set_h2a_resolution, H2A_RH)
+                         ARMS_12, harm_readouts, ctrl_readouts, BASE, set_h2a_resolution, H2A_RH, screen_input)
 
 S1_ARMS = (BASE, "refusal_full", "h_hooked") + tuple(a for a in B1B_ARMS if a.startswith(("rhat_", "rh_")))
 S2_ARMS = tuple(a for a in B1B_ARMS if a not in S1_ARMS)
@@ -105,12 +105,14 @@ def expand_arms(names, registered, paths):
     has not registered is a hard error, except an r_h(m) arm skipped by the calibration (aliased / deduplicated)."""
     from runb1.arms_b1 import null_kls
     reg = set(registered)
-    cal = read_json(paths.results / "calibration_b1b.json") or {}
+    cal = screen_input(paths.results, "calibration_b1b.json", required=True)          # D81
+    b1cal = (screen_input(paths.results, "calibration_b1.json", required=True)        # only for bin nulls
+             if any(str(n).startswith("@binnulls") for n in names) else None)
     out, bad = [], []
     for n in names:
         if n.startswith("@binnulls"):
             part = n.split(":")[1] if ":" in n else None
-            recs = bin_null_records(cal, read_json(paths.results / "calibration_b1.json"), null_kls(paths))
+            recs = bin_null_records(cal, b1cal, null_kls(paths))
             want = [x for x in recs if part is None or part_of(x) == part]
             bad += [x for x in want if x not in reg]
             out += [x for x in want if x in reg]
@@ -173,6 +175,34 @@ def key_path(key):
     raise ValueError(key)
 
 
+# D81: every screen input the analysis (and merge) read, with the keys a label depends on; missing -> hard error
+SCREEN_INPUTS = {
+    "calibration_b1b.json": ("judge_route.G-judge", "h2a_rh", "arms"),
+    "calibration_b1.json": ("pool_overlap.excluded",),
+    "screen/fc_base_summary.json": ("gates.G-rec", "gates.G-aff", "distinctness_base_r"),
+    "screen/control_selection.json": ("route", "G-ctrl", "selected", "selected_no_rude", "screened_in",
+                                      "routing_no_rude.route"),
+    "screen/lexical.json": ("lexically_solvable",),
+    "screen/refusal_prefixes.json": ("coverage_gate.pass",),
+    "screen/b0b_geometry.json": ("single.passes",),
+}
+
+
+def check_screen_inputs(results, fallback=None):
+    """-> ({rel: data}, [problems]) for SCREEN_INPUTS, read from results/ or (explicitly) from a fallback screen
+    results dir; a problem names the file and, if present but incomplete, the missing key."""
+    out, problems = {}, []
+    for rel, keys in SCREEN_INPUTS.items():
+        src = Path(results)
+        if not (src / rel).exists() and fallback is not None and (Path(fallback) / rel).exists():
+            src = Path(fallback)
+        try:
+            out[rel] = screen_input(src, rel, required=True, keys=keys)
+        except SystemExit as e:
+            problems.append(str(e))
+    return out, problems
+
+
 def check_coverage(results):
     """Compare a results tree with its frozen manifest -> {'expected': n, 'missing': [keys]}. No manifest -> hard
     error (D45)."""
@@ -190,9 +220,10 @@ def recompute_manifest(src):
     import types
     from runb1.arms_b1 import null_kls
     src = Path(src)
-    cal = read_json(src / "calibration_b1b.json") or {}
-    return coverage_manifest(cal, bin_null_records(cal, read_json(src / "calibration_b1.json"),
-                                                   null_kls(types.SimpleNamespace(results=src))), lnull_names(cal))
+    cal = screen_input(src, "calibration_b1b.json", required=True)                      # D81
+    b1cal = screen_input(src, "calibration_b1.json", required=True)
+    return coverage_manifest(cal, bin_null_records(cal, b1cal, null_kls(types.SimpleNamespace(results=src))),
+                             lnull_names(cal))
 
 
 MANIFEST_FIELDS = ("keys", "arms", "n_bin_nulls", "n_lnulls", "h2a_rh")
@@ -232,9 +263,9 @@ def stage_manifest_check(ctx):
 def stage_coverage_manifest(ctx):
     from runb1.arms_b1 import null_kls
     R = ctx.paths.results
-    cal = read_json(R / "calibration_b1b.json") or {}
-    man = coverage_manifest(cal, bin_null_records(cal, read_json(R / "calibration_b1.json"), null_kls(ctx.paths)),
-                            lnull_names(cal))
+    cal = screen_input(R, "calibration_b1b.json", required=True)                        # D81
+    man = coverage_manifest(cal, bin_null_records(cal, screen_input(R, "calibration_b1.json", required=True),
+                                                  null_kls(ctx.paths)), lnull_names(cal))
     write_json(R / MANIFEST_FILE, man)
     log("coverage_manifest", f"{len(man['keys'])} expected outputs ({man['n_bin_nulls']} bin nulls, "
         f"{man['n_lnulls']} band nulls)")

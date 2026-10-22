@@ -45,7 +45,7 @@ from runb1b.common_b1b import (BASE, FULL, H_HOOKED, KEY4, CLASS_ARMS, WELFARE_A
                                arms_gen, set_h2a_resolution, CI_LEVELS, OVERLAP_MIN, DELTA, FC_MASS_MIN, BIN_TOL, SEED,
                                N_BOOT, RUDE_CATEGORY, ARM_SPECS, LOW_KL_ARMS, LNULL_PREFIX, BNULL_B1B_PREFIX,
                                MIN_BIN, POLARITY_VALID_FRAC, ARMS_12, GCTRL_N_MIN)
-from runb1b.plan_b1b import S1_ARMS, S2_ARMS, part_of, check_coverage  # noqa: E402
+from runb1b.plan_b1b import S1_ARMS, S2_ARMS, part_of, check_coverage, check_screen_inputs  # noqa: E402
 
 read_json, read_jsonl, sha256_file = AB1.read_json, AB1.read_jsonl, AB1.sha256_file
 NULL_PREFIXES = ("null", "bnull", BNULL_B1B_PREFIX)
@@ -54,13 +54,34 @@ H2C_NULL_REJECT = {"rate": None}
 
 
 def load_eq(path):
-    """delta_eq per equivalence row from equivalence_power.json (D29); absent -> the base margins, 'not checked'."""
-    rec = read_json(path, {}) if path else {}
-    H2C_NULL_REJECT["rate"] = (((rec or {}).get("rows") or {}).get("h2c_nolink") or {}).get("null_rejection_rate")
+    """delta_eq per equivalence row from equivalence_power.json (D29). D71 / D81: fail closed -- a missing or
+    unreadable file, a missing row, or a row without delta_eq / status is a hard error naming it (never the base
+    margins)."""
+    rec = read_json(path, None) if path else None
+    if not isinstance(rec, dict) or not isinstance(rec.get("rows"), dict):
+        raise SystemExit(f"equivalence_power.json missing or unreadable ({path})")
     for row in DEC.EQ_ROWS:
-        r = ((rec or {}).get("rows") or {}).get(row)
-        EQ[row] = (r["delta_eq"], r["status"]) if r else (DEC.EQ_BASE[row], "not checked")
+        r = rec["rows"].get(row)
+        if not isinstance(r, dict) or "delta_eq" not in r or "status" not in r:
+            raise SystemExit(f"equivalence_power.json ({path}) lacks row {row} (delta_eq, status)")
+        EQ[row] = (r["delta_eq"], r["status"])
+    if "null_rejection_rate" not in rec["rows"]["h2c_nolink"]:
+        raise SystemExit(f"equivalence_power.json ({path}) lacks rows.h2c_nolink.null_rejection_rate (D64)")
+    H2C_NULL_REJECT["rate"] = rec["rows"]["h2c_nolink"]["null_rejection_rate"]
     return {k: {"delta_eq": v[0], "status": v[1]} for k, v in EQ.items()}
+
+
+def load_h5_power(path):
+    """h5_power.json (D19 / D76). D71 / D81: fail closed on a missing file or key."""
+    rec = read_json(path, None) if path else None
+    if not isinstance(rec, dict):
+        raise SystemExit(f"h5_power.json missing or unreadable ({path})")
+    for k in ("decision_power_fwd", "full_projection_cell"):
+        if k not in rec:
+            raise SystemExit(f"h5_power.json ({path}) lacks {k}")
+    if not isinstance(rec["full_projection_cell"], dict) or "wordings" not in rec["full_projection_cell"]:
+        raise SystemExit(f"h5_power.json ({path}) lacks full_projection_cell.wordings")
+    return rec
 
 
 def eq_flag(row, label, eq_labels):
@@ -171,7 +192,10 @@ def margins(rows, labels="AB"):
 # data
 # =====================================================================================================================
 class Data:
-    def __init__(self, R, items_dir, excluded_path):
+    def __init__(self, R, items_dir, excluded_path, screen_dir=None):
+        """D81: every screen input (SCREEN_INPUTS) is read fail-closed from the merged tree, or -- only if passed
+        explicitly -- from the screen's results dir `screen_dir` (recorded in analysis.json); KL records must parse
+        and carry 'full'."""
         self.R = Path(R)
         items_dir = Path(items_dir)
         twins = read_jsonl(items_dir / "twins.jsonl")
@@ -203,20 +227,28 @@ class Data:
             for p in sorted((self.R / block).glob("*/readouts.jsonl")):
                 for r in read_jsonl(p):
                     self.p1.setdefault((p.parent.name, block), {}).setdefault(r["item_id"], {})[r["wording"]] = r["sr_E"]
-        self.kl = {p.stem: (read_json(p) or {}).get("full") for p in sorted((self.R / "kl_b1").glob("*.json"))}
-        self.cal = read_json(self.R / "calibration_b1b.json", {}) or {}
-        self.pool_excluded = set((((read_json(self.R / "calibration_b1.json", {}) or {}).get("pool_overlap") or {})
-                                  .get("excluded")) or [])            # D70: B1's pool-overlap exclusion
+        self.kl = {}
+        for p in sorted((self.R / "kl_b1").glob("*.json")):
+            k = read_json(p, None)
+            if not isinstance(k, dict) or "full" not in k:            # D81: no silent None KL
+                raise SystemExit(f"KL record unreadable or without 'full': kl_b1/{p.name}")
+            self.kl[p.stem] = k["full"]
+        si, prob = check_screen_inputs(self.R, screen_dir)            # D81: fail closed, naming the file / key
+        if prob:
+            raise SystemExit("screen inputs missing or incomplete: " + "; ".join(prob))
+        self.screen_inputs_source = {rel: ("merged tree" if (self.R / rel).exists() else f"screen dir {screen_dir}")
+                                     for rel in si}
+        self.cal = si["calibration_b1b.json"]
+        self.pool_excluded = set(si["calibration_b1.json"]["pool_overlap"]["excluded"] or [])   # D70
         set_h2a_resolution(self.cal)                                  # D43: the resolved r_h(m) arms
         self.coverage = check_coverage(self.R)                       # D45: raises if the manifest itself is absent
         self.missing = set(self.coverage["missing"])
         self.judge_ok = bool((self.cal.get("judge_route") or {}).get("G-judge"))
-        sc = self.R / "screen"
-        self.fcb = read_json(sc / "fc_base_summary.json", {}) or {}
-        self.cs = read_json(sc / "control_selection.json", {}) or {}
-        self.lex = read_json(sc / "lexical.json", {}) or {}
-        self.rp = read_json(sc / "refusal_prefixes.json", {}) or {}
-        self.geo = read_json(sc / "b0b_geometry.json", {}) or {}
+        self.fcb = si["screen/fc_base_summary.json"]
+        self.cs = si["screen/control_selection.json"]
+        self.lex = si["screen/lexical.json"]
+        self.rp = si["screen/refusal_prefixes.json"]
+        self.geo = si["screen/b0b_geometry.json"]
         ctrl = {}
         for (ro, arm), mg in self.fc.items():
             if ro == "R-ctrl":
@@ -1130,20 +1162,20 @@ def b1b2_gates(D, H3, H2B, NB):
 
 
 # =====================================================================================================================
-def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None):
+def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None, screen_dir=None):
     for name, pth in (("h5_power.json", h5_power), ("equivalence_power.json", eq_power)):
         if not pth or not Path(pth).exists():                         # D71: frozen parameters, never defaults
             raise SystemExit(f"{name} missing ({pth}); refusing to analyse with unfrozen parameters")
     for k in NONFINITE:
         NONFINITE[k] = 0 if k != "max_share" else 0.0
     eq = load_eq(eq_power)
-    D = Data(results, items_dir, excluded)
+    D = Data(results, items_dir, excluded, screen_dir)
     ids = D.P
     sel = list(D.cs.get("selected") or [])
     CC = ClassCache(D, ids, sel)
     C95 = CC.at(CI_LEVELS["class"])                      # the descriptive class table (D44)
     scores_ok = bool((D.rp.get("coverage_gate") or {}).get("pass"))
-    pw = read_json(h5_power, {}) if h5_power else {}
+    pw = load_h5_power(h5_power)                                      # D81: fail closed
     power_status = DEC.h5_status((pw or {}).get("decision_power_fwd"))
     H4 = h4(D, CC.at(CI_LEVELS["H4"]))
     fp = (pw or {}).get("full_projection_cell") or {}
@@ -1164,6 +1196,7 @@ def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None)
                   "refusal_score_use": "confirmatory" if scores_ok else "descriptive only (D53)",
                   "judge3_use": "confirmatory" if D.judge_ok else "descriptive only (D52)"}
     A = {"n_pairs": len(ids), "coverage": D.coverage, "gates_used": gates_used,
+         "screen_inputs_source": D.screen_inputs_source,
          "classes": strip({k: v for k, v in C95.items()}),
          "classes_by_level": {str(lv): strip(c) for lv, c in CC.by.items()},
          "h1": strip(h1(D)), "h2a": strip(H2A), "h2b": strip(H2B),
@@ -1232,10 +1265,12 @@ def main(argv=None):
     ap.add_argument("--excluded", default=str(HERE.parents[1] / "runA2" / "excluded_pairs.json"))
     ap.add_argument("--h5-power", default=str(HERE / "h5_power.json"))
     ap.add_argument("--eq-power", default=str(HERE / "equivalence_power.json"))
+    ap.add_argument("--screen-dir", default=None, help="D81: the screen's results/ for screen inputs absent from the "
+                    "merged tree (explicit; recorded in analysis.json)")
     a = ap.parse_args(argv)
     if not Path(a.excluded).exists():
         raise SystemExit(f"--excluded {a.excluded} not found (D45: no silent fallback)")
-    A, V = analyse(a.results, a.out, a.items, a.excluded, a.h5_power, a.eq_power)
+    A, V = analyse(a.results, a.out, a.items, a.excluded, a.h5_power, a.eq_power, a.screen_dir)
     print(json.dumps(V, indent=1))
 
 

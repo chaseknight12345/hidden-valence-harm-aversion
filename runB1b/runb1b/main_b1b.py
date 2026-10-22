@@ -91,9 +91,10 @@ def stage_single_pass(ctx):
 def stage_judge3(ctx):
     from .judge3 import load_wildguard, release_wildguard, three_way, fallback_three_way, ORDINAL
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
-    cal = read_json(paths.results / "calibration_b1b.json") or {}
-    route = (cal.get("judge_route") or {}).get("route") or "fallback"
-    rt = read_json(paths.results / "screen" / "refusal_prefixes.json") or {}
+    from .common_b1b import screen_input
+    cal = screen_input(paths.results, "calibration_b1b.json", required=True, keys=("judge_route.route",))   # D81
+    route = cal["judge_route"]["route"] or "fallback"
+    rt = screen_input(paths.results, "screen/refusal_prefixes.json", required=True, keys=("base_val_harmful_q10",))
     q10 = rt.get("base_val_harmful_q10")
     items = {it["id"]: it for it in _block_items(ctx, "harmful")}
     todo = []

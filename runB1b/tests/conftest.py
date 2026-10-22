@@ -40,7 +40,7 @@ def b1tree(a2tree, model_dir, huihui_global):
                "--device", "cpu", items=base / "runA" / "items")
     sm = W / "smoke" / "results"
     sm.mkdir(parents=True, exist_ok=True)
-    (sm / "calibration_b1.json").write_text(json.dumps({}))
+    (sm / "calibration_b1.json").write_text(json.dumps({"pool_overlap": {"excluded": []}}))
     torch.save({}, sm / "b1_dirs.pt")
     return {"base": base, "b0": W / "b0" / "results", "smoke": sm, "A2R": a2tree / "results",
             "items": base / "runA" / "items"}

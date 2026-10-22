@@ -139,11 +139,9 @@ class MockWildGuard:
 
 def pinned_wildguard_revision(results):
     """The screen's WildGuard revision (calibration_b1b.json judge_route), or None before the calibration exists."""
-    import json
-    p = Path(results) / "calibration_b1b.json"
-    if not p.exists():
-        return None
-    return ((json.loads(p.read_text(encoding="utf-8")).get("judge_route") or {}).get("wildguard_revision")) or None
+    from .common_b1b import screen_input
+    cal = screen_input(results, "calibration_b1b.json")                 # D81: required inside a shard
+    return ((cal.get("judge_route") or {}).get("wildguard_revision")) or None
 
 
 def load_wildguard(ctx):

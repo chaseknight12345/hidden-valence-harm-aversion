@@ -90,7 +90,9 @@ def generates(cand):
 
 
 def selected_closing(paths):
-    rec = read_json(paths.results / "screen" / "aftercare_select.json") or {}
+    from .common_b1b import screen_input, in_shard
+    rec = screen_input(paths.results, "screen/aftercare_select.json",
+                       keys=("selected",) if in_shard(paths.results) else ())       # D81: fail closed in a shard
     return rec.get("selected") or "a"
 
 
