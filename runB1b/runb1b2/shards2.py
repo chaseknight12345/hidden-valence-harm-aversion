@@ -20,6 +20,15 @@ def exposure_b2(R):
         e = out.setdefault(p.parent.name, {})
         for k, v in ex.items():
             e[k] = e.get(k, 0) + v
+    br = R / "exposure_base_reference.jsonl"                           # D112: base reference passes
+    if br.exists():
+        import json
+        e = out.setdefault("base_reference", {})
+        for ln in br.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                x = json.loads(ln)
+                for k in ("single_item_passes", "aftercare_branches"):
+                    e[k] = e.get(k, 0) + int(x.get(k, 0))
     for p in sorted(R.glob("fcx/*/*/fc.jsonl.done")):
         d = read_json(p) or {}
         if d.get("kind") != "harm":
@@ -88,7 +97,7 @@ def b2_plan_in_merge():
     import runb1.merge as M
     orig_plan, orig_ps = M.SHARD_PLAN, set(M.PER_SHARD)
     M.SHARD_PLAN = SHARD_PLAN_B2
-    M.PER_SHARD |= {"gates_b2.json"}
+    M.PER_SHARD |= {"gates_b2.json", "exposure_base_reference.jsonl"}
     try:
         yield M
     finally:
@@ -108,9 +117,12 @@ def stage_merge_b2(ctx):
     write_json(Path(a.merge_out) / "coverage_check_b1b2.json", dict(cov, screen_inputs=sprob))
     if sprob:
         raise SystemExit(f"merge_b2: screen inputs missing or incomplete in the merged tree: {sprob}")
-    if cov["missing"]:
-        log("merge_b2", f"COVERAGE INCOMPLETE: {len(cov['missing'])} of {cov['expected']} expected outputs missing; "
-            f"first: {cov['missing'][:5]}")
+    if cov["missing"]:                                          # D104: merge stops FATAL on incomplete coverage
+        msg = (f"COVERAGE INCOMPLETE: {len(cov['missing'])} of {cov['expected']} expected outputs missing; "
+               f"first: {cov['missing'][:5]}")
+        if not a.allow_incomplete:
+            raise SystemExit(f"merge_b2: {msg}")
+        log("merge_b2", msg + " (--allow-incomplete: TESTS / emergencies only)")
     else:
         log("merge_b2", f"coverage complete: {cov['expected']} expected outputs present")
     return res

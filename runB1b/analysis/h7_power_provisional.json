@@ -55,6 +55,19 @@
  },
  "n_pairs": 94,
  "provisional": true,
+ "noise_sensitivity": {
+  "equivalence_power_2x_noise": {
+   "0.025": 0.0,
+   "0.05": 0.0,
+   "0.075": 0.43,
+   "0.1": 0.935
+  },
+  "difference_power_2x_noise_d0.15": {
+   "refusal_full": 0.9275,
+   "h_hooked": 0.69
+  }
+ },
+ "noise_model": "probe-f noise taken from B1b-1's R-rec per-pair residual scale (relative to the base mean); the probe margins enter only through their mean, so delta hardly depends on them (D109)",
  "probe_margins": null,
  "nsim": 400,
  "nboot": 2000,

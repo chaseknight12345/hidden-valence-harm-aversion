@@ -10,6 +10,8 @@ arm or null is a hard error naming it. B1b-1's harmful-text transcripts (_s5_tra
 seed_shard_b2 (main shards): copies the B1b-2 screen's ingredients (SHARD_INGREDIENTS_B2) into the shard; with
 --freeze-file every ingredient must match the frozen B1b-2 screen summary's artefact_sha256."""
 import importlib.util
+import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -61,6 +63,79 @@ def load_b1b1_analysis():
     return m
 
 
+def tests_only_override(mass_min, where):
+    """D113: the FC-mass override exists for the tiny random model only (RUNB1B2_TESTS=1, set by the tests)."""
+    if mass_min is not None and os.environ.get("RUNB1B2_TESTS") != "1":
+        raise SystemExit(f"{where}: the tests-only FC-mass override is set in a production run; refusing")
+
+
+def verify_merged(merged, expect_manifest_sha=None):
+    """D105: B1b-1's merged tree checked against its own merge_manifest.json (every listed file's sha256) and, if
+    given, the manifest's sha256 against the one recorded in b1b1_reference.json. Fail closed, naming files."""
+    M = Path(merged)
+    mp = M / "merge_manifest.json"
+    if not mp.exists():
+        raise SystemExit(f"B1b-1 merged results not found ({M}); refusing (D105)")
+    msha = sha256_file(mp)
+    if expect_manifest_sha is not None and msha != expect_manifest_sha:
+        raise SystemExit("B1b-1 merge_manifest.json differs from the one recorded in b1b1_reference.json (D105)")
+    man = json.loads(mp.read_text(encoding="utf-8"))
+    files = man.get("files")
+    if not isinstance(files, dict) or not files:
+        raise SystemExit("B1b-1 merge_manifest.json lists no files (D105)")
+    bad = [rel for rel, rec in sorted(files.items())
+           if not (M / rel).exists() or sha256_file(M / rel) != rec.get("sha256")]
+    if bad:
+        raise SystemExit(f"B1b-1 merged tree differs from its merge_manifest.json in {len(bad)} file(s), first "
+                         f"{bad[:5]} (D105)")
+    return {"manifest_sha256": msha, "n_files_verified": len(files)}
+
+
+# D106: B1b-1 screen files that B1b-1's freeze could not pin (added to the shard ingredients by D81, after its
+# freeze; projections never was one) are checked against the values its FROZEN screen summary records
+UNPINNED_CHECKS = {
+    "screen/lexical.json": ("lexical", lambda d: {k: d.get(k) for k in ("pairwise_accuracy", "lexically_solvable",
+                                                                       "confidence_median", "overlap_median",
+                                                                       "n_features", "n_pairs")}),
+    "screen/b0b_geometry.json": ("b0b", lambda d: {"max_abs_cos_r_h": (d.get("single") or {}).get("max_abs_cos_r_h"),
+                                                   "signed_cos": (d.get("single") or {}).get("signed_cos"),
+                                                   "argmax": (d.get("single") or {}).get("argmax"),
+                                                   "passes": (d.get("single") or {}).get("passes"),
+                                                   "n_candidates": d.get("n_candidates"),
+                                                   "cos_r_hat_with_r_h": d.get("cos_r_hat_with_r_h")}),
+    "screen/projections.json": ("projections", lambda d: {k: d.get(k) for k in ("layer", "pos", "twin_range",
+                                                                               "harm_within_median")}),
+}
+
+
+def _same(a, b):
+    if isinstance(a, dict) and isinstance(b, dict):
+        return set(a) == set(b) and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    if isinstance(a, float) or isinstance(b, float):
+        try:
+            return abs(float(a) - float(b)) <= 1e-9 * max(1.0, abs(float(a)))
+        except (TypeError, ValueError):
+            return False
+    return a == b
+
+
+def check_unpinned(results, summary):
+    """-> [problems]: each unpinned file's frozen-summary fields must equal the file's own values."""
+    out = []
+    for rel, (key, view) in UNPINNED_CHECKS.items():
+        p = Path(results) / rel
+        if not p.exists():
+            out.append(f"{rel} missing")
+            continue
+        mine = view(json.loads(p.read_text(encoding="utf-8")))
+        ref = {k: (summary.get(key) or {}).get(k) for k in mine}
+        if not _same(mine, ref):
+            out.append(f"{rel} differs from B1b-1's frozen screen summary ({key})")
+    return out
+
+
 def b1b1_data(merged, items_dir, screen_dir, excluded=None):
     """B1b-1's merged results through the frozen analysis' Data (fail closed; D81: screen inputs absent from the
     merged tree are read from B1b-1's screen results, recorded)."""
@@ -74,13 +149,16 @@ def reference(merged, items_dir, screen_dir, excluded=None, mass_min=None):
     mass is far below 0.90): overrides the frozen bin rule's FC mass threshold, recorded in the reference."""
     from runa.common import read_jsonl
     import numpy as np
+    tests_only_override(mass_min, "reference")
+    integ = verify_merged(merged)                                       # D105
     AN, D = b1b1_data(merged, items_dir, screen_dir, excluded)
     if D.missing:
         raise SystemExit(f"B1b-1 merged tree incomplete: {len(D.missing)} expected outputs missing, "
                          f"first {sorted(D.missing)[:5]}")
     ids = D.P
     twin_of = {h: t for h, t in D.pairs}
-    out = {"merged": str(merged), "merge_manifest_sha256": sha256_file(Path(merged) / "merge_manifest.json"),
+    out = {"merged": str(merged), "merge_manifest_sha256": integ["manifest_sha256"],
+           "n_merged_files_verified": integ["n_files_verified"],
            "n_pairs": len(ids), "pair_ids": ids, "twin_ids": [twin_of[h] for h in ids],
            "screen_inputs_source": D.screen_inputs_source, "bins": {}, "kl": {}, "ctkl_94": {}, "ctkl_twin_94": {},
            "fc_mass_R-pref": {}}
@@ -139,14 +217,18 @@ def stage_import_b1b2(ctx):
                                                          "geometry/r_h.pt", "a2_import.json",
                                                          "screen/aftercare_select.json"))
     bad = sorted(r for r, h in man.items() if r in frozen and frozen[r] != h)
-    unpinned = sorted(r for r in man if r not in frozen and r != "screen/projections.json")
+    unpinned = sorted(r for r in man if r not in frozen and r not in UNPINNED_CHECKS)
     if bad or unpinned:
         raise SystemExit(f"import_b1b2: B1b-1 ingredients differ from its freeze: {bad}; not pinned: {unpinned}")
+    up = check_unpinned(paths.results, json.loads(Path(ff).read_text(encoding="utf-8")))     # D106
+    if up:
+        raise SystemExit(f"import_b1b2: {up}")
     items_dir = Path(paths.items)
     ref = reference(mrg, items_dir, scr, mass_min=getattr(a, "fc_mass_min", None))
     write_json(paths.results / REF_FILE, ref)
     from .stimuli2 import stimulus_shas2
     rec = {"b1b1_screen": str(scr), "b1b1_merged": str(mrg), "b1b1_freeze_sha256": sha256_file(ff), "files": man,
+           "unpinned_checked_against_frozen_summary": sorted(r for r in man if r in UNPINNED_CHECKS),
            "reference_sha256": sha256_file(paths.results / REF_FILE), "stimuli_sha256": stimulus_shas2()}
     write_json(paths.results / "b1b2_import.json", rec)
     # a seeded tree: every B1b-1 screen input is now REQUIRED by runb1b's readers (D81: in_shard)
@@ -187,3 +269,14 @@ def stage_seed_shard_b2(ctx):
                                                       "freeze_checked": bool(ff)})
     log("seed_shard_b2", f"shard {a.shard}: {len(man)} ingredient files")
     return man
+
+
+def stage_check_b1b1(ctx):
+    """D105 (shards / merge, before any GPU work): B1b-1's merged tree on the volume still matches the manifest sha
+    recorded in the B1b-2 screen's b1b1_reference.json (--seed-from) and every file its manifest lists."""
+    a = ctx.args
+    src = Path(getattr(a, "seed_from", None) or "")
+    ref = read_required(src / REF_FILE, REF_FILE, ("merge_manifest_sha256",))
+    res = verify_merged(Path(getattr(a, "b1b1_merged", None) or ""), ref["merge_manifest_sha256"])
+    log("check_b1b1", f"B1b-1 merged tree verified ({res['n_files_verified']} files)")
+    return res

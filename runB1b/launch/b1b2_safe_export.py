@@ -22,6 +22,8 @@ member sub_family family_label reading label_joint joint decodability h7_label h
 tertile_flag margin_flag source_kind layer_key position b1b1_screen b1b1_merged merged probe_nulls pair_ids twin_ids
 val16_ids inlp_order construct_order ids_in_range_and_ok h6_nulls probe_arms base_arm drift family_state family_states
 b1b1_reference_sha256 b1b1_freeze_sha256 reference_sha256 merge_manifest_sha256 dirs_sha256
+b1b1_merge_manifest_sha256 gate_binding replies_sha256 unpinned_checked_against_frozen_summary manifest_sha256
+noise_model
 directions fc_mode family_dependence flag state probe_margins welfare h7_joint_h_hooked h6_joint_h_hooked
 h6_joint_refusal_full h6_welfare_h_hooked tertile_flag
 """.split())

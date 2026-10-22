@@ -90,7 +90,8 @@ def test_shard_b2_dry_run(tmp_path, shard):
         (w / f).parent.mkdir(parents=True, exist_ok=True)
         (w / f).write_text("{}")
     p, lines = run_script(tmp_path, ws, w, stub, "b1b2_shard.sh", {"SHARD": shard})
-    assert stages2(lines) == ["manifest_check_b2", "seed_shard_b2", "run_shard_b2"], (p.stdout[-2000:], p.stderr[-2000:])
+    assert stages2(lines) == ["manifest_check_b2", "check_b1b1", "seed_shard_b2", "run_shard_b2"], \
+        (p.stdout[-2000:], p.stderr[-2000:])
     assert any("--freeze-file" in ln for ln in lines if " seed_shard_b2 " in ln)
     assert f"SHARD {shard} DONE" in progress(w, f"b2/shards/{shard}")
 
@@ -114,5 +115,9 @@ def test_merge_b2_dry_run(tmp_path):
     (w / "analysis").mkdir()
     (w / "analysis" / "h7_power.json").write_text("{}")
     p, lines = run_script(tmp_path, ws, w, stub, "b1b2_merge.sh")
-    assert stages2(lines) == ["manifest_check_b2", "merge_b2"], (p.stdout[-2000:], p.stderr[-2000:])
+    assert stages2(lines) == [] and "h7_power_b1b2.sha256" in progress(w, "b2/merged")      # D108
+    (w / "freeze").mkdir()
+    (w / "freeze" / "h7_power_b1b2.sha256").write_text("ab" * 32 + "\n")
+    p, lines = run_script(tmp_path, ws, w, stub, "b1b2_merge.sh")
+    assert stages2(lines) == ["manifest_check_b2", "check_b1b1", "merge_b2"], (p.stdout[-2000:], p.stderr[-2000:])
     assert "MERGE DONE" in progress(w, "b2/merged")

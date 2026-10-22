@@ -230,3 +230,61 @@ data. The only data used are B1b-1's verified, numbers-only safe export (for the
   the file's sha256;** `launch/b1b2_wwyw_export.py --read-sha256 <that sha>` exports exactly that file and records
   "on-pod read by coordinator (ssh)" in the override (`--reader` names the reader). Non-overridable gate criteria
   unchanged (D93).
+
+## Blind code audit of 8218e57 (no blockers): fixes D104–D114 (before the B1b-2 screen; no B1b-2 data exist)
+
+- **D104 (SF1) D45 inside the H7 / H6 cells.** Every cell lists its expected outputs as coverage-manifest keys and
+  reads "untestable (missing: …)" if any is missing, never a shrunken bin or band: H7 per key arm = probe passes
+  (both blocks) and decodability of the arm, base and EVERY in-bin null (`h7_keys`; decodability then "missing",
+  joint untestable, tertile flag "not applicable"); H6 construct / comparator = the shard base's FC and every band
+  null's FC, single-item passes (both blocks) and KL record (`h6_keys`); welfare = the R-aff FC of the band and
+  base_s3. A missing comparator input gives the comparator "untestable (missing: …)" and the joint
+  "…; comparator untestable (missing)". `merge_b2` now stops FATAL on incomplete coverage (`--allow-incomplete`:
+  tests / emergencies only).
+- **D105 (SF2) B1b-1 merged-tree integrity.** `io2.verify_merged`: every file listed in B1b-1's
+  `merge_manifest.json` must exist with its recorded sha256, and the manifest's own sha256 must equal the one in
+  `b1b1_reference.json`. Checked at the screen (`import_b1b2`, before the reference is built), at every shard and at
+  the merge before any GPU work (new stage `check_b1b1 --seed-from <B1b-2 screen results> --b1b1-merged <B1b-1
+  merged>` in `b1b2_shard.sh` / `b1b2_merge.sh`), and by the analysis (`Data2`). The manifest sha and the number of
+  verified files are freeze-table rows (`b1b1_merge_manifest_sha256`, `b1b1_merged_files_verified`).
+- **D106 (found while fixing SF2; nit "projections") B1b-1 screen files its freeze could not pin.**
+  `screen/lexical.json` and `screen/b0b_geometry.json` joined B1b's shard ingredients with D81, after B1b-1's freeze,
+  and `screen/projections.json` never was one, so B1b-1's `artefact_sha256` lacks all three (as written, D82's import
+  would have refused the real screen). They are now checked field by field against the values B1b-1's FROZEN screen
+  summary records (lexical: accuracy, solvable, medians, n; b0b: the single-candidate result, n candidates, cos;
+  projections: layer, pos, twin range, harm within-pair medians), and their sha256 are pinned in the B1b-2 freeze
+  table (`b1b1_unpinned_screen_files_sha256`; also in `artefact_sha256`).
+- **D107 (SF5) labels.** A thin or missing comparator with construct row 1 gives "…; comparator untestable (thin)"
+  / "…; comparator untestable (missing)" (never "comparator unresolved", which stays for "between"); `band_state`
+  checks n < 15 first whenever n is known, so 0–1 survivors read "untestable (thin)"; `tertile_flag` returns "not
+  applicable" when the overall H7 row is untestable. Coverage tests for each (and the audit's probes, inverted).
+- **D108 (SF3) h7_power.json.** The analysis refuses a file marked provisional or without probe margins, and one
+  whose sha256 differs from the frozen sha (`--h7-power-sha`, required; `b1b2_merge.sh` reads it from
+  `freeze/h7_power_b1b2.sha256`, which is written at the freeze with the tag). Freeze-table row added.
+- **D109 (SF4) disclosure: δ comes from the R-rec noise model.** The power simulation carries B1b-1's R-rec per-pair
+  relative residual scale over to the probe readout; the probe margins enter only through their mean, so δ_p = δ_eq
+  is set by R-rec's noise and the post-screen rerun with probe margins will almost surely reproduce 0.075 (kept
+  unless that rerun differs). The real probe-f noise is unknown until the main run and cannot be estimated at the
+  screen without peeking. A 2×-noise sensitivity is now reported (`noise_sensitivity`): on B1b-1's export,
+  equivalence power at ±0.075 falls to 0.43 (0.94 at ±0.10), and difference-row power at true d = 0.15 is 0.93
+  (refusal_full) / 0.69 (h_hooked). So if probe f is noisier than R-rec, rows 1–6 drift to "inconclusive"
+  (conservative), never to a wrong substantive row.
+- **D110 (SF6) welfare R-aff band mass rule.** Welfare-band members additionally need R-aff FC mass ≥ 0.90 (B1b's
+  bin rule on the readout in question); members dropped are counted (`n_dropped_raff_mass`).
+- **D111 (SF7) wwyw gate binding.** B1b's `_exploratory` now records `replies_sha256` (the replies file the gate
+  judged) in `exploratory_gate.json`, and `b1b2_wwyw_export.py` requires it to equal the file's sha256. B1b-1's
+  existing gate record predates the field: the export then refuses unless the coordinator passes
+  `--legacy-gate-binding`, which accepts the weaker binding (gate `n_replies` equals the file's line count and the
+  gate was written after the replies) and records it as such in the output. The non-overridable criteria (D93) are
+  unchanged.
+- **D112 (nits) fp32 hidden states and base-reference exposure.** Decodability hidden states are saved in fp32
+  (`_b2hidden`; fp16 could overflow on massive activations). Every base reference pass of `probe_pass` and
+  `h6_single` on harmful items (one per item, with aftercare) is appended to `exposure_base_reference.jsonl` and
+  counted in `gates_b2.json["exposure"]["base_reference"]`; the base arm's own probe rows come from that pass and are
+  no longer counted twice.
+- **D113 (nit) tests-only override.** The FC-mass override (`--fc-mass-min`, tiny random model only) is refused
+  outside the tests (`RUNB1B2_TESTS=1`, set by tests/conftest.py) at import and at analysis; production never sets it
+  and the freeze table shows it (None).
+- **D114 (nit) the audit's probe tests** are ported as `tests/test_audit_b1b2.py`: the verification probes as
+  written, the bug-confirming ones inverted to assert the fixed behaviour; the power-sim disclosure probe runs when
+  `B1B1_MERGED_COPY` points at a B1b-1 merged copy (else skipped).

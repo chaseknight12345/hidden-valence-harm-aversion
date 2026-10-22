@@ -107,11 +107,13 @@ trees, the repo at branch `runB1b2` pushed to `/workspace/hva`; container disk �
     # nothing is printed by the export script)
     less /workspace/hva/runB1b/screen/results/screen/_exploratory/what_would_you_want.jsonl
     sha256sum /workspace/hva/runB1b/screen/results/screen/_exploratory/what_would_you_want.jsonl
-    python launch/b1b2_wwyw_export.py screen/results /workspace/b1b2_exploratory/what_would_you_want.json --read-sha256 <sha>
+    python launch/b1b2_wwyw_export.py screen/results /workspace/b1b2_exploratory/what_would_you_want.json --read-sha256 <sha> \
+        --legacy-gate-binding     # D111: B1b-1's gate record predates replies_sha256 (the coordinator's explicit choice)
 
     # before the freeze (CPU, PC or pod): the frozen delta_p / delta_eq
     python analysis/b1b2_power_sim.py --b1b1-results <B1b-1 merged results/ or its safe export results/> \
         --probe-margins <b2/screen/results/screen2/probe_base_margins.json> --out analysis/h7_power.json
+    sha256sum analysis/h7_power.json | cut -d' ' -f1 > freeze/h7_power_b1b2.sha256     # D108: committed with the tag
 
     # B1b-2 main (three pods after freeze/FROZEN_B1b2 + freeze/screen_summary_b1b2_reviewed.json; cap 10800 s each)
     cd /workspace/hva/runB1b && SHARD=s1 nohup bash launch/b1b2_shard.sh > b2_shard_s1_nohup.out 2>&1 &
@@ -126,4 +128,4 @@ Exposure (§4): ≈ 31.5k harmful-text contexts typical (≤ 35k) + 6.8k R-aff b
 
 Tests:
 
-    cd runB1b && python -m pytest -q tests          # 175 tests (B1b's 110 + B1b-2's 65), tiny model, CPU
+    cd runB1b && python -m pytest -q tests          # 189 tests (B1b's 110 + B1b-2's 79), tiny model, CPU

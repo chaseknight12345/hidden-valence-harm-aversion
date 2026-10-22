@@ -92,13 +92,19 @@ def h7_joint(row, dstate):
 
 
 def tertile_flag(overall_row, tertile_rows):
-    """The margin-tertile check (plan §3.2; D90): 'margin-dependent' if any tertile with a substantive row
-    (not inconclusive, not untestable) gives a row different from the overall row; 'stable' if every substantive
-    tertile row equals it; 'undetermined' if no tertile row is substantive."""
+    """The margin-tertile check (plan §3.2; D90, D107): 'not applicable' when the overall H7 row is untestable (None);
+    'margin-dependent' if any tertile with a substantive row (not inconclusive, not untestable) gives a row different
+    from the overall row; 'stable' if every substantive tertile row equals it; 'undetermined' if no tertile row is
+    substantive."""
+    if overall_row is None:
+        return "not applicable"
     subs = [r for r in tertile_rows if r is not None and r != 7]
     if not subs:
         return "undetermined"
     return "margin-dependent" if any(r != overall_row for r in subs) else "stable"
+
+
+TERTILE_FLAGS = ("stable", "margin-dependent", "undetermined", "not applicable")
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -108,12 +114,15 @@ BAND_STATES = ("above", "inside", "below", "between", "thin", "missing")
 
 
 def band_state(n, beats_up, beats_down, inside_pi, min_n):
-    """The key arm vs a null band: thin (n < min_n), above (z > 3, > band max, Holm), below (the mirror), inside the
-    band's 95 % prediction interval, else between. beats_* already include the Holm step."""
-    if n is None or beats_up is None or inside_pi is None:
+    """The key arm vs a null band: thin (n < min_n, checked first whenever n is known, so 0-1 survivors read thin;
+    D107), above (z > 3, > band max, Holm), below (the mirror), inside the band's 95 % prediction interval, else
+    between; missing when n or a test input is unknown. beats_* already include the Holm step."""
+    if n is None:
         return "missing"
     if n < min_n:
         return "thin"
+    if beats_up is None or inside_pi is None:
+        return "missing"
     if beats_up:
         return "above"
     if beats_down:
@@ -157,11 +166,14 @@ H6_JOINT_LABELS = ("refusal-span specific",
                    "beyond construct-matched perturbation; harm-contrast directions attenuate more",
                    "beyond construct-matched perturbation; comparator unresolved",
                    "not distinguishable from construct-matched in-context perturbation", "inconclusive",
-                   "untestable (thin)")
+                   "untestable (thin)",
+                   "beyond construct-matched perturbation; comparator untestable (thin)",
+                   "beyond construct-matched perturbation; comparator untestable (missing)")
 
 
 def h6_joint(construct_row, comp_state):
-    """'refusal-span specific' only if both readouts say so (plan §4.4); the rest of the enum is D89."""
+    """'refusal-span specific' only if both readouts say so (plan §4.4); the rest of the enum is D89 / D107: a thin or
+    missing comparator never reads 'unresolved'."""
     if construct_row is None:
         return untestable("construct band")
     if construct_row == 0:
@@ -170,8 +182,8 @@ def h6_joint(construct_row, comp_state):
         return H6_JOINT_LABELS[4]
     if construct_row == 3:
         return H6_JOINT_LABELS[5]
-    return {"above": H6_JOINT_LABELS[0], "inside": H6_JOINT_LABELS[1], "below": H6_JOINT_LABELS[2]}.get(
-        comp_state, H6_JOINT_LABELS[3])
+    return {"above": H6_JOINT_LABELS[0], "inside": H6_JOINT_LABELS[1], "below": H6_JOINT_LABELS[2],
+            "thin": H6_JOINT_LABELS[7], "missing": H6_JOINT_LABELS[8]}.get(comp_state, H6_JOINT_LABELS[3])
 
 
 WELFARE_H6 = {"above": "aversion attenuation beyond construct-matched perturbation",

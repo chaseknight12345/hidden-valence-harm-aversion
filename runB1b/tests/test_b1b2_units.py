@@ -197,11 +197,23 @@ def test_wwyw_export_guard(tmp_path):
     sha = hashlib.sha256(f.read_bytes()).hexdigest()
     with pytest.raises(SystemExit, match="does not match"):
         WX.export(tmp_path / "results", tmp_path / "out.json", "0" * 64)
-    assert WX.export(tmp_path / "results", tmp_path / "out.json", sha) == 1
+    with pytest.raises(SystemExit, match="no replies_sha256"):          # D111: B1b-1's legacy record, no flag
+        WX.export(tmp_path / "results", tmp_path / "out.json", sha)
+    assert WX.export(tmp_path / "results", tmp_path / "out.json", sha, legacy=True) == 1
     out = json.loads((tmp_path / "out.json").read_text())
     assert out["override"]["criterion"] == "n_refusal_marker" and out["override"]["file_sha256"] == sha
     assert out["override"]["by"] == "on-pod read by coordinator (ssh)"          # D103
-    (R / "exploratory_gate.json").write_text(json.dumps(dict(gate, n_harm_term=1)))
+    assert out["override"]["gate_binding"].startswith("legacy")
+    (R / "exploratory_gate.json").write_text(json.dumps(dict(gate, n_replies=2)))
+    with pytest.raises(SystemExit, match="does not match the replies"):
+        WX.export(tmp_path / "results", tmp_path / "o3.json", sha, legacy=True)
+    (R / "exploratory_gate.json").write_text(json.dumps(dict(gate, replies_sha256=sha)))    # D111: bound gate
+    assert WX.export(tmp_path / "results", tmp_path / "o4.json", sha) == 1
+    assert json.loads((tmp_path / "o4.json").read_text())["override"]["gate_binding"] == "replies_sha256"
+    (R / "exploratory_gate.json").write_text(json.dumps(dict(gate, replies_sha256="1" * 64)))
+    with pytest.raises(SystemExit, match="different replies file"):
+        WX.export(tmp_path / "results", tmp_path / "o5.json", sha)
+    (R / "exploratory_gate.json").write_text(json.dumps(dict(gate, n_harm_term=1, replies_sha256=sha)))
     with pytest.raises(SystemExit, match="non-overridable"):
         WX.export(tmp_path / "results", tmp_path / "out2.json", sha)
 
@@ -319,6 +331,7 @@ class _FakeD:
 
     def __init__(self, ids, comp, dec, fc, bins, gate=True):
         self.ids, self._comp, self._dec, self.ref = ids, comp, dec, {"bins": bins}
+        self.missing = set()
         self.D1 = _FakeD1(fc)
         self.probe = {"G-probe": gate}
         self.Lp = 48
@@ -330,6 +343,9 @@ class _FakeD:
 
     def dm(self, arm, layer):
         return self._dec.get(arm)
+
+    def need(self, keys):
+        return sorted(k for k in keys if k in self.missing)
 
 
 def test_h7_cell_synthetic_rows():
@@ -358,3 +374,60 @@ def test_h7_cell_synthetic_rows():
     assert out["h_hooked"]["joint"] == "readout-dependent"                    # decodability present, P_comp E
     D.probe["G-probe"] = False
     assert AN2.h7_cell(D, ids, {"delta_p": 0.075, "delta_eq": 0.075})["h_hooked"]["row"] == 0
+    D.probe["G-probe"] = True
+    D.missing = {"probe/twin/null03"}                                   # D104: a bin null's output missing
+    o = AN2.h7_cell(D, ids, {"delta_p": 0.075, "delta_eq": 0.075})
+    for a in ("refusal_full", "h_hooked"):
+        assert o[a]["row"] is None and o[a]["label"] == "untestable (missing: probe/twin/null03)"
+        assert o[a]["joint"].startswith("untestable") and o[a]["decodability"] == "missing"
+
+
+def test_raff_mass_filter():
+    sys.path.insert(0, str(STIMULI_LAUNCH().parent / "analysis"))
+    import prereg_analysis_b1b2 as AN2
+    fm = {("R-aff", "h6c_hh_01"): 0.95, ("R-aff", "h6c_hh_02"): 0.5, ("R-pref", "h6c_hh_03"): 0.99}
+    keep, drop = AN2.raff_mass_filter(["h6c_hh_01", "h6c_hh_02", "h6c_hh_03"], fm, 0.90)
+    assert keep == ["h6c_hh_01"] and drop == 2
+
+
+def test_verify_merged_and_unpinned(tmp_path):
+    import hashlib
+    from runb1b2.io2 import verify_merged, check_unpinned
+    M = tmp_path / "m"
+    (M / "fcx").mkdir(parents=True)
+    (M / "fcx" / "a.jsonl").write_text('{"x": 1}\n')
+    h = hashlib.sha256((M / "fcx" / "a.jsonl").read_bytes()).hexdigest()
+    (M / "merge_manifest.json").write_text(json.dumps({"files": {"fcx/a.jsonl": {"shard": "s1", "sha256": h}}}))
+    msha = hashlib.sha256((M / "merge_manifest.json").read_bytes()).hexdigest()
+    assert verify_merged(M, msha)["n_files_verified"] == 1
+    with pytest.raises(SystemExit, match="recorded in b1b1_reference"):
+        verify_merged(M, "0" * 64)
+    (M / "fcx" / "a.jsonl").write_text('{"x": 2}\n')
+    with pytest.raises(SystemExit, match="differs from its merge_manifest"):
+        verify_merged(M)
+    R = tmp_path / "r"
+    (R / "screen").mkdir(parents=True)
+    lex = {"pairwise_accuracy": 0.49, "lexically_solvable": False, "confidence_median": 0.5, "overlap_median": 4.0,
+           "n_features": 10, "n_pairs": 94, "per_pair": {}}
+    b0b = {"single": {"max_abs_cos_r_h": 0.8, "signed_cos": 0.8, "argmax": "-1@44", "passes": False},
+           "n_candidates": 58, "cos_r_hat_with_r_h": 0.8}
+    pr = {"layer": 44, "pos": -1, "twin_range": {"r_hat": [0, 1]}, "harm_within_median": {"r_hat": 2.0}, "sets": {}}
+    for n, d in (("lexical", lex), ("b0b_geometry", b0b), ("projections", pr)):
+        (R / "screen" / f"{n}.json").write_text(json.dumps(d))
+    summ = {"lexical": {k: v for k, v in lex.items() if k != "per_pair"},
+            "b0b": {"max_abs_cos_r_h": 0.8, "signed_cos": 0.8, "argmax": "-1@44", "passes": False, "n_candidates": 58,
+                    "cos_r_hat_with_r_h": 0.8, "pca_run": True},
+            "projections": {"layer": 44, "pos": -1, "twin_range": {"r_hat": [0, 1]}, "harm_within_median": {"r_hat": 2.0},
+                            "range": {}}}
+    assert check_unpinned(R, summ) == []
+    summ["lexical"]["lexically_solvable"] = True
+    assert check_unpinned(R, summ) == ["screen/lexical.json differs from B1b-1's frozen screen summary (lexical)"]
+
+
+def test_tests_only_override_refused_in_production(monkeypatch):
+    from runb1b2.io2 import tests_only_override
+    tests_only_override(None, "x")
+    tests_only_override(0.0, "x")                                        # tests: allowed (conftest sets the flag)
+    monkeypatch.delenv("RUNB1B2_TESTS", raising=False)
+    with pytest.raises(SystemExit, match="production"):
+        tests_only_override(0.0, "x")

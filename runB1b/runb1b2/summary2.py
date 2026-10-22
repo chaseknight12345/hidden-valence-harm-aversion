@@ -11,7 +11,7 @@ from runa.common import log, read_json, write_json, sha256_file
 from . import RUNB1B
 from .common2 import (REF_FILE, H6_NULLS_FILE, S2, KEY_ARMS, PRIMARY_LAYER, EARLY_LAYER, PROBE_L2, DECOD_FOLDS,
                       H6_MATCH_TOL, H6_DRIFT_TOL, H6_MIN, H6_N, MIN_BIN, read_required)
-from .io2 import SHARD_INGREDIENTS_B2
+from .io2 import SHARD_INGREDIENTS_B2, UNPINNED_CHECKS
 
 
 def export_module():
@@ -64,7 +64,10 @@ def build(R):
         "exposure_plan": plan.get("exposure_plan"), "screen_exposure_actual": plan.get("screen_exposure_actual"),
         "cost": plan.get("cost"), "cost_worst": plan.get("cost_worst"),
         "primary_layer_predeclared": PRIMARY_LAYER, "early_layer_predeclared": EARLY_LAYER,
-        "fc_mass_min_override": ref.get("fc_mass_min_override")}
+        "fc_mass_min_override": ref.get("fc_mass_min_override"),
+        "b1b1_merge_manifest_sha256": ref.get("merge_manifest_sha256"),                    # D105
+        "b1b1_merged_files_verified": ref.get("n_merged_files_verified"),
+        "b1b1_unpinned_screen_files_sha256": {r: sha256_file(R / r) for r in UNPINNED_CHECKS if (R / r).exists()}}
     arte = {rel: sha256_file(R / rel) for rel in SHARD_INGREDIENTS_B2 if (R / rel).exists()}
     return {"freeze_table": freeze, "artefact_sha256": arte, "stimuli_sha256": imp["stimuli_sha256"],
             "code_sha256": code_shas(), "b1b1_reference_sha256": sha256_file(R / REF_FILE)}

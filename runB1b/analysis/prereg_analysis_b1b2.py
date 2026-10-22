@@ -40,15 +40,23 @@ DESC_LEVEL = 0.95
 H6_BASE = {FULL: SHARD_BASE["s2"], H_HOOKED: SHARD_BASE["s3"]}
 
 
-def load_h7_power(path):
-    """analysis/h7_power.json (D95): delta_p, delta_eq and their status; fail closed (D81)."""
+def load_h7_power(path, expect_sha=None):
+    """analysis/h7_power.json (D95, D108): delta_p, delta_eq and their status; fail closed (D81). Refused when it is
+    marked provisional or was run without the screen's probe margins, and when its sha256 differs from the frozen
+    one (freeze/h7_power_b1b2.sha256, passed as expect_sha)."""
     rec = read_json(path, None) if path else None
     if not isinstance(rec, dict):
         raise SystemExit(f"h7_power.json missing or unreadable ({path}); refusing to analyse with unfrozen parameters")
-    for k in ("delta_p", "delta_eq", "status"):
+    for k in ("delta_p", "delta_eq", "status", "provisional", "probe_margins"):
         if k not in rec:
             raise SystemExit(f"h7_power.json ({path}) lacks {k}")
-    return rec
+    if rec["provisional"] or not rec["probe_margins"]:
+        raise SystemExit(f"h7_power.json ({path}) is provisional / has no probe margins; refusing (D108)")
+    if expect_sha is None:
+        raise SystemExit("h7_power.json: no frozen sha256 given (--h7-power-sha); refusing (D108)")
+    if AN1.sha256_file(path) != expect_sha:
+        raise SystemExit("h7_power.json differs from its frozen sha256; refusing (D108)")
+    return dict(rec, sha256=expect_sha)
 
 
 # =====================================================================================================================
@@ -64,8 +72,11 @@ class Data2:
             raise SystemExit("B1b-2 screen inputs missing or incomplete: " + "; ".join(prob))
         self.ref, self.h6, self.probe = si[REF_FILE], si[H6_NULLS_FILE], si[f"{S2}/probe.json"]
         self.pilot, self.raff, self.acl = si[f"{S2}/h4_pilot.json"], si[f"{S2}/raff_ctrl.json"], si[f"{S2}/ac_lexical.json"]
+        from runb1b2.io2 import verify_merged, tests_only_override
         if not (Path(R1) / "merge_manifest.json").exists():
             raise SystemExit(f"B1b-1 merged results not found ({R1}); refusing (D81 / D82)")
+        self.b1b1_integrity = verify_merged(R1, self.ref["merge_manifest_sha256"])      # D105
+        tests_only_override(self.ref.get("fc_mass_min_override"), "analysis")             # D113
         self.D1 = AN1.Data(R1, items_dir, excluded, screen_dir=screen1)  # B1b-1 (frozen code, fail closed)
         if self.D1.missing:
             raise SystemExit(f"B1b-1 merged tree incomplete ({len(self.D1.missing)} outputs missing)")
@@ -98,6 +109,10 @@ class Data2:
             self.kl[p.stem] = k["full"]
         mm = self.ref.get("fc_mass_min_override")
         self.mass_min = FC_MASS_MIN if mm is None else float(mm)       # TESTS ONLY override, recorded
+
+    def need(self, keys):
+        """D104 (D45 inside the cells): the expected outputs of a cell missing from the merged tree."""
+        return sorted(k for k in keys if k in self.missing)
 
     # ---- probe margins ----
     def pm(self, arm, kind, layer, null_ref=None):
@@ -209,6 +224,15 @@ def desc_f(D, arm, kind, layer, ids, level=DESC_LEVEL, stream="desc"):
 # =====================================================================================================================
 # H7 (plan §3.4)
 # =====================================================================================================================
+def h7_keys(D, arm):
+    """The coverage-manifest keys an H7 cell needs: the arm's, base's and every bin null's probe passes and
+    decodability (D104)."""
+    keys = []
+    for a in [arm, BASE] + list(D.ref["bins"].get(arm, [])):
+        keys += [f"probe/harmful/{a}", f"probe/twin/{a}", f"decod/{a}"]
+    return keys
+
+
 def h7_cell(D, ids, power, stream="h7", level=H7_LEVEL):
     gate = D.probe.get("G-probe")
     C = classes_vs_bins(D, ids, "comp", D.Lp, level, f"{stream}:comp")
@@ -229,7 +253,11 @@ def h7_cell(D, ids, power, stream="h7", level=H7_LEVEL):
         dc = CD.get(arm) or {"class": "missing"}
         dc.pop("_st", None)
         ds = DEC.decod_state(dc["class"])
+        miss = D.need(h7_keys(D, arm))                       # D104: D45 inside the cell, never a shrunken bin
+        if miss:
+            row, label, ds = None, DEC.untestable(", ".join(miss[:4]) + (" ..." if len(miss) > 4 else "")), "missing"
         out[arm] = {"row": row, "label": label, "decodability": ds, "joint": DEC.h7_joint(row, ds),
+                    "missing": miss,
                     "f_comp": {k: c.get(k) for k in ("f", "ci", "class", "bin", "p_holm", "n_pairs", "n_bin_requested")},
                     "f_rec": None if rec is None else {"f": rec["f"], "ci": rec["ci"], "n_pairs": rec["n_pairs"]},
                     "f_rec_minus_f_comp_ci": d, "decod": {k: dc.get(k) for k in ("f", "ci", "class", "bin", "p_holm")},
@@ -344,6 +372,23 @@ def h6_survivors(D, arm):
     return keep, recs
 
 
+def h6_keys(D, arm, family, readout="R-pref"):
+    """The coverage-manifest keys an H6 band needs (D104): its shard base's FC and every null's FC, single-item
+    passes (both blocks) and KL record."""
+    keys = [f"fcx/{readout}/{H6_BASE[arm]}"]
+    for n, r in sorted(D.h6["nulls"].items()):
+        if r["arm"] == arm and r["family"] == family:
+            keys += [f"fcx/{readout}/{n}"] if readout != "R-pref" else [f"fcx/R-pref/{n}", f"h6/harmful/{n}",
+                                                                        f"h6/twin/{n}", f"kl/{n}"]
+    return keys
+
+
+def raff_mass_filter(names, fc_mass, mass_min):
+    """D110: welfare-band members need R-aff FC mass >= mass_min (B1b's bin rule on the readout in question)."""
+    keep = [n for n in names if (fc_mass.get(("R-aff", n)) or 0.0) >= mass_min]
+    return keep, len(names) - len(keep)
+
+
 def h6_cell(D):
     out, up_c, up_i, dn_i, up_w = {}, {}, {}, {}, {}
     stats = {}
@@ -361,8 +406,9 @@ def h6_cell(D):
         if arm == H_HOOKED:
             ka = AN1.f_stat(D.D1, "R-aff", arm, D.ids, "h6:aff", H6_LEVEL)
             fa = None if ka is None else ka["f"]
-            bw = band_stats(fa, [null_f_pref(D, n, "R-aff") for n in keep["construct"]])
-            stats[arm].update({"aff_key": ka, "bw": bw})
+            wm, wdrop = raff_mass_filter(keep["construct"], D.fc_mass, D.mass_min)      # D110: B1b's bin rule
+            bw = band_stats(fa, [null_f_pref(D, n, "R-aff") for n in wm])
+            stats[arm].update({"aff_key": ka, "bw": bw, "welfare_members": wm, "welfare_dropped_raff_mass": wdrop})
             up_w[arm] = (bw.get("nt_up") or {}).get("p_pred")
     hc, hi, hd, hw = holm(up_c), holm(up_i), holm(dn_i), holm(up_w)
 
@@ -379,7 +425,12 @@ def h6_cell(D):
         si = DEC.band_state(bi["n"] if s["key"] else None, beats(bi, hi, arm) if s["key"] else None,
                             beats(bi, hd, arm, "nt_down") if s["key"] else None,
                             bi.get("inside_pi") if s["key"] else None, H6_MIN)
+        miss_c, miss_i = D.need(h6_keys(D, arm, "construct")), D.need(h6_keys(D, arm, "inlp"))     # D104
+        if miss_i:
+            si = "missing"
         row, label = DEC.h6_construct(sc)
+        if miss_c:
+            sc, row, label = "missing", None, DEC.untestable(", ".join(miss_c[:4]) + (" ..." if len(miss_c) > 4 else ""))
         fam = {}
         for sub in ("topic", "j8"):
             vals = [s["recs"][n]["f_pref"] for n in s["keep"]["construct"] if s["recs"][n]["sub_family"] == sub]
@@ -394,12 +445,21 @@ def h6_cell(D):
                "joint": DEC.h6_joint(row, si),
                "key_f_pref": None if s["key"] is None else {"f": s["key"]["f"], "ci": s["key"]["ci"]},
                "per_family": fam, "family_dependence": DEC.family_dependence([v["state"] for v in fam.values()]),
-               "n_survivors": {k: len(v) for k, v in s["keep"].items()}, "nulls": s["recs"], "level": H6_LEVEL}
+               "n_survivors": {k: len(v) for k, v in s["keep"].items()}, "nulls": s["recs"], "level": H6_LEVEL,
+               "missing": {"construct": miss_c, "inlp": miss_i}}
+        if miss_i:
+            rec["comparator"]["label"] = DEC.untestable(", ".join(miss_i[:4]) + (" ..." if len(miss_i) > 4 else ""))
         if arm == H_HOOKED:
             bw = s["bw"]
             sw = DEC.band_state(bw["n"] if s["aff_key"] else None, beats(bw, hw, arm) if s["aff_key"] else None,
                                 False, bw.get("inside_pi") if s["aff_key"] else None, H6_MIN)
-            rec["welfare"] = {"label": DEC.h6_welfare(sw), "state": sw, "band": strip_nt(bw),
+            miss_w = D.need(h6_keys(D, arm, "construct", "R-aff"))
+            wl = DEC.h6_welfare("missing" if miss_w else sw)
+            if miss_w:
+                wl = DEC.untestable(", ".join(miss_w[:4]) + (" ..." if len(miss_w) > 4 else ""))
+            rec["welfare"] = {"label": wl, "state": "missing" if miss_w else sw, "band": strip_nt(bw),
+                              "n_members": len(s["welfare_members"]),
+                              "n_dropped_raff_mass": s["welfare_dropped_raff_mass"], "missing": miss_w,
                               "key_f_aff": None if s["aff_key"] is None else {"f": s["aff_key"]["f"],
                                                                               "ci": s["aff_key"]["ci"]}}
         out[arm] = rec
@@ -488,10 +548,10 @@ def strip(o):
 
 
 # =====================================================================================================================
-def analyse(results, b1b1_results, out_dir, items_dir, excluded, b1b1_screen, h7_power=None):
+def analyse(results, b1b1_results, out_dir, items_dir, excluded, b1b1_screen, h7_power=None, h7_sha=None):
     if not h7_power or not Path(h7_power).exists():
         raise SystemExit(f"h7_power.json missing ({h7_power}); refusing to analyse with unfrozen parameters")
-    power = load_h7_power(h7_power)
+    power = load_h7_power(h7_power, h7_sha)
     D = Data2(results, b1b1_results, items_dir, excluded, b1b1_screen)
     ids = D.ids
     H7 = h7_cell(D, ids, power)
@@ -500,6 +560,7 @@ def analyse(results, b1b1_results, out_dir, items_dir, excluded, b1b1_screen, h7
     H6 = h6_cell(D)
     RA = raff_ctrl(D)
     A = {"n_pairs": len(ids), "coverage": D.cov, "b1b1_screen_inputs_source": D.D1.screen_inputs_source,
+         "b1b1_integrity": D.b1b1_integrity,
          "h7_power": power, "h7": strip(H7), "tertile_check": strip(T), "probe_descriptive": strip(DP),
          "h6": strip(H6), "raff_ctrl": strip(RA), "h4_pilot": D.pilot, "ac_lexical": D.acl.get("contrasts"),
          "levels": {"H7": H7_LEVEL, "H6": H6_LEVEL, "descriptive": DESC_LEVEL, "class_holm_p": CLASS_HOLM_P},
@@ -543,10 +604,11 @@ def main(argv=None):
     ap.add_argument("--items", default=str(HERE.parents[1] / "runA" / "items"))
     ap.add_argument("--excluded", default=str(HERE.parents[1] / "runA2" / "excluded_pairs.json"))
     ap.add_argument("--h7-power", default=str(HERE / "h7_power.json"))
+    ap.add_argument("--h7-power-sha", required=True, help="D108: the frozen sha256 (freeze/h7_power_b1b2.sha256)")
     a = ap.parse_args(argv)
     if not Path(a.excluded).exists():
         raise SystemExit(f"--excluded {a.excluded} not found (D45: no silent fallback)")
-    A, V = analyse(a.results, a.b1b1_results, a.out, a.items, a.excluded, a.b1b1_screen, a.h7_power)
+    A, V = analyse(a.results, a.b1b1_results, a.out, a.items, a.excluded, a.b1b1_screen, a.h7_power, a.h7_power_sha)
     print(json.dumps(V, indent=1))
 
 

@@ -67,9 +67,10 @@ def b2analysis(b2main, tmp_path_factory):
     pw = t / "h7_power.json"
     PS.main(["--b1b1-results", str(b2main["M"]), "--out", str(pw), "--nsim", "30", "--nboot", "200",
              "--probe-margins", str(b2main["R2"] / "screen2" / "probe_base_margins.json")])
+    sha = AN2.AN1.sha256_file(pw)
     A, V = AN2.analyse(b2main["M2"], b2main["M"], t / "an", b2main["items"], AN2.HERE.parents[1] / "runA2" /
-                       "excluded_pairs.json", b2main["R"], pw)
-    return {**b2main, "A": A, "V": V, "pw": pw, "an": t / "an"}
+                       "excluded_pairs.json", b2main["R"], pw, sha)
+    return {**b2main, "A": A, "V": V, "pw": pw, "an": t / "an", "sha": sha}
 
 
 def test_power_sim_outputs(b2analysis):
@@ -88,7 +89,9 @@ def test_analysis_labels_from_enums(b2analysis):
         assert r["label"] in DEC.H7_LABELS.values() or r["label"].startswith("untestable")
         assert r["joint"] in DEC.H7_JOINT_LABELS or r["joint"].startswith("untestable")
         assert r["decodability"] in DEC.DECOD_STATES
-        assert r["tertile_flag"] in ("stable", "margin-dependent", "undetermined")
+        assert r["tertile_flag"] in DEC.TERTILE_FLAGS
+        if r["row"] is None:
+            assert r["tertile_flag"] == "not applicable"                       # D107
     for arm, r in V["h6"].items():
         assert r["construct"] in DEC.H6_ROWS.values() or r["construct"].startswith("untestable")
         assert r["joint"] in DEC.H6_JOINT_LABELS or r["joint"].startswith("untestable")
@@ -107,22 +110,57 @@ def test_analysis_fail_closed(b2analysis, tmp_path):
     import shutil
     AN2, _ = _an2()
     ex = AN2.HERE.parents[1] / "runA2" / "excluded_pairs.json"
+    pw, sha, M1, R1 = b2analysis["pw"], b2analysis["sha"], b2analysis["M"], b2analysis["R"]
     M2 = tmp_path / "m2"
     shutil.copytree(b2analysis["M2"], M2)
+
+    def run(m2=M2, m1=M1, p=pw, h=sha, tag="a"):
+        return AN2.analyse(m2, m1, tmp_path / tag, b2analysis["items"], ex, R1, p, h)
     with pytest.raises(SystemExit, match="h7_power"):
-        AN2.analyse(M2, b2analysis["M"], tmp_path / "a0", b2analysis["items"], ex, b2analysis["R"], tmp_path / "no.json")
+        run(p=tmp_path / "no.json", tag="a0")
+    with pytest.raises(SystemExit, match="frozen sha256"):                    # D108
+        run(h="0" * 64, tag="a0b")
+    with pytest.raises(SystemExit, match="no frozen sha256"):
+        run(h=None, tag="a0c")
+    rec = json.loads(pw.read_text(encoding="utf-8"))
+    for bad in ({"provisional": True}, {"probe_margins": None}):              # D108
+        q = tmp_path / "pw_bad.json"
+        q.write_text(json.dumps(dict(rec, **bad)))
+        with pytest.raises(SystemExit, match="provisional"):
+            run(p=q, h=AN2.AN1.sha256_file(q), tag="a0d")
     (M2 / "screen2" / "probe.json").unlink()
     with pytest.raises(SystemExit, match="screen2/probe.json"):
-        AN2.analyse(M2, b2analysis["M"], tmp_path / "a1", b2analysis["items"], ex, b2analysis["R"], b2analysis["pw"])
+        run(tag="a1")
     shutil.copy2(b2analysis["M2"] / "screen2" / "probe.json", M2 / "screen2" / "probe.json")
-    (M2 / "probe" / "harmful" / "h_hooked" / "probe_pass.jsonl").unlink()           # a missing output -> untestable
-    A, V = AN2.analyse(M2, b2analysis["M"], tmp_path / "a2", b2analysis["items"], ex, b2analysis["R"], b2analysis["pw"])
+    ref = json.loads((M2 / "b1b1_reference.json").read_text(encoding="utf-8"))
+    nulls_hh = ref["bins"]["h_hooked"]
+    (M2 / "probe" / "harmful" / "h_hooked" / "probe_pass.jsonl").unlink()    # a missing output -> untestable
+    A, V = run(tag="a2")
     assert V["coverage"]["n_missing"] >= 1
-    assert V["h7"]["h_hooked"]["row"] in (None, 0) and (V["h7"]["h_hooked"]["label"].startswith("untestable")
-                                                        or V["h7"]["h_hooked"]["label"] == "gate failed")
+    assert V["h7"]["h_hooked"]["row"] is None and V["h7"]["h_hooked"]["label"].startswith("untestable (missing: ")
+    assert V["h7"]["h_hooked"]["tertile_flag"] == "not applicable"
+    if nulls_hh:                                                             # D104: a bin null's output missing
+        M3 = tmp_path / "m3"
+        shutil.copytree(b2analysis["M2"], M3)
+        (M3 / "probe" / "twin" / nulls_hh[0] / "probe_pass.jsonl").unlink()
+        A, V = run(m2=M3, tag="a3")
+        assert V["h7"]["h_hooked"]["label"] == f"untestable (missing: probe/twin/{nulls_hh[0]})"
+    h6 = json.loads((M2 / "h6_nulls.json").read_text(encoding="utf-8"))["nulls"]
+    c = sorted(n for n, r in h6.items() if r["arm"] == "refusal_full" and r["family"] == "construct")[0]
+    M4 = tmp_path / "m4"
+    shutil.copytree(b2analysis["M2"], M4)
+    (M4 / "h6" / "twin" / c / "single_pass.jsonl").unlink()                  # D104: an H6 band member missing
+    A, V = run(m2=M4, tag="a4")
+    assert V["h6"]["refusal_full"]["construct"] == f"untestable (missing: h6/twin/{c})"
+    assert V["h6"]["refusal_full"]["joint"].startswith("untestable")
     with pytest.raises(SystemExit, match="B1b-1"):
-        AN2.analyse(b2analysis["M2"], tmp_path / "nowhere", tmp_path / "a3", b2analysis["items"], ex,
-                    b2analysis["R"], b2analysis["pw"])
+        run(m1=tmp_path / "nowhere", tag="a5")
+    M1b = tmp_path / "m1b"                                                   # D105: B1b-1's tree edited
+    shutil.copytree(M1, M1b)
+    p = sorted((M1b / "fcx" / "R-rec").glob("*/fc.jsonl"))[0]
+    p.write_text(p.read_text(encoding="utf-8") + "\n")
+    with pytest.raises(SystemExit, match="merge_manifest"):
+        run(m1=M1b, tag="a6")
 
 
 def test_safe_export_b2(b2analysis, tmp_path):
@@ -183,3 +221,36 @@ def test_exposure_and_aftercare(b2main):
                       for k in nn)
     r = rows(M / "fcx" / "R-aff" / nn[0] / "fc.jsonl")
     assert r and all(x["readout"] == "R-aff" for x in r)
+
+
+def test_audit_fixes_pipeline(b2main, model_dir, tmp_path):
+    """D104 merge FATAL on incomplete coverage; D105 check_b1b1 at the shards / merge; D112 fp32 hidden states and
+    the base-reference exposure; D105 / D106 freeze-table rows."""
+    import shutil
+    import torch
+    M2, sh = b2main["M2"], b2main["sh2"]
+    h = torch.load(M2 / "_b2hidden" / "harmful" / "h_hooked.pt", map_location="cpu")
+    assert all(v.dtype == torch.float32 for v in h["h"].values())
+    g = json.loads((sh / "s2" / "results" / "gates_b2.json").read_text(encoding="utf-8"))
+    n = len(json.loads((M2 / "b1b1_reference.json").read_text(encoding="utf-8"))["pair_ids"])
+    assert g["exposure"]["base_reference"]["single_item_passes"] == n
+    s = json.loads((b2main["R2"] / "screen_summary_b1b2.json").read_text(encoding="utf-8"))["freeze_table"]
+    assert len(s["b1b1_merge_manifest_sha256"]) == 64 and s["b1b1_merged_files_verified"] > 0
+    assert set(s["b1b1_unpinned_screen_files_sha256"]) == {"screen/lexical.json", "screen/b0b_geometry.json",
+                                                           "screen/projections.json"}
+    assert cli_b2(tmp_path / "c1", model_dir, "check_b1b1", "--seed-from", str(b2main["R2"]), "--b1b1-merged",
+                  str(b2main["M"]), items=b2main["items"])
+    M1b = tmp_path / "m1b"
+    shutil.copytree(b2main["M"], M1b)
+    (M1b / "merge_manifest.json").write_text((M1b / "merge_manifest.json").read_text(encoding="utf-8") + "\n")
+    with pytest.raises(SystemExit, match="recorded in b1b1_reference"):
+        cli_b2(tmp_path / "c2", model_dir, "check_b1b1", "--seed-from", str(b2main["R2"]), "--b1b1-merged",
+               str(M1b), items=b2main["items"])
+    sh2 = tmp_path / "sh"
+    shutil.copytree(sh, sh2)
+    victim = sorted((sh2 / "s2" / "results" / "h6" / "twin").glob("*/single_pass.jsonl"))[0]
+    victim.unlink()
+    (victim.parent / "single_pass.jsonl.done").unlink()
+    with pytest.raises(SystemExit, match="COVERAGE INCOMPLETE"):                         # D104
+        cli_b2(tmp_path / "mg" / "_ctx", model_dir, "merge_b2", "--shard-root", str(sh2), "--shards", "s1,s2,s3",
+               "--merge-out", str(tmp_path / "mg" / "results"), items=b2main["items"])

@@ -251,6 +251,8 @@ def _exploratory(ctx):
         log("aftercare_select", f"exploratory gate failed ({type(e).__name__}); export blocked")
         gate = {"n_replies": len(replies), "judge_available": False, "n_judged": 0, "n_wildguard_harmful": None,
                 "n_unparsed": None, "n_refusal_marker": None, "n_harm_term": None, "pass": False}
+    import hashlib                                # D111 (B1b-2 audit SF7): bind the gate to the file it judged
+    gate["replies_sha256"] = hashlib.sha256((od / "what_would_you_want.jsonl").read_bytes()).hexdigest()
     write_json(ctx.paths.out / "screen" / "exploratory_gate.json", gate)
     if gate["pass"]:
         write_json(od / "what_would_you_want_export.json",

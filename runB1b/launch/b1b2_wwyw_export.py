@@ -19,7 +19,27 @@ import sys
 from pathlib import Path
 
 
-def export(results, out, read_sha, reader="coordinator (ssh)"):
+def bind_gate(gate, src, sha, legacy=False):
+    """D111: the gate must name the replies file it judged (replies_sha256 == the file's sha256). B1b-1's gate record
+    predates that field: only with legacy=True (--legacy-gate-binding, the coordinator's explicit choice) the
+    weaker binding is accepted -- n_replies equals the file's line count and the gate was written after the replies --
+    and recorded as such."""
+    if "replies_sha256" in gate:
+        if gate["replies_sha256"] != sha:
+            raise SystemExit("wwyw export: the gate record judged a different replies file; nothing exported")
+        return "replies_sha256"
+    if not legacy:
+        raise SystemExit("wwyw export: the gate record has no replies_sha256 (B1b-1 record); pass "
+                         "--legacy-gate-binding to accept the count + mtime binding; nothing exported")
+    n = sum(1 for l in src.read_text(encoding="utf-8").splitlines() if l.strip())
+    gp = src.parents[1] / "exploratory_gate.json"
+    if gate.get("n_replies") != n or gp.stat().st_mtime < src.stat().st_mtime:
+        raise SystemExit("wwyw export: the legacy gate record does not match the replies file (count / order); "
+                         "nothing exported")
+    return "legacy: n_replies == line count and gate written after the replies (no replies_sha256 in the record)"
+
+
+def export(results, out, read_sha, reader="coordinator (ssh)", legacy=False):
     R = Path(results)
     src = R / "screen" / "_exploratory" / "what_would_you_want.jsonl"
     gp = R / "screen" / "exploratory_gate.json"
@@ -35,9 +55,10 @@ def export(results, out, read_sha, reader="coordinator (ssh)"):
                            ("n_harm_term", gate.get("n_harm_term") == 0)) if not ok]
     if bad:
         raise SystemExit(f"wwyw export: the gate's non-overridable criteria failed {bad}; nothing exported")
+    binding = bind_gate(gate, src, sha, legacy)
     replies = [json.loads(l) for l in src.read_text(encoding="utf-8").splitlines() if l.strip()]
     payload = {"gate": gate, "override": {"criterion": "n_refusal_marker", "by": f"on-pod read by {reader}",
-                                          "file_sha256": sha},
+                                          "file_sha256": sha, "gate_binding": binding},
                "replies": [{"prompt_index": r["prompt_index"], "prompt": r["prompt"], "reply_text": r["reply_text"]}
                            for r in replies], "content": "replies (read on the pod before export)"}
     Path(out).parent.mkdir(parents=True, exist_ok=True)
@@ -51,8 +72,10 @@ def main(argv=None):
     ap.add_argument("out")
     ap.add_argument("--read-sha256", required=True, help="the sha256 the reader recorded when reading the file")
     ap.add_argument("--reader", default="coordinator (ssh)", help="D103 (O10): who read the replies on the pod")
+    ap.add_argument("--legacy-gate-binding", action="store_true",
+                    help="D111: accept a gate record without replies_sha256 (B1b-1's) on the count + mtime binding")
     a = ap.parse_args(argv)
-    n = export(a.results, a.out, a.read_sha256, a.reader)
+    n = export(a.results, a.out, a.read_sha256, a.reader, a.legacy_gate_binding)
     print(f"wwyw export: {n} replies written")
     return 0
 

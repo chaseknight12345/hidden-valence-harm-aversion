@@ -12,6 +12,8 @@ B1B = Path(__file__).resolve().parents[1]
 if str(B1B) not in sys.path:
     sys.path.insert(0, str(B1B))
 import runb1b  # noqa: E402
+import os  # noqa: E402
+os.environ["RUNB1B2_TESTS"] = "1"          # D113: the tests-only FC-mass override is allowed in the tests only
 
 _spec = importlib.util.spec_from_file_location("runb1_tests_conftest_b1b", runb1b.RUNB1_DIR / "tests" / "conftest.py")
 b1c = importlib.util.module_from_spec(_spec)

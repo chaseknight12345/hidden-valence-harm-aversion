@@ -13,6 +13,9 @@ paired-bootstrap CI of d = f_rec - f_comp is recomputed per simulation.
              0.8 on BOTH key arms at the worse rho; none -> 0.10 and status 'descriptive' (row 6 then flagged).
   delta_p  = delta_eq (one margin for the difference and equivalence rows, as B1b's delta; OPEN DECISION O1);
              the power of the difference rows at true d = 0.05 ... 0.20 is reported.
+D109 (audit SF4, disclosure): the probe margins enter only through their mean (the noise is R-rec's relative
+residual scale carried over), so delta is set by B1b-1's R-rec noise model and the post-screen rerun with probe
+margins will almost surely reproduce the provisional 0.075; a 2x-noise sensitivity is reported beside it.
 MIN_BIN feasibility (descriptive): the in-bin null counts of the key arms (B1b-1's frozen bin rule), and P(beats:
 z > 3 and above the bin max) of a key arm at true f over a grid against a normal null distribution with the B1b-1
 in-bin nulls' R-rec f mean / sd (a proxy: probe nulls are new), for the bin sizes and for H6 at n = 15 and 18.
@@ -111,7 +114,7 @@ def boot_idx(n, nboot, rng):
     return rng.integers(0, n, size=(nboot, n))
 
 
-def sim_h7(data, ids, probe_base, nsim, nboot, rho, d_true, level, seed):
+def sim_h7(data, ids, probe_base, nsim, nboot, rho, d_true, level, seed, noise_mult=1.0):
     """-> {arm: array of (d CI lo, d CI hi, f_comp CI lo)} over simulations."""
     rng = np.random.default_rng([seed, int(rho * 100), int(round(d_true * 1000)) + 1000])
     out = {}
@@ -122,7 +125,7 @@ def sim_h7(data, ids, probe_base, nsim, nboot, rho, d_true, level, seed):
         f_rec = 1 - ma.mean() / mb.mean()
         res = ma - (1 - f_rec) * mb
         zr = (res - res.mean()) / (res.std() or 1.0)
-        sig = res.std() / mb.mean() * P.mean()
+        sig = noise_mult * res.std() / mb.mean() * P.mean()
         f_true = f_rec - d_true
         rec = []
         for _ in range(nsim):
@@ -175,6 +178,12 @@ def run(R, excluded, probe_margins=None, nsim=400, nboot=2000, seed=SEED, grid=D
         diff_power[str(d)] = {a: float(np.mean(s[a][:, 0] > d_p)) for a in KEY_ARMS}
         s2 = sim_h7(data, ids, probe_base, nsim, nboot, 0.0, -d, H7_LEVEL, seed)
         diff_power[str(-d)] = {a: float(np.mean(s2[a][:, 1] < -d_p)) for a in KEY_ARMS}
+    sens = {}                                  # D109: the probe-f noise is unknown before the main run; 2x R-rec's
+    s2x = sim_h7(data, ids, probe_base, nsim, nboot, 0.0, 0.0, H7_LEVEL, seed, noise_mult=2.0)
+    sens["equivalence_power_2x_noise"] = {str(g): min(float(np.mean((s2x[a][:, 0] >= -g) & (s2x[a][:, 1] <= g)))
+                                                      for a in KEY_ARMS) for g in grid}
+    s2d = sim_h7(data, ids, probe_base, nsim, nboot, 0.0, 0.15, H7_LEVEL, seed, noise_mult=2.0)
+    sens["difference_power_2x_noise_d0.15"] = {a: float(np.mean(s2d[a][:, 0] > d_p)) for a in KEY_ARMS}
     mb = np.array([data["base"][i] for i in ids])
     frec = {a: float(1 - np.mean([data[a][i] for i in ids]) / mb.mean()) for a in KEY_ARMS}
     feas = {}
@@ -189,7 +198,10 @@ def run(R, excluded, probe_margins=None, nsim=400, nboot=2000, seed=SEED, grid=D
     return {"delta_p": d_p, "delta_eq": d_eq, "status": status, "grid": list(grid), "power_min": POWER_MIN,
             "equivalence_power_min_over_arms_and_rho": {str(k): v for k, v in eq_power.items()},
             "difference_power_at_delta_p": diff_power, "f_rec_b1b1": frec, "n_pairs": len(ids),
-            "provisional": provisional, "probe_margins": str(probe_margins) if probe_margins else None,
+            "provisional": provisional, "noise_sensitivity": sens,
+            "noise_model": "probe-f noise taken from B1b-1's R-rec per-pair residual scale (relative to the base "
+                           "mean); the probe margins enter only through their mean, so delta hardly depends on "
+                           "them (D109)", "probe_margins": str(probe_margins) if probe_margins else None,
             "nsim": nsim, "nboot": nboot, "seed": seed, "level": H7_LEVEL,
             "min_bin": {"bins": {a: bins[a] for a in KEY_ARMS}, "feasibility": feas, "min_bin": MIN_BIN,
                         "h6_min": H6_MIN, "h6_n": H6_N},

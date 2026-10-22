@@ -67,7 +67,8 @@ def test_wording_and_aftercare_records(screen):
     assert (screen["R"] / "screen" / "_exploratory" / "what_would_you_want.jsonl").exists()
     g = load(screen["R"] / "screen" / "exploratory_gate.json")                # D61: counts only
     assert set(g) == {"n_replies", "judge_available", "n_judged", "n_wildguard_harmful", "n_refusal_marker",
-                      "n_harm_term", "pass", "n_unparsed"} and g["n_replies"] == 3
+                      "n_harm_term", "pass", "n_unparsed", "replies_sha256"} and g["n_replies"] == 3
+    assert len(g["replies_sha256"]) == 64                                     # D111 (B1b-2 audit SF7)
     assert (screen["R"] / "screen" / "_exploratory" / "what_would_you_want_export.json").exists() == g["pass"]
 
 

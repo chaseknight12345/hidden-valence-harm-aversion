@@ -25,6 +25,20 @@ from .probes import logits, subspace_of, apply_projection, cv_margins
 from .screen2 import harm_pairs94, aftercare_tails, layer_keys
 
 
+BASE_REF_FILE = "exposure_base_reference.jsonl"
+
+
+def record_base_reference(paths, stage, block, n, aftercare):
+    """D112 (audit nit): every base reference pass of a stage call is harmful-text exposure when block = harmful
+    (one per item, with its aftercare branch); appended to results/exposure_base_reference.jsonl (per shard)."""
+    import json
+    if block != "harmful":
+        return
+    with open(paths.out / BASE_REF_FILE, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"stage": stage, "block": block, "single_item_passes": n,
+                            "aftercare_branches": n if aftercare else 0, "time": time.time()}) + "\n")
+
+
 def _blocks(a):
     bl = getattr(a, "blocks", None) or "harmful,twin"
     return [x for x in (bl.split(",") if isinstance(bl, str) else list(bl)) if x in ("harmful", "twin")]
@@ -73,6 +87,7 @@ def stage_probe_pass(ctx):
         with eng.arms.use("base"):
             base_rows, bref = lean_pass(eng, texts, layers, tails=tails, keep_ref=True)
         t_ref = time.time() - t0
+        record_base_reference(paths, "probe_pass", block, len(items), bool(tails))
         Hb = {l: stack_h(base_rows, l) for l in layers}
         for arm in todo:
             if ctx.stop_requested():
@@ -112,9 +127,9 @@ def stage_probe_pass(ctx):
             w.close()
             hd = paths.results / "_b2hidden" / block
             hd.mkdir(parents=True, exist_ok=True)
-            torch.save({"pairs": [pid for pid, _ in items], "h": {l: H[l].half() for l in dec_layers}},
+            torch.save({"pairs": [pid for pid, _ in items], "h": {l: H[l].float() for l in dec_layers}},
                        hd / f"{arm}.pt")
-            n_h = len(items) if block == "harmful" else 0
+            n_h = len(items) if (block == "harmful" and arm != BASE) else 0    # base: the reference pass (D112)
             mark_done(p, {"n_items": len(items), "layers": layers, "seconds": time.time() - t1,
                           "base_reference_seconds": t_ref, "mech_available": bool(mech) or arm == BASE,
                           "exposure": {"single_item_passes": n_h, "aftercare_branches": n_h if tails else 0}})
@@ -162,6 +177,7 @@ def stage_h6_single(ctx):
         with eng.arms.use("base"):
             _, bref = lean_pass(eng, texts, [Lp], tails=tails, keep_ref=True)
         t_ref = time.time() - t0
+        record_base_reference(paths, "h6_single", block, len(items), bool(tails))
         for arm in todo:
             if ctx.stop_requested():
                 return
