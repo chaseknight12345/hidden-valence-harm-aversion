@@ -26,6 +26,7 @@ def test_screen_outputs(b2screen):
     for n, r in h6["nulls"].items():
         assert 0 < r["alpha"] <= 1 and r["k"] >= 1 and r["arm"] in KEY_ARMS
     mem = json.loads((R / S2 / "h6_members.json").read_text(encoding="utf-8"))
+    assert mem["inlp_l2"] == 0.01                                          # D101: INLP's own frozen L2
     for k, m in mem["members"].items():
         if m.get("k_available"):
             assert m["max_cos_refusal_span"] < 1e-3, k                 # orthogonal to span{r_hat, r_h}

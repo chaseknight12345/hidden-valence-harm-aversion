@@ -81,13 +81,17 @@ def fit_logistic64(X, y, l2=PROBE_L2, iters=PROBE_ITERS):
     return w.detach(), float(b.detach())
 
 
-def inlp(X, y, Q0, k, l2=PROBE_L2, iters=PROBE_ITERS, Xv=None, yv=None, min_auc=0.60, min_acc=0.55):
-    """k INLP directions (rows, orthonormal, orthogonal to span(Q0)) and per-iteration numbers (D86). Each iteration:
-    features projected off the current span, re-normalised to unit mean norm and centred; the frozen-L2 logistic probe
-    (P_comp's recipe, float64, fit_logistic64); its unit weight joins the span. The first direction is P_comp's
-    weight direction on these data. Stops early (fewer rows) when the weight vanishes, when the probe's HELD-OUT AUC
-    (Xv, yv given: the direction no longer carries generalisable signal) falls below min_auc, or, without held-out
-    data, when its training accuracy falls to min_acc. -> (dirs or None, [{"train_acc", "heldout_auc"}])."""
+def inlp(X, y, Q0, k, l2=None, iters=PROBE_ITERS, Xv=None, yv=None, min_auc=0.60, min_acc=0.55):
+    """k INLP directions (rows, orthonormal, orthogonal to span(Q0)) and per-iteration numbers (D86, D101). Each
+    iteration: features projected off the current span, re-normalised to unit mean norm and centred; a logistic probe
+    at INLP's own frozen L2 (common2.INLP_L2 = 0.01, D101: a construction step, not a readout; float64,
+    fit_logistic64); its unit weight joins the span. Stops early (fewer rows) when the weight vanishes, when the
+    probe's HELD-OUT AUC (Xv, yv given: the direction no longer carries generalisable signal) falls below min_auc,
+    or, without held-out data, when its training accuracy falls to min_acc.
+    -> (dirs or None, [{"train_acc", "heldout_auc"}])."""
+    if l2 is None:
+        from .common2 import INLP_L2
+        l2 = INLP_L2
     X = X.detach().float().cpu()
     y = y.detach().float().cpu()
     Q = Q0.float().cpu() if Q0 is not None else None

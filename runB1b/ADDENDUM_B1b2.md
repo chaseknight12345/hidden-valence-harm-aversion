@@ -1,7 +1,7 @@
 # Run B1b-2 pre-registration addendum (status: DRAFT, not frozen; tag `prereg-runB1b-2` after the freeze review)
 
 Spec: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening, D82–D96 written before the
-B1b-2 screen, open decisions O1–O10). Code: `runB1b/runb1b2/`, `runB1b/analysis/*b1b2*`, `runB1b/launch/*b2*` on branch
+B1b-2 screen, the coordinator's rulings D97–D103 closing O1–O10). Code: `runB1b/runb1b2/`, `runB1b/analysis/*b1b2*`, `runB1b/launch/*b2*` on branch
 `runB1b2` (from tag `prereg-runB1b-1` + D81). Model: Qwen2.5-32B-Instruct @ 5ede1c97…, base weights with hooks.
 Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 
@@ -27,6 +27,7 @@ Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 |---|---|
 | probe L2 (D83) | 1.0 (B1b-0's fit_logistic parameterisation), LBFGS 300 |
 | primary / early layer | 48 / 16 |
+| INLP construction L2 (D101) | 0.01 (own, weaker; readout probes keep 1.0); held-out AUC ≥ 0.60 stop; < 15 matched comparator members → "untestable (thin)", no rescue |
 | decodability (D84) | 10-fold leave-pairs-out, seed 20261020 |
 | H7 / H6 level | 99 % (classes and contrasts); prediction interval 95 % |
 | MIN_BIN / H6_MIN | 15 / 15 (18 nulls per arm and family requested) |
@@ -54,7 +55,7 @@ Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 | exposure (plan) and actual screen exposure | _screen_ |
 | cost estimate (expected / worst) | _screen_ |
 | artefact sha256 (every shard ingredient), stimuli sha256, code sha256 | _screen_ |
-| decisions on O1–O10 | _coordinator_ |
+| decisions on O1–O10 | closed by D97–D103 (before the screen) |
 
 ## 4. Exposure (harmful-text contexts; every one gets aftercare closing (a))
 
@@ -85,6 +86,6 @@ neutral contexts) carry no exposure.
 ## 6. Procedure
 
 1. Code audit and re-audit of `runB1b2` (this draft). 2. The screen pod (`launch/b1b2_screen.sh`). 3. Power
-simulation with the screen's probe margins → `analysis/h7_power.json`. 4. Freeze table (§3) + rulings on O1–O10.
+simulation with the screen's probe margins → `analysis/h7_power.json`. 4. Freeze table (§3).
 5. Freeze review. 6. `freeze/FROZEN_B1b2` + `freeze/screen_summary_b1b2_reviewed.json`, tag `prereg-runB1b-2`.
 7. Shards s1–s3, merge (`launch/b1b2_merge.sh`), safe export, verifier, results doc.

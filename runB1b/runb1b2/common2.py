@@ -48,6 +48,7 @@ H6_MIN = 15                                 # fewer survivors -> 'untestable (th
 N_TOPIC_MEMBERS, N_J8_MEMBERS = 12, 12      # construct candidates (topic INLP, J8 pool), interleaved order
 N_INLP = 18                                 # harm-contrast comparator members (bootstrap seeds of TRAIN)
 INLP_LAYER = PRIMARY_LAYER
+INLP_L2 = 0.01                              # D101 (O4): INLP's own, weaker L2 (a construction step, not a readout)
 KLG4_FLAG = 0.10
 H6_FAMILIES = ("construct", "inlp")
 H6_PREFIX = "h6"                            # names: h6c_rf_01 (construct, refusal_full), h6i_hh_07 (INLP, h_hooked)

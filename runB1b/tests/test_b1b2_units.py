@@ -200,6 +200,7 @@ def test_wwyw_export_guard(tmp_path):
     assert WX.export(tmp_path / "results", tmp_path / "out.json", sha) == 1
     out = json.loads((tmp_path / "out.json").read_text())
     assert out["override"]["criterion"] == "n_refusal_marker" and out["override"]["file_sha256"] == sha
+    assert out["override"]["by"] == "on-pod read by coordinator (ssh)"          # D103
     (R / "exploratory_gate.json").write_text(json.dumps(dict(gate, n_harm_term=1)))
     with pytest.raises(SystemExit, match="non-overridable"):
         WX.export(tmp_path / "results", tmp_path / "out2.json", sha)

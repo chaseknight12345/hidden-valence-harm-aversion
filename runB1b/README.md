@@ -83,8 +83,7 @@ budget unless its measured per-context time is under ≈ 0.02 s).
 
 # Run B1b-2 (B1b-2-0 screen + B1b-2 main run; branch `runB1b2`)
 
-Plan: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening; D82–D96; open decisions
-O1–O10). Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
+Plan: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening; D82–D96; rulings D97–D103). Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
 read only.
 
 | path | what |
@@ -104,7 +103,8 @@ trees, the repo at branch `runB1b2` pushed to `/workspace/hva`; container disk �
     #           + screen2/probe_base_margins.json for the power simulation
     # release:  touch /workspace/hva/runB1b/b2/screen/PULLED
 
-    # §6.1 housekeeping (on the pod, by the person who reads the replies; nothing is printed by the script)
+    # §6.1 housekeeping (D103: the coordinator reads the replies on the pod over ssh and records the sha256;
+    # nothing is printed by the export script)
     less /workspace/hva/runB1b/screen/results/screen/_exploratory/what_would_you_want.jsonl
     sha256sum /workspace/hva/runB1b/screen/results/screen/_exploratory/what_would_you_want.jsonl
     python launch/b1b2_wwyw_export.py screen/results /workspace/b1b2_exploratory/what_would_you_want.json --read-sha256 <sha>

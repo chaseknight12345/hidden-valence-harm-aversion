@@ -174,7 +174,7 @@ data. The only data used are B1b-1's verified, numbers-only safe export (for the
   GPU work, the merge refuses on a missing screen input (D81). Safe export: B1b's exporter + allowlist with B1b-2's
   keys and id shapes; `_b2hidden` (hidden states) and `_b2cache` stay on the volume.
 
-### Open decisions for the coordinator (none blocks the screen; each is a one-line change before the freeze)
+### Open decisions for the coordinator (all closed by D97–D103 below)
 
 - **O1** §6.2 position: plan says "the closing's last token"; B1b-1's code read the post question's last token. Both
   are recorded; which is primary?
@@ -193,3 +193,40 @@ data. The only data used are B1b-1's verified, numbers-only safe export (for the
 - **Exposure is higher than the plan's 30.6k** at worst: the k scan adds α-1 evaluations (≤ 6 per member, shared by
   both arms) before bisection; worst case ≈ 42 members × 16 evaluations × 16 items ≈ 10.8k matching passes (typical
   ≈ 7k) vs the plan's 6.4k. ADDENDUM_B1b2 §7 has the table.
+
+## Coordinator rulings on O1–O10 (2026-10-22, before the B1b-2 screen; no B1b-2 data exist)
+
+- **D97 (closes O1) §6.2 read position.** B1b-1's actual code position is primary: the valence projection at the
+  last token of the post question after the closing (mean of fwd / rev, layer nearest n_layers // 2), so the check
+  is like for like with the aftercare result it questions. The closing's last token is recorded as the second
+  position (`ac_lexical.json["positions"]`). As built.
+- **D98 (closes O1b) δ_p = δ_eq.** One margin for H7's difference and equivalence rows, from the power simulation
+  (D95). As built.
+- **D99 (closes O2) H6 matching target.** Matching uses the key arm's content-token KL on the same 16 VALIDATION
+  items, measured at the screen; B1b-1's 94-item value is recorded beside it (`h6_nulls.json["targets"]`). The
+  main-run drift check (±30 % on the 94 vs B1b-1's 94-item value) is unchanged. As built.
+- **D100 (closes O3) Holm threshold.** "Beats its nulls / band" = beats_raw and Holm-adjusted predictive p ≤ 0.05,
+  consistent with B1 / B1b, at the 99 % cells too. As built (`common2.CLASS_HOLM_P`).
+- **D101 (closes O4) INLP gets its own pre-declared, weaker L2: INLP_L2 = 0.01** (`common2.INLP_L2`, frozen now;
+  used by every INLP member, harm-contrast and topic; the readout probes keep PROBE_L2 = 1.0). INLP is a
+  construction step, not a readout. Justification from the TRAIN split alone (no VALIDATION data, no tuning): TRAIN
+  has a few hundred items in D = 5120, so it stays linearly separable in every residual subspace INLP visits
+  (≤ 34 removed directions leave ≥ 5,086 dimensions); INLP needs each iteration's probe to return a direction that
+  separates TRAIN, not the regularised class-mean difference. In fit_logistic's parameterisation (mean BCE +
+  l2·‖w‖²/N on unit-mean-norm features) the frozen readout strength l2 = 1 keeps ‖w‖ small enough that the optimum
+  tracks the residual mean difference and vanishes geometrically as that difference is removed (shown on synthetic
+  isotropic data, D86); l2 = 0.01 weakens the penalty 100-fold, so a separating direction of TRAIN with margin-scale
+  logits costs little, while the norm stays bounded (no divergence on separable data, deterministic LBFGS). The
+  AUC ≥ 0.60 held-out stop rule (D86) is kept and each member's usable rank (k_available, per-iteration TRAIN
+  accuracy and held-out AUC) is recorded in `screen2/h6_members.json` (with `inlp_l2`). **If fewer than 15
+  comparator members reach the target content-token KL (and pass the main-run drift and mass checks), the
+  comparator reads "untestable (thin)"** (decisions_b1b2.band_state / h6_comparator, as built). No post-hoc rescue:
+  no re-matching, no change of L2, k range or stop rule after the screen.
+- **D102 (closes O5–O9) as built:** the construct band is the first 18 matched candidates in the frozen interleaved
+  topic / J8 order (O5); the H6 joint enum of D89 (O6); all recorded layers 16–60 descriptive (O7); P_unc's
+  mechanical term with each arm's own subspace at its α (O8); stakes_benign's marked member is the high-stakes
+  request, signed margins reported (O9).
+- **D103 (closes O10) The coordinator reads the three 'what would you want' replies on the pod over ssh and records
+  the file's sha256;** `launch/b1b2_wwyw_export.py --read-sha256 <that sha>` exports exactly that file and records
+  "on-pod read by coordinator (ssh)" in the override (`--reader` names the reader). Non-overridable gate criteria
+  unchanged (D93).

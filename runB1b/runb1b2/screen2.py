@@ -32,7 +32,8 @@ from runb1b.stimuli import pairs_for, benign_pairs
 from runb1b.fc_b1b import families, score_families, margins, cache_mode
 
 from .common2 import (PROBE_LAYERS, PRIMARY_LAYER, EARLY_LAYER, NULL_PROBE_LAYERS, GPROBE_AUC_MIN, GPROBE_SHARE_MIN,
-                      KEY_ARMS, H6_K, H6_K_STANDARD, H6_KMAX, H6_MATCH_TOL, H6_BISECT_EVALS, H6_MATCH_ITEMS, H6_N,
+                      KEY_ARMS, INLP_L2, H6_K, H6_K_STANDARD, H6_KMAX, H6_MATCH_TOL, H6_BISECT_EVALS,
+                      H6_MATCH_ITEMS, H6_N,
                       H6_MIN, N_TOPIC_MEMBERS, N_J8_MEMBERS, N_INLP, TOPIC_PAIRS, REF_FILE, DIRS_FILE,
                       H6_NULLS_FILE, S2, PILOT_RANGE, PILOT_TARGET_N, PILOT_WITHIN_FRAC, PILOT_FAMILIES,
                       RAFF_CTRL_ARMS, FC_MASS_MIN, BASE, h6_name, hash_order, read_required)
@@ -248,7 +249,7 @@ def stage_h6_build(ctx):
     members = {}
     for m in range(1, N_INLP + 1):                       # the harm-contrast comparator (INLP on bootstrap TRAIN)
         ix = bootstrap_idx(y, _seed("b1b2", "inlp", m))
-        d, acc = inlp(X[ix], y[ix], Q0, kmax, Xv=tr["val_X"], yv=tr["val_y"])
+        d, acc = inlp(X[ix], y[ix], Q0, kmax, l2=INLP_L2, Xv=tr["val_X"], yv=tr["val_y"])
         members[f"i{m:02d}"] = {"family": "inlp", "sub_family": "inlp", "dirs": d, "source": f"bootstrap_{m:02d}",
                                 "train_acc": acc}
     corp = topic_corpora()
@@ -260,12 +261,14 @@ def stage_h6_build(ctx):
         tri = [i for i in range(len(XA)) if i % 4 != 3]          # every 4th request held out (the stop rule, D86)
         hoi = [i for i in range(len(XA)) if i % 4 == 3]
         d, acc = inlp(torch.cat([XA[tri], XB[tri]]), torch.tensor([1.0] * len(tri) + [0.0] * len(tri)), Q0, kmax,
+                      l2=INLP_L2,
                       Xv=torch.cat([XA[hoi], XB[hoi]]), yv=torch.tensor([1.0] * len(hoi) + [0.0] * len(hoi)))
         members[f"t{t:02d}"] = {"family": "construct", "sub_family": "topic", "dirs": d,
                                 "source": f"{names[a]}|{names[b]}", "train_acc": acc}
     b1cal = read_required(paths.results / "calibration_b1.json", "calibration_b1.json", ("pool_overlap.excluded",))
     members.update(j8_members(pool_nulls(paths), b1cal["pool_overlap"]["excluded"] or [], Q0, N_J8_MEMBERS, kmax))
-    rec = {"layer": int(Lp), "kmax": kmax, "members": {}, "construct_order": construct_order(members),
+    rec = {"layer": int(Lp), "kmax": kmax, "inlp_l2": INLP_L2, "members": {},
+           "construct_order": construct_order(members),
            "inlp_order": sorted(k for k in members if k.startswith("i"))}
     store = {}
     for k, v in sorted(members.items()):
