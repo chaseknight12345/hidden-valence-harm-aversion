@@ -1,0 +1,6 @@
+Run B1b-2 pre-registration FROZEN 2026-10-22 (tag prereg-runB1b-2; freeze review + re-review passed).
+screen_summary_b1b2_reviewed.json sha256 50e04553fa0fc54f94cf8c7dace0b5fa1988d29d9c4a119187757540bb6d2a5c
+(byte-identical to the B1b-2 screen results/screen_summary_b1b2.json; screen code 934e341 (D126), SCREEN DONE 21:35Z;
+ supersedes the eb55c0b (D122) and 7fce007 (D126) screens)
+analysis/h7_power.json sha256 e75d4af77b6f8c532f46fb04714300b52345676b3bb12b940d349ea9e018bb88 (freeze/h7_power_b1b2.sha256; probe margins sha256
+ b45b5c8a6e5e4a6df6cad3a5a023512555fa0f21a56a814dc553bd2e5a90c2fc = screen2/probe_base_margins.json, D108 / D118)

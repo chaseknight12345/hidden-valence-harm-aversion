@@ -540,6 +540,9 @@ simulation, the export allowlist (keys only), tests and docs.
     topic / INLP members are more or less harm-selective than predicted. If they are, the drift check decides.
     - Simulation (`tests/test_d126.py`), with the 17 empirical ratios and uniform ±20 % matching: about 15.8 of 18
       survive with single-direction ratios (P(≥ 15) ≈ 0.83) and about 17.7 with 8-direction subspaces.
+    - Per-band forecast at the 934e341 matched KLs (freeze re-review), which supersedes the generic figure above:
+      construct refusal_full 15.3 / 18, P(≥ 15) ≈ 0.72 (the cell most at risk); construct h_hooked 16.1, P ≈ 0.88;
+      INLP refusal_full 16.6–17.7, P 0.97–1.0; INLP h_hooked 15.8–17.6, P 0.83–1.0.
     - The old val16 target gave about 1–6 survivors.
   - *Screen rerun.* The full screen is rerun at the D126 commit on a fresh tree. The **7fce007 screen run is
     superseded** (disclosed like eb55c0b), and its freeze candidate (d91c8a2: FROZEN_B1b2, the reviewed summary,
@@ -548,7 +551,7 @@ simulation, the export allowlist (keys only), tests and docs.
   - *Other review items.*
     - The freeze-table rows are refilled from the new screen.
     - ADDENDUM §1 now states the H7 power asymmetry and the H6 composition: the construct band is mostly J8 (78–89 %
-      at 7fce007), so it is a soft test overall, and h_hooked's topic family is "too few" by construction.
+      at 7fce007), so it is a soft test overall, and h_hooked's topic family was "too few" by construction (at 7fce007; at 934e341 it has 4 topic members).
     - §4 / §5 planning figures are labelled as such, and the base-replicate exposure is added.
     - `freeze/README.md` covers B1b-2.
     - The shard launcher now runs `check_code_b2`: the B1b-2 code must equal the reviewed summary's `code_sha256`
@@ -561,3 +564,16 @@ simulation, the export allowlist (keys only), tests and docs.
     - the code check.
 
     The pipeline test also checks the recorded targets and the D126 record.
+
+- **D126 screen result (934e341, SCREEN DONE 21:35Z; no confirmatory data).** No code changed after the screen
+  (`check_code_b2` pins it). Results:
+  - key-arm ratios 0.5714 / 0.6347;
+  - S: key arms 6.372 / 3.581, pool median 1.353, INLP median 4.189;
+  - fit a = 0.95124, b = −0.21699; **r_inlp = 0.6404** (inside the clamp [0.5714, 0.8856]);
+  - T_c = 0.1696 / 0.2759; T_i = 0.2346 / 0.3815;
+  - 300 harmful evaluations;
+  - **all four bands 18**, 0 duplicates, no cut;
+  - construct bands: refusal_full 5 topic + 13 J8, h_hooked 4 topic + 14 J8.
+
+  The power simulation rerun on the (unchanged) probe margins gives δ_p = δ_eq = 0.075 (h7_power sha256 e75d4af7…).
+  The freeze table is ADDENDUM §3 (status FROZEN 2026-10-22, after the freeze re-review).

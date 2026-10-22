@@ -86,8 +86,8 @@ budget unless its measured per-context time is under ≈ 0.02 s).
 Plan: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening; D82–D96; rulings D97–D103; audit fixes D104–D121; D122 J8
 bug fix (sha256 subsets, distinctness rule, construct fallback); D123 aftercare acknowledgment; D124 duplicate
 nulls dropped from the imported B1b-1 bins; D125 freeze preparation; D126 val16 → 94 matching targets).
-Status: DRAFT. The d91c8a2 freeze candidate was withdrawn after the freeze review (D126); next come the screen rerun on a
-fresh tree, the power simulation on its probe margins, the freeze files (`freeze/README.md`) and the re-review. Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
+Status: FROZEN 2026-10-22, tag `prereg-runB1b-2` (screen 934e341, D126; `freeze/FROZEN_B1b2`, `freeze/screen_summary_b1b2_reviewed.json` sha256
+50e04553…, `analysis/h7_power.json` + `freeze/h7_power_b1b2.sha256` e75d4af7…). The d91c8a2 candidate was withdrawn (D126). Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
 read only.
 
 | path | what |

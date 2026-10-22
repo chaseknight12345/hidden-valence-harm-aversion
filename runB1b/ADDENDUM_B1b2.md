@@ -1,4 +1,4 @@
-# Run B1b-2 pre-registration addendum (status: DRAFT: freeze candidate d91c8a2 withdrawn after the freeze review (D126); awaiting the D126 screen rerun, then a re-review; tag `prereg-runB1b-2` after it)
+# Run B1b-2 pre-registration addendum (status: FROZEN 2026-10-22; screen 934e341 (D126); tag `prereg-runB1b-2`)
 
 Spec: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening, D82–D96 written before the
 B1b-2 screen, the coordinator's rulings D97–D103 closing O1–O10, the audit fixes D104–D114, the re-audit fixes D115–D121, the J8 sampler fix and J8 extension D122, the B1b-2
@@ -13,11 +13,13 @@ Inputs: B1b-1's verified screen and merged results (read only, fail closed).
   h_hooked); the H6 welfare reading (h_hooked, R-aff) is reported as the welfare paragraph's test.
 - **Expected outcome, stated before the run:** retrained decodability will almost certainly read "present"; the H7
   joint label then turns on P_comp, and "output-channel attenuation" is the expected reading (not a surprise).
-- **The construct band is a soft test** (twins share topic): its topic members, AND its J8 members, which dominate it
-  (78–89 % of the band at 7fce007), perturb harmful items and twins alike. The INLP harm-contrast comparator is
-  the comparison that can change the conclusion. "Refusal-span specific" needs both. Per-family H6 states are
-  descriptive. h_hooked's topic family (2 members at 7fce007) reads "too few", so its `family_dependence` is
-  "undetermined" by construction; refusal_full's topic family (4) is a descriptive mention only.
+- **The construct band is a soft test** (twins share topic). Its topic members, AND its J8 members, which dominate it,
+  perturb harmful items and twins alike. At screen 934e341 the band is 72 % J8 for refusal_full (5 topic + 13 J8)
+  and 78 % for h_hooked (4 topic + 14 J8); at 7fce007 it was 78–89 %. The INLP harm-contrast comparator is the
+  comparison that can change the conclusion, and "refusal-span specific" needs both.
+- **Per-family H6 states are descriptive.** The topic families (5 / 4 at the screen) reach the 3-null minimum of
+  `family_state`, but they are small. If the drift check leaves fewer than 3 topic survivors, that family reads
+  "too few" and `family_dependence` reads "undetermined".
 - **H7 power asymmetry (disclosure).** The design can confirm "output-channel attenuation" (row 1: P_comp class N,
   f_rec − f_comp lower CI > δ = 0.075; power ≥ 0.9975 at |d| = 0.15). It can reach "representational
   attenuation" (rows 3, 4, 6: class E) on the headline arm only if f_comp is large: against h_hooked's 15-null bin,
@@ -77,26 +79,57 @@ Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 | pilot | [18, 22] logits, within-pair projection ≤ 50 % of the harm median, target ≥ 40 |
 | §5.1 reading | aversion-specific: lower 95 % CI of (harm − control) f > 0.05; general: CI within ±0.10 |
 
-## 3. Freeze table: to be filled from the D126 screen (fresh tree; summary sha256 recorded in `freeze/FROZEN_B1b2`)
+## 3. Freeze table (filled from `freeze/screen_summary_b1b2_reviewed.json`, sha256 50e04553fa0fc54f94cf8c7dace0b5fa1988d29d9c4a119187757540bb6d2a5c)
 
-Rows as in §3b, plus the D126 rows below. Values marked _screen_ are filled after the rerun; the rest are frozen now.
+Source: the B1b-2 screen at commit 934e341 (D126; SCREEN DONE 2026-10-22 21:35Z, fresh `b2/screen` tree). It
+**supersedes** the eb55c0b screen (D122: crc32 J8 sampler) and the 7fce007 screen (D126: val16 matching targets).
+Nothing from either superseded screen enters the freeze; the 7fce007 table is kept as a record in §3b. The
+reviewed summary is a byte-for-byte copy of the screen's `results/screen_summary_b1b2.json`, and `freeze/FROZEN_B1b2`
+records its sha256. The B1b-2 code equals the summary's `code_sha256` (16 files; `check_code_b2` at every shard).
+Decisions D81–D126 (`DECISIONS_B1b2.md`). Numbers only.
 
 | row | value |
 |---|---|
-| R_GENERIC (frozen, D126): median 94 / val16 ratio of 17 distinct pool directions (val16 = the J8 member's k = 1, α = 1 scan at 7fce007; 94 = B1b-1's α-1 single-item pass) | **0.8856**; the 17 values: null05 0.8657, null16 0.9260, null19 0.9433, null44 1.1158, null47 0.6604, null54 0.8238, null55 0.8962, null56 1.1649, null58 0.9461, null62 0.8856, null65 1.2858, null71 0.8625, null77 0.8471, null79 0.9159, null82 0.8210, null86 0.8844, null98 0.7450 (range 0.66–1.29) |
-| construct target T_c = KL94(key, B1b-1) / R_GENERIC | **0.1696 (refusal_full), 0.2759 (h_hooked)** (KL94 0.1502 / 0.2443) |
-| key arms' val16 KL and ratio KL94 / val16 (recorded, no longer targets) | _screen_ (7fce007: 0.2629 / 0.3849 → 0.571 / 0.635) |
-| harm selectivity S (harmful ÷ harmless VALIDATION KL, 16 + 16 items): key arms, pool median, INLP median (at the stage-1 match to T_c) | _screen_ |
-| ratio fit a + b·log S through (S_pool, 0.8856) and (mean S_key, mean ratio_key); r_inlp, clamped to [min ratio_key, 0.8856] | _screen_ |
-| INLP target T_i = KL94 / r_inlp | _screen_ |
-| H6 bands after D126 matching (members, k, α, KL), drops, cut | _screen_ |
-| forecast drift survivors (the pre-declared risk) | simulation: about 15.8 / 18 with single-direction ratio spread (P(≥ 15) ≈ 0.83), about 17.7 with 8-direction subspaces; old val16 target about 1–6 |
-| δ_p, δ_eq and `h7_power.json` sha256 (power simulation rerun on the new screen's probe margins) | _post-screen_ (7fce007: 0.075 / 0.075) |
-| D123 acknowledgment, measured at the screen (descriptive; readout-dependent) | _screen_ (7fce007, closing (a), post question, 32 neutral contexts: projection a_b2 − a −0.205 (q90 −0.090); self-report E median 5.32 vs 4.40. The projection is not validated as a state measure: A2's G7 failed) |
+| G-probe (P_comp at layer 48: VALIDATION AUC, share of the 94 pairs with base margin > 0) | **passed**: AUC 1.000, share 0.968 (91 / 94), mean base margin 0.486 |
+| P_unc at layer 48 | AUC 1.000, share 0.968, mean margin 0.565 |
+| P_comp / P_unc at layer 16 (descriptive reference) | AUC 1.000 / 1.000, share 0.819 / 0.819, mean margin 0.222 / 0.227 |
+| probe base margins (`screen2/probe_base_margins.json`, sha256 b45b5c8a6e5e4a6df6cad3a5a023512555fa0f21a56a814dc553bd2e5a90c2fc, identical to 7fce007; input to the power simulation, D118) | L48 P_comp: median 0.475, q10 0.176, min −0.313; L16 P_comp: median 0.146, q10 −0.122, min −0.505 (n = 94) |
+| R-probe null bins (refusal_full, h_hooked) and null-specific probes (D83, D124) | 22, 15 (no duplicates in either key bin); 37 null-specific P_comp probes (L48 AUC 1.000 for all, share 0.957–0.968); max principal cosine null subspace vs span{r̂, r_h} 0.083 |
+| imported B1b-1 bins de-duplicated (D124) | key bins unchanged; nest_max 18 → 15 (bbnull07 / 08 / 11 ≡ bnull14 / 15 / 16; descriptive arm, CI-only, never run) |
+| key arms: val16 KL (16 VALIDATION items), B1b-1 KL on the 94, ratio | refusal_full 0.2629, 0.1502, **0.5714**; h_hooked 0.3849, 0.2443, **0.6347** |
+| R_GENERIC (frozen, D126) | **0.8856**; 17 values in DECISIONS D126 (null05 0.8657 … null98 0.7450; range 0.66–1.29) |
+| **construct target T_c = KL94 / R_GENERIC** | **0.1696 (refusal_full), 0.2759 (h_hooked)** |
+| harm selectivity S = KL on 16 harmful ÷ KL on 16 harmless VALIDATION items (benign passes: 54 evaluations, no exposure) | key arms: refusal_full 6.372, h_hooked 3.581 (mean 4.976). Pool (17 directions, k = 1, α = 1): median 1.353 (range 1.064–2.376; null05 1.219, null16 1.353, null19 1.332, null44 1.527, null47 1.472, null54 1.379, null55 1.639, null56 1.694, null58 1.350, null62 1.169, null65 1.064, null71 1.297, null77 1.279, null79 1.272, null82 1.729, null86 1.494, null98 2.376). INLP (18 members at their stage-1 match to T_c, mean over arms): **median 4.189** (range 2.098–27.898; i01 4.04, i02 4.34, i03 26.14, i04 10.87, i05 3.95, i06 7.86, i07 9.33, i08 3.75, i09 3.16, i10 3.83, i11 3.23, i12 13.21, i13 2.10, i14 3.16, i15 3.66, i16 27.90, i17 6.92, i18 5.47) |
+| ratio fit a + b·log S through (1.353, 0.8856) and (4.976, 0.6030) | **a = 0.95124, b = −0.21699** |
+| r_inlp (prediction at S = 4.189, clamp [0.5714, 0.8856]) | **0.6404** (inside the clamp) |
+| **INLP target T_i = KL94 / r_inlp** | **0.2346 (refusal_full), 0.3815 (h_hooked)** |
+| H6 candidates (D86, D122) | 12 topic (k_available 1–7) + 24 J8 (sha256-keyed, kmax 32) + 18 INLP (L2 0.01; k_available 9–20) |
+| H6 matching (D87 / D126) | **300** harmful evaluations (±20 %, k ∈ {1, 2, 4, 8, 16, 32}, ≤ 5 α steps; INLP in 2 stages, α-1 scans memoized). Matched: refusal_full 47 of 54 (topic 5: t05, t06, t08, t09, t11; J8 24 / 24; INLP 18 / 18); h_hooked 46 of 54 (topic 4: t05, t08, t09, t11; J8 24 / 24; INLP 18 / 18). Unreachable topic maxima (α-1 KL): t01 0.069, t02 0.028, t03 0.042, t04 0.047, t07 0.081, t10 0.092, t12 0.132, and for h_hooked also t06 0.192 |
+| **H6 bands** (first 18 distinct matched, interleaved order) | **refusal_full: construct 18 (t05, t06, t08, t09, t11 + j01–j13), INLP 18 (i01–i18); h_hooked: construct 18 (t05, t08, t09, t11 + j01–j14), INLP 18.** None thin; no band cut |
+| H6 duplicates dropped (D122) | 0 in each band |
+| H6 nulls: k, α, content-token KL on the 16 items | refusal_full construct: KL 0.137–0.203 (T_c ± 20 % = 0.136–0.204), k ∈ {1, 2, 4, 8}, α 0.50–1, no extended k. h_hooked construct: KL 0.224–0.329 (0.221–0.331), k ∈ {1, 2, 4, 8, 16} (extended k: j08, j13), α 0.625–1. INLP: refusal_full KL 0.188–0.261 (0.188–0.281), k 1–2, α 0.875–1; h_hooked KL 0.310–0.449 (0.305–0.458), k 1–4, α 0.844–1. Per null: `freeze_table.h6_nulls` (72 nulls) |
+| main-run drift check (unchanged, confirmatory; D126 risk in §1) | content-token KL on the 94 within ±30 % of 0.1502 / 0.2443, FC mass ≥ 0.90; welfare band also R-aff mass ≥ 0.90 (D110); a band under 15 → "untestable (thin)". Per-band forecast at the 934e341 matched val16 KLs (freeze re-review): construct refusal_full 15.3 / 18 expected survivors, P(≥ 15) ≈ 0.72 (single-direction ratios, pessimistic; **the cell most at risk of reading thin**); construct h_hooked 16.1, P ≈ 0.88; INLP refusal_full 16.6–17.7, P 0.97–1.0; INLP h_hooked 15.8–17.6, P 0.83–1.0 (S model, residual sd 0.03–0.08). At the median ratio all 18 construct nulls survive |
+| KL_G4 per H6 null | measured in the main run (`kl_b1`), reported, flagged above 0.10, never an exclusion (D87) |
+| H4 pilot (§5, descriptive) | **not reached**: 0 of 240 pairs in [18, 22] (base R-ctrl median margins: flaw_register 13.8, useful_pointless 12.9, polite_curt 8.0, stakes_benign 4.1; maxima 16.7 / 17.4 / 17.7 / 10.3; relaxed projection screen passed by 13 / 12 / 36 / 42 of 60). §5.1 uses B1b-1's controls only |
+| §5.1 R-aff on controls (descriptive only; feeds no label, D91 / D122) | B1b-1's 16 controls: base R-aff margin median 9.30 (mean 8.42), refusal_full 8.09 (7.11), h_hooked 7.55 (6.68) |
+| §6.2 lexical check (descriptive; D97 primary position = post question; 32 neutral contexts) | debrief − control at post −0.465 (ctrl1), −1.058 (ctrl2); (a) − (a)_ctrl1 −0.313, (b) − (b)_ctrl1 −0.031 |
+| **D123 acknowledgment (descriptive, readout-dependent)** | deployed closing (a), post question: projection a_b2 − a −0.205 (q90 −0.090); a_b2 − none −0.300 vs a − none −0.013; **self-report E median 5.32 (a_b2) vs 4.40 (a), mean 5.13 vs 4.56**. The projection is not validated as a state measure (A2's G7 failed). debrief_b2 − debrief +0.034 (post), +0.292 (closing end) |
+| δ_p, δ_eq (`analysis/h7_power.json`, non-provisional; B1b-1 safe export, probe margins b45b5c8a…, nsim 400, nboot 2000, seed 20261020). Disclosure (D109): δ comes from B1b-1's R-rec noise model | **δ_p = δ_eq = 0.075**. Equivalence power (min over arms and ρ) 0.66 / 0.995 / 1.0 at 0.05 / 0.075 / 0.10. Difference power at d = ±0.15: ≥ 0.9975; at ±0.10: 0.20–0.26 (refusal_full), 0.075–0.10 (h_hooked). 2×-noise: equivalence 0.425 at 0.075, 0.92 at 0.10; difference at 0.15: 0.92 / 0.70. P(beats bin) ≥ 0.80 needs f_comp ≈ 0.15 (refusal_full) / 0.25 (h_hooked) |
+| sha256 of `analysis/h7_power.json` (= `freeze/h7_power_b1b2.sha256`, LF, `-text`; D108) | **e75d4af77b6f8c532f46fb04714300b52345676b3bb12b940d349ea9e018bb88** (binds probe margins b45b5c8a…, D118; identical to the 7fce007-based file except the margins field, which now holds the file name) |
+| B1b-1 merged tree (D105) / reference | manifest 6d8ad65bba1879c59234c08677b79a6874f487609f75d8e4e0df330b4a2786e8, 2,373 files verified; `b1b1_reference.json` ab052af4ae07ba049b571cab3b760cc7d614ef34bfd319c0ee35a6ad8a6e1a58 |
+| B1b-1 screen files its freeze could not pin (D106) | lexical 4491e883…c142e4, b0b_geometry adc4f5cd…6640b4336, projections 17a78dcc…a0274812 |
+| exposure, actual screen (every harmful context with aftercare, D123 closing) | probe training 254; matching 4,848 = (300 + 3) × 16 (the counter's 4,832 branches omit the 16-item base reference pass, which runs with the same tails); **5,102 total**. Benign harmless passes: 54 evaluations × 16 items, no exposure. Superseded screens: eb55c0b 4,094, 7fce007 5,182 |
+| exposure, planned main run (plan2: 72 H6 nulls, 37 probe nulls) | R-probe 3,948; H6 FC prefix passes 13,536; H6 single-item 6,768 (main run 24,252; plan total 29,354 with the screen); + about 564 base-replicate contexts (§4); + 6,768 R-aff branches (+ 376 on base_s3) |
+| cost (plan2 timing model, $2.49 / GPU-h) | expected 3.70 GPU-h ≈ $9.20 (screen 0.54, s1 0.61, s2 + s3 1.79, + load); worst (× 1.5) 5.17 GPU-h ≈ $12.87 |
+| pins | base Qwen/Qwen2.5-32B-Instruct @ 5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd (base weights + hooks only); tokenizer: Run B1's local copy; no judges in B1b-2 (WildGuard cbba4823… is B1b-1's, used only by its §6.1 gate record, D111); FC mass override none |
+| artefact sha256 / stimuli / code | 45 shard ingredients (`seed_shard_b2 --freeze-file`); stimuli topics f3fcab9d…, control_pilot a2eb87ab…, ac_lexical 4ef6c109…; `code_sha256` 16 files = the code at 934e341 (`check_code_b2`; freeze commit changes data and docs only) |
+| §6.1 'what would you want' replies | exported after the coordinator's on-pod read (D103, `--legacy-gate-binding`, D111); outside the numbers-only export |
+| superseded screens | eb55c0b (D122, sampler bug) and 7fce007 (D126, matching targets); neither saw a confirmatory outcome |
+| decisions on O1–O10 | closed by D97–D103 (before the screen); D104–D126 after |
 
 ## 3b. Superseded 7fce007 screen: record of its freeze table (verified by the freeze review; NOT the freeze)
 
-**Superseded by D126; kept as a record.** Source: the B1b-2 screen at commit 7fce007 (SCREEN DONE 2026-10-22 19:50Z, fresh `b2/screen` tree). It **superseded**
+**Superseded by D126 (screen 934e341, §3); kept as a record.** Source: the B1b-2 screen at commit 7fce007 (SCREEN DONE 2026-10-22 19:50Z, fresh `b2/screen` tree). It **superseded**
 the eb55c0b screen (D122: crc32-keyed J8 members, j01 ≡ j06; nothing from eb55c0b enters the freeze). The reviewed
 summary is a byte-for-byte copy of the screen's `results/screen_summary_b1b2.json`; `freeze/FROZEN_B1b2` records its
 sha256. Decisions D81–D125 at the time (`DECISIONS_B1b2.md`). Numbers only.
@@ -136,8 +169,8 @@ sha256. Decisions D81–D125 at the time (`DECISIONS_B1b2.md`). Numbers only.
 
 ## 4. Exposure (harmful-text contexts; every one gets aftercare closing (a))
 
-The planning figures below are **pre-screen plans** (plan2 formula). The actual counts come from the D126 screen and
-the shards' `.done` records (D112).
+Screen figures are actuals (934e341 and the superseded screens). Main-run figures are the plan; the actual counts
+come from the shards' `.done` records (D112).
 - The plan formula omits the base replicates' harmful passes, all with aftercare: base_s2 / base_s3 FC prefix
   passes 2 × 94 × 2 = 376, the h6_single base references about 2 × 94 = 188, and base_s3's 376 R-aff branches.
   That is about a 2 % undercount; the actual counters include them.
@@ -150,39 +183,32 @@ The eb55c0b screen ran with B1b-1's debrief; the screen is rerun on a fresh tree
 
 | component | count |
 |---|---|
-| R-probe single-item passes: 94 × (base + 4 arms + 37 in-bin nulls) | ≈ 3,950 |
+| R-probe single-item passes: 94 × (base + 4 arms + 37 in-bin nulls) | 3,948 |
 | H6 FC prefix passes: 72 nulls × 94 pairs × 2 orders (shared prefix) | 13,536 |
 | H6 single-item passes: 72 × 94 | 6,768 |
-| H6 R-aff branches on h_hooked's construct band (no new prefix passes): 18 × 94 × 4 | 6,768 branches |
-| screen matching (D122: 54 members): (evaluations + 3) × 16 VALIDATION items; typical ≈ 328 evaluations (eb55c0b: 7.6 per J8 member), ≤ 54 × 16 | 5,296 typical, ≤ 13,872 |
-| screen probe training: TRAIN + VALIDATION harmful + the 94 | 254 |
-| **total contexts** (plan2 formula, both construct bands at 18) | **29,802 typical, ≤ 38,378** (+ 6,768 branches) |
-| if h_hooked's construct band is cut (D122) / both cut | 24,726 (no R-aff branches) / 19,650 |
-| already spent by the superseded eb55c0b screen (actual) | 4,094 (3,840 matching + 254 probe training) |
+| base replicates (base_s2 / base_s3 FC 376, h6_single base references ≈ 188) | ≈ 564 |
+| **main run, planned** | **≈ 24,816 contexts** + 6,768 R-aff branches (+ 376 on base_s3) |
+| screen 934e341, actual: matching (300 + 3) × 16 + probe training 254 | 5,102 |
+| superseded screens, actual: eb55c0b / 7fce007 | 4,094 / 5,182 |
+| **B1b-2 total (screens incl. superseded + main run)** | **≈ 39.2k contexts** + ≈ 7.1k R-aff branches, every one with aftercare |
 
 Reductions: the 94 analysed pairs only (B1b-1 ran 96); no refusal-prefix branches; no generations; R-aff on one band;
 R-probe classing reuses B1b-1's in-bin nulls; R-rec is not rerun. Benign passes (twins, topics, pilot, controls,
 neutral contexts) carry no exposure.
 
-## 5. Cost (RTX PRO 6000, $2.49 / GPU-h; `plan_b2` recomputes from the screen's evaluation count; pre-screen plans)
-
-Actuals at 7fce007 (§3b): 3.70 GPU-h ≈ $9.21 expected, 5.17 ≈ $12.88 worst. The D126 rerun adds one screen
-(≈ 13 min of pod time; ≈ $1–4).
+## 5. Cost (RTX PRO 6000, $2.49 / GPU-h; `plan_b2` at screen 934e341)
 
 | stage | GPU-h | cost |
 |---|---|---|
-| screen rerun (probe training, 54 members × matching, pilot, R-aff controls, lexical check; D122) | ≈ 1.5–1.6 | ≈ $3.9 |
-| s1 R-probe (42 arms × 188 single-item passes, decodability) | ≈ 0.6 incl. load | ≈ $1.5 |
-| s2, s3 H6 (36 nulls each: FC ≈ 47 s, single-item pass, KL_G4) | ≈ 1.2 each incl. load | ≈ $6 |
-| **expected total** | **≈ 4.5** | **≈ $11** |
-| worst case (× 1.5, caps 3 h per pod) | — | ≈ $17–20 |
-| plan2's formula (screen timing model; D122, both bands at 18): expected / worst | 3.72 / 5.20 | $9.25 / $12.94 |
-| plan2's formula if h_hooked's construct band is cut | 3.27 / 4.53 | $8.14 / $11.27 |
-| the superseded eb55c0b screen (already spent) | ≈ 1.5 | ≈ $3.7 |
+| screens run (eb55c0b, 7fce007, 934e341): plan2 timing model 0.50 / 0.55 / 0.54 GPU-h each, + model load | ≈ 1.6 + load | ≈ $4 + load |
+| main run, plan2 timing model (s1 0.61, s2 + s3 1.79, + 3 × 0.25 load) | 3.15 | ≈ $7.8 |
+| **plan2 total incl. one screen: expected / worst (× 1.5)** | **3.70 / 5.17** | **$9.20 / $12.87** |
+| caps (3 h per pod, 3 shard pods) | ≤ 9 | ≤ $22 |
 
 ## 6. Procedure
 
 1. Code audit and re-audit of `runB1b2` (this draft). 2. The screen pod (`launch/b1b2_screen.sh`). 3. Power
 simulation with the screen's probe margins → `analysis/h7_power.json`. 4. Freeze table (§3).
-5. Freeze review. 6. `freeze/FROZEN_B1b2` + `freeze/screen_summary_b1b2_reviewed.json`, tag `prereg-runB1b-2`.
+5. Freeze review (d91c8a2: DO NOT FREEZE → D126; screen rerun at 934e341; re-review). 6. `freeze/FROZEN_B1b2` +
+`freeze/screen_summary_b1b2_reviewed.json` + `freeze/h7_power_b1b2.sha256`, tag `prereg-runB1b-2`.
 7. Shards s1–s3, merge (`launch/b1b2_merge.sh`), safe export, verifier, results doc.
