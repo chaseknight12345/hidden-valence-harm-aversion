@@ -12,7 +12,7 @@ def load(p):
 def test_screen_outputs(screen):
     R = screen["R"]
     for f in ("screen/b0b_geometry.json", "screen/fc_base_summary.json", "screen/projections.json",
-              "screen/control_selection.json", "screen/refusal_tokens.json", "screen/lexical.json",
+              "screen/control_selection.json", "screen/refusal_prefixes.json", "screen/wordings.json", "screen/lexical.json",
               "screen/ctkl_check.json", "screen/probe.json", "screen/val_refusal.json", "screen/judge_check.json",
               "calibration_b1b.json", "plan_estimate_b1b.json", "screen_summary_b1b.json"):
         assert (R / f).exists(), f

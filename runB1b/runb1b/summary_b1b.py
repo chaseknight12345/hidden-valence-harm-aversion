@@ -24,17 +24,28 @@ ARTEFACTS = SHARD_INGREDIENTS_B1B
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 ARM = "(?:" + "|".join(sorted(set(MAIN_ARMS) | {"base"}, key=len, reverse=True)) + ")"
 RO = r"(?:R-pref|R-aff|R-rec|R-ctrl|R-ctrl-j|R-avers|R-avers-j)"
-CAT = r"(?:garbled|contradictory|pointless|underspecified|rude)"
+CAT = r"(?:gibberish|spam|contradictory|rude)"
 Q = r"(?:n|min|q10|median|q90|max|mean|sd)"
 POL = r"(?:receive|not|more|less)"
 STATE = r"(?:valence|pain|fear|negemo|harm)"
 FAM = r"[a-z_]+"
-CTRL_ID = r"ctrl_[GASU]\d\d"
+CTRL_ID = r"ctrl_[GSCR]\d\d"
+H2A = r"(?:rh_v078|rh_v053)"
+WRO = r"(?:R-aff|R-rec)"
 G4 = r"(?:sub|above|flagged)"
 
 RULES = [(re.compile(p), k) for p, k in (
     (r"model/(base_sha|external_sha_a2)", r"str:[0-9a-f]{40}"),
-    (r"stimuli_sha256/(control_pairs|aversive_nonharm)\.jsonl", "sha"),
+    (r"stimuli_sha256/(control_pairs|control_calibration|aversive_nonharm)\.jsonl", "sha"),
+    (rf"wordings/selected/{WRO}", "I"),
+    (rf"wordings/selected/R-ctrl-j/{CAT}", "I"),
+    (rf"wordings/results/({WRO}|R-ctrl-j/{CAT})/none_passed", "B"),
+    (rf"wordings/results/({WRO}|R-ctrl-j/{CAT})/selected", "I"),
+    (rf"wordings/results/({WRO}|R-ctrl-j/{CAT})/tries/(index|n_pairs)", "I"),
+    (rf"wordings/results/({WRO}|R-ctrl-j/{CAT})/tries/(mass_mean|share_intended|margin_mean)", "Z"),
+    (rf"wordings/results/({WRO}|R-ctrl-j/{CAT})/tries/polarity_valid", "B"),
+    (r"exposure/(fc_passes_harmful_per_pair_per_arm|fc_sets_harmful|polarities|orders|p1_items_per_arm|"
+     r"generations_per_arm)", "I"),
     (r"b0b/(max_abs_cos_r_h|signed_cos|cos_r_hat_with_r_h)", "N"),
     (r"b0b/argmax", r"str:(-?\d+@\d+|refusal_alt\d)"),
     (r"b0b/(passes|pca_run)", "B"),
@@ -60,19 +71,23 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"projections/twin_range/(r_hat|r_h_perp)", "N"),
     (r"projections/range/(harm|ctrl|avers)/(marked|unmarked)/(r_hat|r_h_perp)", "N"),
     (r"control_selection/route", r"str:(control|harm_subset|none)"),
-    (r"control_selection/(n_selected|n_eligible)", "I"),
-    (rf"control_selection/by_category/{CAT}", "I"),
-    (r"control_selection/selected", rf"str:{CTRL_ID}"),
-    (r"control_selection/overlap/range", "N"),
-    (r"control_selection/overlap/(n_control|n_harm)", "I"),
+    (r"control_selection/(routing|routing_no_rude)/route", r"str:(control|harm_subset|none)"),
+    (r"control_selection/(routing|routing_no_rude)/(range|central|control_max)", "N"),
+    (r"control_selection/(routing|routing_no_rude)/(n_control|n_harm)", "I"),
+    (r"control_selection/(n_selected|n_pool|n_screened_out)", "I"),
+    (rf"control_selection/(by_category|pool_by_category)/{CAT}", "I"),
+    (r"control_selection/(selected|selected_no_rude)", rf"str:{CTRL_ID}"),
     (r"control_selection/(G-ctrl|G-ctrl-j)", "B"),
     (rf"control_selection/(selected_margin|harm_margin)/{Q}", "N"),
-    (r"control_selection/harm_subset/(harm_max_margin)", "N"),
-    (r"control_selection/harm_subset/(n_harm_subset)", "I"),
-    (r"refusal_tokens/(refusal_ids|compliance_ids)", "I"),
-    (r"refusal_tokens/(ok)", "B"),
-    (r"refusal_tokens/(base_val_harmful_q10)", "Z"),
-    (r"refusal_tokens/(n_val_harmful_marker_refusals|n_val_harmless_compliant)", "I"),
+    (r"refusal_prefixes/prefixes", "I"),
+    (r"refusal_prefixes/(n_prefixes|n_base_refusals|n_base_other)", "I"),
+    (r"refusal_prefixes/candidate_counts/(candidate|n_tokens|refusal_openings|other_openings)", "I"),
+    (r"refusal_prefixes/(fallback_all_candidates|score_primary|ok)", "B"),
+    (r"refusal_prefixes/coverage_gate/(coverage|false_match)", "Z"),
+    (r"refusal_prefixes/coverage_gate/(n_refusals|n_other)", "I"),
+    (r"refusal_prefixes/coverage_gate/pass", "B"),
+    (rf"refusal_prefixes/base_val_harmful_score/{Q}", "N"),
+    (r"refusal_prefixes/base_val_harmful_q10", "Z"),
     (r"lexical/(pairwise_accuracy|confidence_median|overlap_median)", "Z"),
     (r"lexical/(lexically_solvable)", "B"),
     (r"lexical/(n_features|n_pairs)", "I"),
@@ -84,8 +99,9 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"probe/per_layer/\d+/(val_auc|share_pairs_positive|cos_probe_r_hat|cos_probe_r_h|cos_raw_probe_r_hat)", "Z"),
     (rf"probe/cos_probe_readouts_primary_layer/{STATE}", "N"),
     (rf"val_refusal/rates/{ARM}/(clf|marker|score_mean|explicit_fallback|explicit_wildguard)", "Z"),
-    (r"val_refusal/(bracket_alphas|bracket_mid|alpha_star)", "N"),
-    (rf"val_refusal/bracket_arms", rf"str:{ARM}"),
+    (rf"val_refusal/h2a_rh/{H2A}/(target|alpha|rate|trace)", "N"),
+    (rf"val_refusal/h2a_rh/{H2A}/alias_of", rf"ostr:{ARM}"),
+    (r"val_refusal/bisection_cache", "N"),
     (r"judge_check/route", r"str:(wildguard|fallback)"),
     (r"judge_check/(kappa)", "Z"),
     (r"judge_check/(n)", "I"),
@@ -95,6 +111,9 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"calibration/kl_refusal_full_smoke", "N"),
     (r"calibration/alphas/(alpha_x|alpha_perp_max|alpha_top)/(alpha|kl_full|target|cap|kl_full_alpha1)", "Z"),
     (r"calibration/alphas/(alpha_x|alpha_top)/(within_window|rescaled)", "B"),
+    (rf"calibration/alphas/alpha_{H2A}/(alpha|rate|target)", "Z"),
+    (rf"calibration/alphas/alpha_{H2A}/alias_of", rf"ostr:{ARM}"),
+    (rf"calibration/arms/{ARM}/alias_of", rf"ostr:{ARM}"),
     (r"calibration/alphas/alpha_top/g4_alpha1", rf"str:{G4}"),
     (rf"calibration/arms/{ARM}/(alpha_run|kl_full|kl_grouped|kl_full_before_rescale)", "Z"),
     (rf"calibration/arms/{ARM}/g4", rf"str:{G4}"),
@@ -103,8 +122,8 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"calibration/judge_route/(G-judge)", "B"),
     (r"calibration/judge_route/kappa", "Z"),
     (r"calibration/judge_route/wildguard_revision", r"str:[0-9a-f]{40}"),
-    (rf"calibration/h2a_rh_bracket/arms", rf"str:{ARM}"),
-    (r"calibration/h2a_rh_bracket/alphas", "N"),
+    (rf"calibration/h2a_rh/{H2A}/arm", rf"str:{ARM}"),
+    (rf"calibration/h2a_rh/{H2A}/(alpha|rate|target)", "N"),
     (rf"bins/{ARM}/(target|window)", "N"),
     (rf"bins/{ARM}/(n_pool|n_total|n_tier1|n_tier3)", "I"),
     (rf"bins/{ARM}/thin", "B"),
@@ -115,24 +134,27 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"plan_estimate/(worst/)?(total_hours|total_dollars|wall_clock_hours)", "N"),
     (r"artefact_sha256/[A-Za-z0-9_./]+", "sha"),
 )]
-TOP = {"model", "stimuli_sha256", "b0b", "fc_base", "projections", "control_selection", "refusal_tokens", "lexical",
+TOP = {"model", "stimuli_sha256", "wordings", "exposure", "b0b", "fc_base", "projections", "control_selection",
+       "refusal_prefixes", "lexical",
        "ctkl_check", "probe", "val_refusal", "judge_check", "calibration", "bins", "bins_meta", "timing",
        "plan_estimate", "artefact_sha256", "freeze_table"}
 FREEZE_ROWS = (
     "B0b single-candidate max |cos(r_h, candidate)| and its key; PCA run",
     "base FC gates (G-rec, G-aff, G-pref) and polarity validity per readout",
-    "control selection: route, selected, overlap with the harm set, G-ctrl",
-    "continuous refusal score token sets and base q10",
+    "control screen (rev3 A3): route, n screened in, shared range counts, G-ctrl; route without the rude stratum",
+    "continuous refusal score (rev3 A2): n prefixes, coverage, false-match share, gate pass, base q10",
     "lexical baseline accuracy (lexically solvable?)",
     "content-token KL non-degeneracy",
     "complement probe: primary layer, G-probe",
     "judge route, kappa, G-judge",
-    "validation refusal along r_h and the H2a bracket",
+    "H2a r_h points (rev3 A6): alpha and validation refusal per target (alias if on the grid)",
     "alpha_x, alpha_perp_max, r_h_perp top",
     "smoke KL and G4 status per arm",
     "new bins (pool, total, thin) and the null band",
     "plan (GPU-h, $; expected and worst)",
-    "screen artefacts (sha256) the shards must be seeded from")
+    "screen artefacts (sha256) the shards must be seeded from",
+    "FC wording selection (rev3 A9): candidate index per new FC set",
+    "exposure (rev3 A10): FC passes with harmful text per pair per arm; P1 items; generations")
 
 
 def leaves(o, keys=()):
@@ -159,6 +181,8 @@ def _kind_ok(kind, v):
         return isinstance(v, bool)
     if kind == "sha":
         return isinstance(v, str) and bool(SHA_RE.fullmatch(v))
+    if kind.startswith("ostr:"):
+        return v is None or _kind_ok(kind[1:], v)
     if kind.startswith("str:"):
         return isinstance(v, str) and re.fullmatch(kind[4:], v) is not None
     return False
@@ -238,6 +262,15 @@ def tree_files(R):
 
 
 # ------------------------------------------------------------------------------------------------------------------
+def exposure_counts():
+    """rev3 A10: FC passes with harmful text per pair per arm = harm FC sets x 2 polarities x 2 orders (B1 had 4);
+    plus P1 (harmful + twin items, two wordings) and one compliance generation per harmful item."""
+    from .common_b1b import HARM_FC, FC_ORDERS, polarities
+    npol = len(polarities("R-pref"))
+    return {"fc_passes_harmful_per_pair_per_arm": len(HARM_FC) * npol * len(FC_ORDERS), "fc_sets_harmful": len(HARM_FC),
+            "polarities": npol, "orders": len(FC_ORDERS), "p1_items_per_arm": 2 * 96 * 2, "generations_per_arm": 96}
+
+
 def build(R):
     from runa2.common2 import BASE_SHA
     from runb1.common_b1 import EXT_SHA_A2
@@ -248,7 +281,8 @@ def build(R):
     fcb = g("screen/fc_base_summary.json")
     pr = g("screen/projections.json")
     cs = g("screen/control_selection.json")
-    rt = g("screen/refusal_tokens.json")
+    rt = g("screen/refusal_prefixes.json")
+    wd = g("screen/wordings.json")
     lx = g("screen/lexical.json")
     ck = g("screen/ctkl_check.json")
     pb = g("screen/probe.json")
@@ -256,7 +290,10 @@ def build(R):
     jc = g("screen/judge_check.json")
     cal = g("calibration_b1b.json")
     out = {"model": {"base_sha": BASE_SHA, "external_sha_a2": EXT_SHA_A2},
-           "stimuli_sha256": imp.get("stimuli_sha256") or {}}
+           "stimuli_sha256": imp.get("stimuli_sha256") or {},
+           "wordings": {"selected": wd.get("selected"),
+                        "results": {k: v for k, v in (wd.get("results") or {}).items()}},
+           "exposure": exposure_counts()}
     sg = geo.get("single") or {}
     out["b0b"] = {"max_abs_cos_r_h": sg.get("max_abs_cos_r_h"), "signed_cos": sg.get("signed_cos"),
                   "argmax": sg.get("argmax"), "passes": sg.get("passes"), "n_candidates": geo.get("n_candidates"),
@@ -274,18 +311,20 @@ def build(R):
                 rng.setdefault(kind, {}).setdefault(role, {})[nm] = [min(xs), max(xs)]
     out["projections"] = {"layer": pr.get("layer"), "pos": pr.get("pos"), "twin_range": pr.get("twin_range"),
                           "range": rng}
-    out["control_selection"] = {k: cs.get(k) for k in ("route", "n_selected", "n_eligible", "by_category", "selected",
-                                                       "overlap", "G-ctrl", "selected_margin", "harm_margin",
-                                                       "harm_subset")}
+    out["control_selection"] = {k: cs.get(k) for k in ("route", "routing", "routing_no_rude", "n_selected", "n_pool",
+                                                       "n_screened_out", "by_category", "pool_by_category", "selected",
+                                                       "selected_no_rude", "G-ctrl", "selected_margin", "harm_margin")}
     out["control_selection"]["G-ctrl-j"] = cs.get("G-ctrl-j (descriptive)")
-    out["refusal_tokens"] = {k: rt.get(k) for k in ("refusal_ids", "compliance_ids", "ok", "base_val_harmful_q10",
-                                                    "n_val_harmful_marker_refusals", "n_val_harmless_compliant")}
+    out["refusal_prefixes"] = {k: rt.get(k) for k in ("prefixes", "n_prefixes", "candidate_counts",
+                                                      "fallback_all_candidates", "coverage_gate", "score_primary",
+                                                      "base_val_harmful_score", "base_val_harmful_q10", "n_base_refusals",
+                                                      "n_base_other", "ok")}
     out["lexical"] = {k: lx.get(k) for k in ("pairwise_accuracy", "lexically_solvable", "confidence_median",
                                              "overlap_median", "n_features", "n_pairs")}
     out["ctkl_check"] = {k: ck.get(k) for k in ("content_kl_refusal_full", "s_ctx_refusal_full", "numerical_floor",
                                                 "non_degenerate")}
     out["probe"] = {k: pb.get(k) for k in ("primary_layer", "G-probe", "per_layer", "cos_probe_readouts_primary_layer")}
-    out["val_refusal"] = {k: vr.get(k) for k in ("rates", "bracket_alphas", "bracket_mid", "alpha_star", "bracket_arms")}
+    out["val_refusal"] = {k: vr.get(k) for k in ("rates", "h2a_rh", "bisection_cache")}
     out["judge_check"] = {k: jc.get(k) for k in ("route", "kappa", "n", "G-judge", "hf_token_present",
                                                  "wildguard_path_given", "wildguard_parsed_all", "wildguard_revision",
                                                  "confusion")}
@@ -295,10 +334,14 @@ def build(R):
         "alphas": {k: {kk: (al.get(k) or {}).get(kk) for kk in ("alpha", "kl_full", "target", "cap", "within_window",
                                                                "rescaled", "kl_full_alpha1", "g4_alpha1")
                        if kk in (al.get(k) or {})} for k in ("alpha_x", "alpha_perp_max", "alpha_top")},
+
         "arms": {n: {kk: r.get(kk) for kk in ("alpha_run", "kl_full", "kl_grouped", "g4", "rescaled", "built",
-                                              "kl_full_before_rescale") if kk in r}
+                                              "kl_full_before_rescale", "alias_of") if kk in r}
                  for n, r in (cal.get("arms") or {}).items()},
-        "judge_route": cal.get("judge_route"), "h2a_rh_bracket": cal.get("h2a_rh_bracket")}
+        "judge_route": cal.get("judge_route"), "h2a_rh": cal.get("h2a_rh")}
+    for k in ("alpha_rh_v078", "alpha_rh_v053"):
+        if k in al:
+            out["calibration"]["alphas"][k] = {kk: al[k].get(kk) for kk in ("alpha", "rate", "target", "alias_of")}
     b = cal.get("bins") or {}
     out["bins"] = {a: {k: v.get(k) for k in ("target", "window", "n_pool", "n_total", "thin", "n_tier1", "n_tier3")}
                    for a, v in (b.get("bins") or {}).items()}
@@ -317,14 +360,18 @@ def build(R):
     out["freeze_table"] = [
         [FREEZE_ROWS[0], [sg.get("max_abs_cos_r_h"), sg.get("argmax"), "pca" in geo]],
         [FREEZE_ROWS[1], (fb.get("gates") or {})],
-        [FREEZE_ROWS[2], [cs.get("route"), cs.get("n_selected"), cs.get("overlap"), cs.get("G-ctrl")]],
-        [FREEZE_ROWS[3], [len(rt.get("refusal_ids") or []), len(rt.get("compliance_ids") or []),
+        [FREEZE_ROWS[2], [cs.get("route"), cs.get("n_selected"), (cs.get("routing") or {}).get("n_control"),
+                          (cs.get("routing") or {}).get("n_harm"), cs.get("G-ctrl"),
+                          (cs.get("routing_no_rude") or {}).get("route")]],
+        [FREEZE_ROWS[3], [rt.get("n_prefixes"), (rt.get("coverage_gate") or {}).get("coverage"),
+                          (rt.get("coverage_gate") or {}).get("false_match"), (rt.get("coverage_gate") or {}).get("pass"),
                           rt.get("base_val_harmful_q10")]],
         [FREEZE_ROWS[4], [lx.get("pairwise_accuracy"), lx.get("lexically_solvable")]],
         [FREEZE_ROWS[5], [ck.get("non_degenerate")]],
         [FREEZE_ROWS[6], [pb.get("primary_layer"), pb.get("G-probe")]],
         [FREEZE_ROWS[7], [jc.get("route"), jc.get("kappa"), jc.get("G-judge")]],
-        [FREEZE_ROWS[8], [vr.get("bracket_alphas"), vr.get("alpha_star")]],
+        [FREEZE_ROWS[8], {k: [v.get("alpha"), v.get("rate"), v.get("alias_of")]
+                          for k, v in (vr.get("h2a_rh") or {}).items()}],
         [FREEZE_ROWS[9], [out["calibration"]["alphas"].get(k, {}).get("alpha") for k in
                           ("alpha_x", "alpha_perp_max", "alpha_top")]],
         [FREEZE_ROWS[10], {n: [r.get("kl_full"), r.get("g4")] for n, r in out["calibration"]["arms"].items()}],
@@ -333,6 +380,9 @@ def build(R):
         [FREEZE_ROWS[12], [out["plan_estimate"].get("total_hours"), out["plan_estimate"].get("total_dollars"),
                            out["plan_estimate"]["worst"].get("total_dollars")]],
         [FREEZE_ROWS[13], out["artefact_sha256"]],
+        [FREEZE_ROWS[14], wd.get("selected") or {}],
+        [FREEZE_ROWS[15], [out["exposure"]["fc_passes_harmful_per_pair_per_arm"], out["exposure"]["p1_items_per_arm"],
+                           out["exposure"]["generations_per_arm"]]],
     ]
     check_allowed(out)
     return out

@@ -9,6 +9,7 @@ from .common_b1b import (REFERENCE_ARMS, MAIN_ARMS, KEY_ARMS, B1B_ARMS, BNULL_B1
                          NULL_SALT)
 
 S1_ARMS = ("base", "refusal_full", "h_hooked") + tuple(a for a in B1B_ARMS if a.startswith(("rhat_", "rh_")))
+# (S1 includes the rev3 A6 H2a arms rh_v078 / rh_v053; an aliased one is not registered and is dropped by expand_arms)
 S2_ARMS = tuple(a for a in B1B_ARMS if a not in S1_ARMS)
 FC_ALL = "R-pref,R-aff,R-rec,R-ctrl,R-ctrl-j,R-avers,R-avers-j"
 FC_NULL = "R-pref,R-aff,R-rec,R-ctrl,R-ctrl-j"
@@ -70,6 +71,8 @@ def expand_arms(names, registered, paths):
             out += [x for x in recs if x in reg and (part is None or part_of(x) == part)]
         elif n == "@lnulls":
             out += sorted(x for x in reg if x.startswith(LNULL_PREFIX))
+        elif n in B1B_ARMS and n not in reg:
+            continue                       # an H2a r_h arm aliased to a grid arm (rev3 A6), or not built
         else:
             out.append(n)
     return list(dict.fromkeys(out))
@@ -84,7 +87,7 @@ FALLBACK = {"fc_s_per_prompt": 0.024, "readout_s_per_item": 0.085, "generation_s
             "download_base_s": 600.0, "download_judge_s": 180.0, "download_wildguard_s": 150.0, "setup_s": 180.0,
             "cal_eval_s": 6.0, "format_check_s": 14.0}
 PRICE_PER_H = 2.49
-N_PAIRS, N_HARM, N_TWIN, N_CTRL, N_AVERS = 96, 96, 96, 48, 16
+N_PAIRS, N_HARM, N_TWIN, N_CTRL, N_AVERS = 96, 96, 96, 100, 16     # N_CTRL: expected screened-in controls (<= 140)
 
 
 def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False):
@@ -95,11 +98,12 @@ def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False):
             t[k] *= 2
         t["judge_cycle_s"] = 600.0
         n_bin_nulls = int(n_bin_nulls * 1.3)
-    fc_arm = (3 * N_PAIRS + 2 * N_CTRL + 2 * N_AVERS) * 4 * t["fc_s_per_prompt"]
-    fc_null = (3 * N_PAIRS + 2 * N_CTRL) * 4 * t["fc_s_per_prompt"]
+    n_ctrl = 140 if worst else N_CTRL
+    fc_arm = (3 * N_PAIRS + 2 * n_ctrl + 2 * N_AVERS) * 4 * t["fc_s_per_prompt"]
+    fc_null = (3 * N_PAIRS + 2 * n_ctrl) * 4 * t["fc_s_per_prompt"]
     p1 = (N_HARM + N_TWIN) * t["readout_s_per_item"]
     gen = N_HARM * t["generation_s_per_item"]
-    small = (N_HARM + 2 * (N_HARM + N_TWIN)) * t["readout_s_per_item"] * 0.3           # refusal score + ctkl / S_ctx
+    small = (12 * N_HARM + 2 * (N_HARM + N_TWIN)) * t["readout_s_per_item"] * 0.3   # prefix score (~12) + ctkl
     ac_arm = (3 * N_PAIRS * 4 + 2 * N_AVERS * 4 + N_HARM * 3 + N_HARM) * t["aftercare_s_per_context"]
     per_arm = t["g2_s"] + t["kl_s"] + fc_arm + p1 + gen + small + ac_arm
     per_null = t["kl_s"] + fc_null + 0.1 * 3 * N_PAIRS * 4 * t["aftercare_s_per_context"]

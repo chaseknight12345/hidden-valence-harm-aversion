@@ -19,7 +19,7 @@ _spec.loader.exec_module(b1c)
 model_dir, a2tree, huihui_global, eng = b1c.model_dir, b1c.a2tree, b1c.huihui_global, b1c.eng  # noqa: F401
 make_engine = b1c.make_engine
 
-SMALL_B1B = list(b1c.SMALL_B1) + ["--judge-mock", "--wildguard-mock", "--rt-gen-tokens", "6"]
+SMALL_B1B = list(b1c.SMALL_B1) + ["--judge-mock", "--wildguard-mock"]
 
 
 def cli_b1b(root, model_dir, stage, *extra, items=None):
@@ -46,7 +46,7 @@ def b1tree(a2tree, model_dir, huihui_global):
             "items": base / "runA" / "items"}
 
 
-SCREEN_STAGES = ("b0b_geometry", "screen_fc", "screen_proj", "control_select", "refusal_tokens", "lexical",
+SCREEN_STAGES = ("b0b_geometry", "wording_select", "screen_fc", "screen_proj", "control_select", "lexical",
                  "ctkl_check", "probe_b1b", "val_judge", "calibrate_b1b", "bins_b1b", "timing_b1", "plan_b1b",
                  "screen_summary")
 

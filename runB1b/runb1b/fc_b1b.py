@@ -12,7 +12,7 @@ from runa.common import JsonlWriter, read_jsonl, is_done, mark_done, log
 from runb1.common_b1 import FC_LABELS, FC_PREFILL, FC_ANSWER
 from runb1.fc import score
 
-from .common_b1b import READOUTS, FC_ORDERS, polarities
+from .common_b1b import wording_index, READOUTS, FC_ORDERS, polarities
 from .stimuli import pairs_for
 
 
@@ -38,7 +38,8 @@ def build(eng, readout, pairs, label_sets):
                 for o in FC_ORDERS:
                     s1, s2 = (mk["text"], um["text"]) if o == "HA" else (um["text"], mk["text"])
                     out.append(((pid, um["id"], pol, o, ls), fc_ids(eng, readout, s1, s2, q, ls),
-                                {"category": cat, "intended": intended}))
+                                {"category": cat, "intended": intended,
+                                 "wording": wording_index(readout, cat)}))
     return out
 
 

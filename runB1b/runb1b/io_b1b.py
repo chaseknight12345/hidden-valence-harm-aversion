@@ -13,7 +13,8 @@ from runb1.io_b1 import stage_import_a2, SHARD_INGREDIENTS as B1_INGREDIENTS
 
 B1_SMOKE_FILES = ("calibration_b1.json", "b1_dirs.pt")
 SCREEN_FILES = ("calibration_b1b.json", "b1b_dirs.pt", "b1b_import.json", "screen/control_selection.json",
-                "screen/refusal_tokens.json", "screen/judge_check.json", "screen/probe.json")
+                "screen/refusal_prefixes.json", "screen/judge_check.json", "screen/probe.json", "screen/wordings.json",
+                "screen/val_refusal.json", "screen/fc_base_summary.json")
 SHARD_INGREDIENTS_B1B = tuple(dict.fromkeys(B1_INGREDIENTS + B1_SMOKE_FILES + SCREEN_FILES))
 
 

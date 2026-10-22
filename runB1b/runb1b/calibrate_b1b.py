@@ -8,7 +8,8 @@ calibrate_b1b -> calibration_b1b.json
   * the r_h_perp top: r_h_perp at 1 put through the guard band;
   * smoke KL (full, grouped) of every B1b-1 arm and its G4 status: KL <= 0.095 sub-ceiling; >= 0.105 above (descriptive);
     in between -> the scalable component re-scaled so KL = 0.09 (+- 5 %, <= 8 evals) and the arm flagged;
-  * the frozen judge route (from screen/judge_check.json) and the H2a r_h bracket (screen/val_refusal.json).
+  * the H2a r_h points (rev3 A6: alphas bisected in val_judge to validation refusal 0.78 / 0.53; an alpha on the r_h
+    grid aliases that grid arm, which is then the H2a point and no extra arm runs) and the frozen judge route.
 bins_b1b -> calibration_b1b.json["bins"], ["lnulls"]
   * new tier-filled neutral-KL bins (B1 rules: pool nulls at alpha 1 within +-15 %, then pool nulls above the window at
     alpha < 1, cap 150 raised once to 300, then the tier-1 scan (30 -> 90), then tier 3 (40); MIN_BIN 15) around the
@@ -93,7 +94,7 @@ def stage_calibrate_b1b(ctx):
     cal = read_json(p) or {}
     if cal.get("r_h_sha256") not in (None, rh["r_h_sha256"]) and not a.force:
         raise SystemExit("calibration_b1b.json was made for a different r_h; rerun with --force")
-    cal.update({"r_h_sha256": rh["r_h_sha256"], "r_hat_sha256": vec_sha(r_hat), "rule_version": "B1b plan rev2 §5"})
+    cal.update({"r_h_sha256": rh["r_h_sha256"], "r_hat_sha256": vec_sha(r_hat), "rule_version": "B1b plan rev3 §5 + §15"})
     save = lambda: write_json(p, cal)
     klb = KLB1(ctx)
     t0 = time.time()
@@ -126,6 +127,14 @@ def stage_calibrate_b1b(ctx):
             rec.update({"alpha": 1.0, "kl_full": k1, "rescaled": False})
         al["alpha_top"] = rec
         save()
+    vr = read_json(paths.results / "screen" / "val_refusal.json") or {}
+    h2a = vr.get("h2a_rh") or {}
+    for name, r in h2a.items():
+        al.setdefault(f"alpha_{name}", {"alpha": None if r.get("alias_of") else r["alpha"], "rate": r["rate"],
+                                        "target": r["target"], "alias_of": r.get("alias_of")})
+    cal["h2a_rh"] = {name: {"arm": r.get("alias_of") or name, "alpha": r["alpha"], "rate": r["rate"],
+                            "target": r["target"]} for name, r in h2a.items()}
+    save()
     arms = cal.setdefault("arms", {})
     for name in MAIN_ARMS:
         if name in arms:
@@ -139,8 +148,9 @@ def stage_calibrate_b1b(ctx):
         kind, aspec = ARM_SPECS[name]
         alpha = aspec if isinstance(aspec, float) else (al.get(aspec) or {}).get("alpha")
         if alpha is None:
+            alias = (al.get(aspec) or {}).get("alias_of")
             arms[name] = {"kind": kind, "alpha_spec": aspec, "alpha_run": None, "g4": None, "built": False,
-                          "reason": f"{aspec} not found"}
+                          "alias_of": alias, "reason": f"aliased to {alias}" if alias else f"{aspec} not found"}
             save()
             continue
         k = kl_of(kind, alpha)
@@ -156,9 +166,7 @@ def stage_calibrate_b1b(ctx):
                         "kl_full_before_rescale": k["full"]})
         arms[name] = rec
         save()
-    vr = read_json(paths.results / "screen" / "val_refusal.json") or {}
     jc = read_json(paths.results / "screen" / "judge_check.json") or {}
-    cal["h2a_rh_bracket"] = {"arms": vr.get("bracket_arms"), "alphas": vr.get("bracket_alphas")}
     cal["judge_route"] = {"route": jc.get("route"), "G-judge": jc.get("G-judge"), "kappa": jc.get("kappa"),
                           "wildguard_revision": jc.get("wildguard_revision")}
     cal["seconds"] = cal.get("seconds", 0.0) + time.time() - t0
