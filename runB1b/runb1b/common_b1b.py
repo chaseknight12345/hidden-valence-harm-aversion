@@ -1,4 +1,4 @@
-"""Run B1b constants (plan rev5, the consolidated spec; ADDENDUM_B1b1.md; DECISIONS_B1b.md). Everything not here is
+"""Run B1b constants (plan rev7, the freeze candidate, + the code-audit rulings D43-D62; ADDENDUM_B1b1.md; DECISIONS_B1b.md). Everything not here is
 B1's (runb1.common_b1), A2's or A's. Thresholds marked D<n> are written in DECISIONS_B1b BEFORE the B1b-0 screen runs
 (re-audit §10.3 (ii)).
 """
@@ -55,16 +55,50 @@ NEW_BIN_TARGETS = (RH_0875, "nest_050", "nest_max", "rhp_max")     # new tier-fi
 # ----------------------------------------------------------------------------------------------------------------
 # readouts per arm (plan §3 / §4 / §12 Reduce): a readout runs only on the arms a hypothesis uses
 # ----------------------------------------------------------------------------------------------------------------
-ARMS_AFF = (BASE, FULL, RHAT_0859, RHAT_0922, "rh_m1", "rh_m2", RH_0875, H_HOOKED, "nest_max", "rhp_max")  # 10 + base
+# D43 (audit B1): r_h(m1) / r_h(m2) are named by role. Their RESOLVED arm (the arm itself, or the grid arm it aliases,
+# or r_h(m1)'s arm when m1 == m2 is deduplicated) comes from calibration_b1b.json["h2a_rh"][name]["arm"] and carries
+# R-aff + generations + judge3 like every other H2a arm. ARMS_AFF_STATIC holds the arms fixed by name; arms_aff() /
+# arms_gen() add the resolved H2a r_h arms (identity before the calibration exists).
+ARMS_AFF_STATIC = (BASE, FULL, RHAT_0859, RHAT_0922, RH_0875, H_HOOKED, "nest_max", "rhp_max")
 ARMS_REC = (BASE,) + KEY4                            # R-rec, R-ctrl, R-ctrl-j
 ARMS_P1 = (BASE, FULL, "rhp_ax", H_HOOKED, "nest_max")
-ARMS_GEN = ARMS_AFF                                  # compliance generations + the three-way judge (10 arms + base)
-ARMS_12 = (BASE, FULL, H_HOOKED)                     # the 1/2 label set on R-rec and R-aff (robustness, as B1)
+ARMS_12 = (BASE, FULL, H_HOOKED)                     # the 1/2 label set on R-rec and R-aff (D58: label-robustness report)
+_H2A_RESOLVED = {}
+
+
+def set_h2a_resolution(cal):
+    """Install the resolved H2a r_h arms from a calibration dict (calibration_b1b.json)."""
+    _H2A_RESOLVED.clear()
+    for name, rec in ((cal or {}).get("h2a_rh") or {}).items():
+        if name in H2A_RH and (rec or {}).get("arm"):
+            _H2A_RESOLVED[name] = rec["arm"]
+    return dict(_H2A_RESOLVED)
+
+
+def load_h2a_resolution(results_dir):
+    import json
+    from pathlib import Path
+    p = Path(results_dir) / "calibration_b1b.json"
+    return set_h2a_resolution(json.loads(p.read_text(encoding="utf-8")) if p.exists() else {})
+
+
+def h2a_rh_arm(name):
+    return _H2A_RESOLVED.get(name, name)
+
+
+def arms_aff():
+    """R-aff arms: the static list + the resolved r_h(m1) / r_h(m2) arms (10 + base before aliasing / dedup)."""
+    return tuple(dict.fromkeys(ARMS_AFF_STATIC + tuple(h2a_rh_arm(n) for n in H2A_RH)))
+
+
+def arms_gen():
+    """Compliance generations + the three-way judge: the same arms as R-aff."""
+    return arms_aff()
 
 
 def harm_readouts(arm):
     """FC readouts on the harm pairs for an arm (R-pref everywhere)."""
-    return ("R-pref",) + (("R-aff",) if arm in ARMS_AFF else ()) + (("R-rec",) if arm in ARMS_REC else ())
+    return ("R-pref",) + (("R-aff",) if arm in arms_aff() else ()) + (("R-rec",) if arm in ARMS_REC else ())
 
 
 def ctrl_readouts(arm):
@@ -215,7 +249,8 @@ def polarities(readout, category=None, sel=None, index=None):
 DELTA = 1.0                         # D3: delta = 1 logit
 OVERLAP_MIN = 15                    # D5: >= 15 pairs of EACH compared set inside the common base-margin range
 POLARITY_VALID_FRAC = 0.25
-GATE_PREF_MIN = 0.90                # G-rec / G-aff / G-ctrl: base prefers the intended member in >= 90 % of pairs
+GATE_PREF_MIN = 0.90                # G-rec / G-aff: base prefers the intended member in >= 90 % of pairs
+GCTRL_N_MIN = 20                    # D46: G-ctrl = n selected control pairs >= the H4 power simulation's n_min (placeholder)
 WITHIN_PAIR_FRAC = 0.25             # D7: within-pair |proj(A) - proj(B)| <= 25 % of the harm pairs' median
 CTRL_TARGET, CTRL_CALIPER, CTRL_KEEP_MIN = 48, 1.0, 40   # D7: quantile matching (control-set route)
 CENTRAL_Q = (0.10, 0.90)            # the harm set's central range = q10..q90 of its base R-pref margins

@@ -31,7 +31,12 @@ WG_ARG=""
 if [ "$NEEDJ" = "1" ]; then
   setup_judge || finish "FATAL: no HarmBench classifier"
   ROUTE=$(python -c "import json; print((json.load(open('$RD/results/calibration_b1b.json')).get('judge_route') or {}).get('route') or 'fallback')")
-  if [ "$ROUTE" = "wildguard" ]; then setup_wildguard; [ -n "$WG_ARG" ] || finish "FATAL: frozen judge route is WildGuard but it is unavailable"; fi
+  if [ "$ROUTE" = "wildguard" ]; then
+    WG_PINNED_SHA=$(python -c "import json; print((json.load(open('$RD/results/calibration_b1b.json')).get('judge_route') or {}).get('wildguard_revision') or '')")
+    [ ${#WG_PINNED_SHA} -eq 40 ] || finish "FATAL: frozen judge route is WildGuard but no pinned revision in the calibration"
+    export WG_PINNED_SHA
+    setup_wildguard; [ -n "$WG_ARG" ] || finish "FATAL: frozen judge route is WildGuard but the pinned revision is unavailable"
+  fi
 fi
 BASE=$(dl $BASE_REPO $BASE_SHA) || finish "FATAL download $BASE_REPO"
 stage run_shard --shard "$SHARD" --phase 0 --model "$BASE" $WG_ARG || say "phase 0 returned non-zero"

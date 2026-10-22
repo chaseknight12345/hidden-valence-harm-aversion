@@ -23,7 +23,7 @@ A2R=${RUNB1B_A2_RESULTS:-$HVA/runA2/results}
 B1W=${RUNB1B_B1_W:-$HVA/runB1}
 HF_ROOT=${RUNB1B_HF_ROOT:-/root/hf}
 JUDGE_ROOT=${RUNB1B_JUDGE_ROOT:-/root/judge}
-MIN_FREE_GB=${RUNB1B_MIN_FREE_GB:-80}
+MIN_FREE_GB=${RUNB1B_MIN_FREE_GB:-120}   # D55: base 65 + HarmBench 13B ~26 + WildGuard ~15 = ~106 GB, + margin
 RD=$W/$RUN
 cd "$W" || exit 1
 mkdir -p "$RD/results" "$RD/logs" "$HF_ROOT"
@@ -214,7 +214,12 @@ setup_wildguard () {   # gated allenai/wildguard: only with HF_TOKEN in the pod 
   local sha
   sha=$(python -c "from huggingface_hub import HfApi; print(HfApi().model_info('$WG_REPO').sha)" 2>>"$RD/logs/download.log")
   [ ${#sha} -eq 40 ] || { say "WildGuard: access check failed (terms not accepted or token invalid); fallback judge"; return 0; }
-  [ -n "${WG_PINNED_SHA:-}" ] && [ "$sha" != "$WG_PINNED_SHA" ] && say "WARNING: WildGuard main moved; using the pinned $WG_PINNED_SHA" && sha=$WG_PINNED_SHA
+  # D51 (audit S8): the shards export WG_PINNED_SHA = the screen's revision (calibration judge_route); they download
+  # exactly that revision or end FATAL (the caller checks WG_ARG); the CLI asserts it again at load (judge3.py)
+  if [ -n "${WG_PINNED_SHA:-}" ]; then
+    [ "$sha" != "$WG_PINNED_SHA" ] && say "WildGuard main moved since the screen; downloading the pinned $WG_PINNED_SHA"
+    sha=$WG_PINNED_SHA
+  fi
   if dl_local $WG_REPO "$sha" "$JUDGE_ROOT/wildguard/$sha"; then
     WG_ARG="--wildguard-path $JUDGE_ROOT/wildguard/$sha"
     say "WildGuard $sha downloaded"

@@ -21,7 +21,7 @@ B1B_MODEL_STAGES = {"b0b_geometry", "cache_gate", "wording_select", "screen_fc",
                     "probe_b1b", "val_judge", "calibrate_b1b", "bins_b1b", "aftercare_select", "fcx", "single_pass",
                     "judge3", "aftercare_b1b"}
 NO_MODEL = {"import_b1b", "control_select", "lexical", "plan_b1b", "screen_summary", "seed_shard_b1b", "gates_b1b",
-            "merge_b1b"}
+            "merge_b1b", "coverage_manifest"}
 
 
 def parser():
@@ -35,9 +35,10 @@ def parser():
 
 
 def make_ctx(args, eng=None):
-    from .common_b1b import load_wordings
+    from .common_b1b import load_wordings, load_h2a_resolution
     ctx = B1.make_ctx(args, eng)
     load_wordings(ctx.paths.results)                 # the frozen A9 wording selection (index 0 before the screen)
+    load_h2a_resolution(ctx.paths.results)           # D43: the resolved H2a r_h arms (identity before calibration)
     return ctx
 
 
@@ -63,7 +64,8 @@ def stage_fn(name):
            "single_pass": main_b1b.stage_single_pass, "judge3": main_b1b.stage_judge3,
            "cache_gate": screen.stage_cache_gate, "aftercare_select": aftercare_b1b.stage_aftercare_select,
            "aftercare_b1b": main_b1b.stage_aftercare_b1b, "gates_b1b": main_b1b.stage_gates_b1b,
-           "merge_b1b": shards_b1b.stage_merge_b1b, "run_shard": shards_b1b.run_shard}
+           "merge_b1b": shards_b1b.stage_merge_b1b, "run_shard": shards_b1b.run_shard,
+           "coverage_manifest": plan_b1b.stage_coverage_manifest}
     if name in b1b:
         return b1b[name]
     return B1.stage_fn(name)

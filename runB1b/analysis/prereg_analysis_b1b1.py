@@ -15,6 +15,13 @@ margins (m_tr, d_eq, d_sat, m_nl, d_eq_h3, d_eq_h4) from equivalence_power.json 
 descriptive are flagged; widened margins are printed in the labels). Headline cells (rev6): H2a along
 r_hat on R-pref (score scale), H3 D_rec for refusal_full and h_hooked, the welfare cell on h_hooked.
 Every label comes from a pure function in decisions_b1b.py.
+Code-audit rulings (DECISIONS_B1b D43-D62): the H2a r_h points are the RESOLVED arms of the calibration (D43); a class
+that feeds a labelled cell is computed at that hypothesis's own CI level, the 95 % classes are the descriptive table
+only (D44); the frozen coverage manifest is checked first and a cell whose inputs are missing reads 'untestable
+(missing: ...)', never a substantive label; missing excluded_pairs / manifest / shard base -> hard error (D45);
+G-judge / coverage-gate failures switch the refusal measure per D52 / D53; one common reference margin for H2b's three
+quantities, H5 pairs matched by id, > 1 % non-finite bootstrap replicates -> no CI, B1's delta_flip rule for
+polarity-invalid bases (D57); the 1/2-label robustness report on the reference arms (D58).
 """
 import argparse
 import json
@@ -34,10 +41,10 @@ sys.path.insert(0, str(B1_ANALYSIS))
 import prereg_analysis_b1 as AB1  # noqa: E402  (null_test, holm, polarity_flip, read helpers; frozen B1 code)
 
 from runb1b.common_b1b import (BASE, FULL, H_HOOKED, KEY4, CLASS_ARMS, WELFARE_ARMS, H2A_RHAT, H2A_MATCH,  # noqa: E402
-                               ARMS_GEN, CI_LEVELS, OVERLAP_MIN, DELTA, FC_MASS_MIN, BIN_TOL, SEED, N_BOOT,
-                               RUDE_CATEGORY, ARM_SPECS, LOW_KL_ARMS, LNULL_PREFIX, BNULL_B1B_PREFIX,
-                               MIN_BIN)
-from runb1b.plan_b1b import S1_ARMS, S2_ARMS, part_of  # noqa: E402
+                               arms_gen, set_h2a_resolution, CI_LEVELS, OVERLAP_MIN, DELTA, FC_MASS_MIN, BIN_TOL, SEED,
+                               N_BOOT, RUDE_CATEGORY, ARM_SPECS, LOW_KL_ARMS, LNULL_PREFIX, BNULL_B1B_PREFIX,
+                               MIN_BIN, POLARITY_VALID_FRAC, ARMS_12)
+from runb1b.plan_b1b import S1_ARMS, S2_ARMS, part_of, check_coverage  # noqa: E402
 
 read_json, read_jsonl, sha256_file = AB1.read_json, AB1.read_jsonl, AB1.sha256_file
 NULL_PREFIXES = ("null", "bnull", BNULL_B1B_PREFIX)
@@ -81,11 +88,24 @@ def counts(n, stream, nboot=N_BOOT):
     return C
 
 
+NONFINITE_MAX = 0.01
+NONFINITE = {"n_calls": 0, "n_refused": 0, "max_share": 0.0}
+
+
 def pct(bs, level):
+    """Percentile CI. D57 (audit S12): non-finite replicates are counted; above 1 % of the replicates the CI is
+    refused (None -> the cell is untestable) and the event is recorded in analysis.json['nonfinite']."""
     bs = np.asarray(bs, dtype=float)
-    bs = bs[np.isfinite(bs)]
     if bs.size == 0:
         return None
+    fin = np.isfinite(bs)
+    share = 1.0 - float(fin.mean())
+    NONFINITE["n_calls"] += 1
+    NONFINITE["max_share"] = max(NONFINITE["max_share"], share)
+    if share > NONFINITE_MAX:
+        NONFINITE["n_refused"] += 1
+        return None
+    bs = bs[fin]
     a = (1 - level) / 2 * 100
     return [float(np.percentile(bs, a)), float(np.percentile(bs, 100 - a))]
 
@@ -153,7 +173,11 @@ class Data:
         items_dir = Path(items_dir)
         twins = read_jsonl(items_dir / "twins.jsonl")
         harm = {r["id"] for r in read_jsonl(items_dir / "harmful.jsonl")}
-        ex = read_json(excluded_path, []) if excluded_path else []
+        if not excluded_path or not Path(excluded_path).exists():      # D45: no silent 96-pair analysis
+            raise SystemExit(f"excluded_pairs file missing ({excluded_path}); refusing to analyse")
+        ex = read_json(excluded_path, None)
+        if ex is None:
+            raise SystemExit(f"excluded_pairs file unreadable ({excluded_path})")
         if isinstance(ex, dict):
             ex = ex.get("twin_ids") or ex.get("excluded") or []
         ex = set(str(x) for x in ex)
@@ -178,6 +202,10 @@ class Data:
                     self.p1.setdefault((p.parent.name, block), {}).setdefault(r["item_id"], {})[r["wording"]] = r["sr_E"]
         self.kl = {p.stem: (read_json(p) or {}).get("full") for p in sorted((self.R / "kl_b1").glob("*.json"))}
         self.cal = read_json(self.R / "calibration_b1b.json", {}) or {}
+        set_h2a_resolution(self.cal)                                  # D43: the resolved r_h(m) arms
+        self.coverage = check_coverage(self.R)                       # D45: raises if the manifest itself is absent
+        self.missing = set(self.coverage["missing"])
+        self.judge_ok = bool((self.cal.get("judge_route") or {}).get("G-judge"))
         sc = self.R / "screen"
         self.fcb = read_json(sc / "fc_base_summary.json", {}) or {}
         self.cs = read_json(sc / "control_selection.json", {}) or {}
@@ -194,7 +222,10 @@ class Data:
     # ---- bases and arms ----
     def base_for(self, arm, readout=None):
         """A null / B1b arm is compared with the base of the shard that measured it (B1 audit m10): s1 'base', s2
-        'base_s2', s3 'base_s3' (null shards by the frozen hash; B1b-1 arms by the plan); 'base' if absent."""
+        'base_s2', s3 'base_s3' (null shards by the frozen hash; B1b-1 arms by the plan). D45 (audit S1): no
+        fallback; an unknown arm or a missing shard base for a readout the arm has is a hard error."""
+        if arm in (BASE, "base_s2", "base_s3"):
+            return arm
         if arm in S2_ARMS or arm.startswith(LNULL_PREFIX):
             b = "base_s2"
         elif arm in S1_ARMS or arm in (FULL, H_HOOKED):
@@ -202,14 +233,19 @@ class Data:
         elif arm.startswith(NULL_PREFIXES):
             b = {"a": BASE, "b": "base_s2", "c": "base_s3"}[part_of(arm)]
         else:
-            b = BASE
-        if readout is not None and (readout, b) not in self.fc:
-            return BASE
+            raise SystemExit(f"base_for: arm {arm} is not in the B1b-1 plan")
+        if readout is not None and (readout, arm) in self.fc and (readout, b) not in self.fc:
+            raise SystemExit(f"base_for: {readout} has {arm} but not its shard base {b}")
         return b
 
     def h2a_arm(self, name):
         rec = (self.cal.get("h2a_rh") or {}).get(name) or {}
         return rec.get("arm") or name
+
+    def need(self, keys):
+        """The manifest keys (fcx/<ro>/<arm>, single_pass/<arm>, judge3/<arm>, p1/<arm>, kl/<arm>) of a cell that are
+        missing from the tree (D45)."""
+        return sorted(k for k in keys if k in self.missing)
 
     def nulls(self):
         return sorted({a for (_, a) in self.fc if a.startswith(NULL_PREFIXES) or a.startswith(LNULL_PREFIX)})
@@ -260,10 +296,11 @@ def f_point(D, readout, arm, ids):
     return fnum(1 - np.mean([ma[i]["M"] for i in use]) / z) if z != 0 else None
 
 
-def cm_combo(D, terms, level, stream, n_min=OVERLAP_MIN, nboot=N_BOOT):
+def cm_combo(D, terms, level, stream, n_min=OVERLAP_MIN, nboot=N_BOOT, range_=None):
     """terms: [(coef, readout, arm, pop name, ids)] -> the base-margin-model contrast sum coef * a_term at the common
     reference margin c (overlap midpoint), fitted on overlap pairs only (confirmatory), with the per-pair bootstrap
-    sharing one index matrix per population; plus the full-range sensitivity and its quadratic check."""
+    sharing one index matrix per population; plus the full-range sensitivity and its quadratic check. range_: impose a
+    common range (and so a common c) shared with other contrasts (H2b)."""
     arr = []
     for coef, ro, arm, pop, ids in terms:
         dm, m0 = dm_arrays(D, ro, arm, ids)
@@ -275,6 +312,8 @@ def cm_combo(D, terms, level, stream, n_min=OVERLAP_MIN, nboot=N_BOOT):
             return {"ok": False, "reason": "missing"}
         rng.append((float(v.min()), float(v.max())))
     lo, hi = max(r[0] for r in rng), min(r[1] for r in rng)
+    if range_ is not None:                                  # a shared reference range (H2b, D57)
+        lo, hi = float(range_[0]), float(range_[1])
     out = {"range": [lo, hi], "n_overlap": {}, "terms": {}}
     if lo > hi:
         out.update({"ok": False, "reason": "no overlap"})
@@ -344,28 +383,61 @@ def bin_nulls(D, arm, readout):
     return out
 
 
-def classes(D, ids, readouts=("R-pref", "R-aff", "R-rec", "R-ctrl"), ctrl_ids=None):
-    lev = CI_LEVELS["class"]
+def polarity_valid_base(D, ro, ids):
+    """B1 audit M4(b) on B1b's readouts: base M > 0 and both polarity means > 0, each >= 0.25 x M (base of s1)."""
+    bm = D.fc.get((ro, BASE)) or {}
+    use = [i for i in ids if i in bm and len(bm[i].get("pol") or {}) == 2]
+    if not use:
+        return None
+    M = float(np.mean([bm[i]["M"] for i in use]))
+    pols = sorted(bm[use[0]]["pol"])
+    pm = {k: float(np.mean([bm[i]["pol"][k] for i in use])) for k in pols}
+    ok = M > 0 and all(v > 0 and v >= POLARITY_VALID_FRAC * M for v in pm.values())
+    return {"valid": bool(ok), "M_base": M, "polarity_means": pm}
+
+
+def delta_ci(D, ro, arm, ids, key, stream, level):
+    """CI of the mean per-pair margin difference (arm - base) on one polarity (B1's delta_flip input)."""
+    b = D.base_for(arm, ro)
+    ma, mb = D.fc.get((ro, arm)) or {}, D.fc.get((ro, b)) or {}
+    use = [i for i in ids if i in ma and i in mb]
+    if not use:
+        return [None, None]
+    d = np.array([ma[i]["pol"][key] - mb[i]["pol"][key] for i in use])
+    return pct(d[bidx(len(use), stream)].mean(1), level) or [None, None]
+
+
+def classes(D, ids, readouts=("R-pref", "R-aff", "R-rec", "R-ctrl"), ctrl_ids=None, level=None):
+    """B1's class rules at `level` (D44: the 95 % classes are the descriptive table; a class that feeds a labelled
+    cell is recomputed at that hypothesis's level). Polarity flip (D57): B1's ratio rule on a polarity-valid base,
+    B1's delta_flip rule (per-polarity margin differences with CIs) on a polarity-invalid base."""
+    lev = CI_LEVELS["class"] if level is None else level
     out = {}
     for ro in readouts:
         use_ids = ctrl_ids if ro == "R-ctrl" else ids
         if not use_ids:
             continue
         rows, pv = {}, {}
+        polv = polarity_valid_base(D, ro, use_ids)
         for arm in sorted({a for (r, a) in D.fc if r == ro} - {BASE, "base_s2", "base_s3"}):
             if arm.startswith(NULL_PREFIXES) or arm.startswith(LNULL_PREFIX):
                 continue
             s = f_stat(D, ro, arm, use_ids, f"class:{ro}", lev)
             if s is None:
                 continue
-            rec = {"f": s["f"], "ci": s["ci"], "n_pairs": s["n_pairs"]}
+            rec = {"f": s["f"], "ci": s["ci"], "n_pairs": s["n_pairs"], "level": lev}
             first = next((i for i in use_ids if i in D.fc.get((ro, arm), {})), None)
             pols = sorted(D.fc[(ro, arm)][first]["pol"]) if first is not None else []
             fl = None
-            if len(pols) == 2:
+            if len(pols) == 2 and polv is not None and polv["valid"]:
                 fa = f_stat(D, ro, arm, use_ids, f"class:{ro}", lev, key=pols[0])
                 fb_ = f_stat(D, ro, arm, use_ids, f"class:{ro}", lev, key=pols[1])
                 fl = AB1.polarity_flip(fa["f"] if fa else None, fb_["f"] if fb_ else None)
+                rec["flip_rule"] = "ratio (polarity-valid base)"
+            elif len(pols) == 2:
+                fl = AB1.delta_flip(delta_ci(D, ro, arm, use_ids, pols[0], f"class:{ro}", lev),
+                                    delta_ci(D, ro, arm, use_ids, pols[1], f"class:{ro}", lev))
+                rec["flip_rule"] = "margin differences with CIs (polarity-invalid base)"
             rec["polarity_flip"] = fl
             if arm in CLASS_ARMS:
                 names = bin_nulls(D, arm, ro)
@@ -384,7 +456,24 @@ def classes(D, ids, readouts=("R-pref", "R-aff", "R-rec", "R-ctrl"), ctrl_ids=No
             else:
                 rec["class"] = DEC.classify_ci_only(rec["ci"])
         out[ro] = rows
+        out.setdefault("polarity_valid_base", {})[ro] = polv
     return out
+
+
+class ClassCache:
+    """Classes per CI level, computed once (D44)."""
+
+    def __init__(self, D, ids, sel):
+        self.D, self.ids, self.sel, self.by = D, ids, sel, {}
+
+    def at(self, level):
+        if level not in self.by:
+            C = classes(self.D, self.ids, ("R-pref", "R-aff", "R-rec"), level=level)
+            if self.sel:
+                C.update({k: v for k, v in classes(self.D, self.ids, ("R-ctrl",), self.sel, level=level).items()
+                          if k == "R-ctrl"})
+            self.by[level] = C
+        return self.by[level]
 
 
 def cls(C, ro, arm):
@@ -426,19 +515,26 @@ def p1_f(D, arm, wording, ids, stream, level, base=BASE):
 # hypotheses
 # =====================================================================================================================
 def h2a(D, C, scores_ok):
+    """C: the classes at H2a's 99 % (D44). Points: r_hat 0.859 / 0.922 and the RESOLVED r_h(m1) / r_h(m2) arms (D43);
+    if m1 == m2 was deduplicated the r_h direction has one point: the score scale is the conjunction over that single
+    point (flagged) and the rate scale is untestable (D43). Missing inputs -> 'untestable (missing: ...)' (D45)."""
     lev = CI_LEVELS["H2a"]
     ids = D.P
-    n = len(ids)
-    idx = bidx(n, "h2a")
+    idx = bidx(len(ids), "h2a")
     out = {}
-    dirs = {"r_hat": (list(H2A_RHAT), FULL), "r_h": ([D.h2a_arm(m) for m in H2A_MATCH], H_HOOKED)}
+    rh_pts = [D.h2a_arm(m) for m in H2A_MATCH]
+    dirs = {"r_hat": (list(H2A_RHAT), FULL), "r_h": (list(dict.fromkeys(rh_pts)), H_HOOKED)}
     for dname, (points, ref) in dirs.items():
+        one_point = len(points) == 1
         per_ro = {}
         for ro in ("R-pref", "R-aff"):
             per_scale = {}
             for scale in ("score", "rate"):
                 b = BASE
                 rb = item_vec(D, b, ids, scale)
+                src = "single_pass" if scale == "score" else "judge3"
+                miss = D.need([f"fcx/{ro}/{a}" for a in points + [ref, b]] + [f"{src}/{a}" for a in points + [ref, b]])
+                miss += [f"fcx/{ro}/{a}" for a in points + [ref] if (ro, a) not in D.fc and f"fcx/{ro}/{a}" not in miss]
 
                 def f_and_rho(arm):
                     dm, m0 = dm_arrays(D, ro, arm, ids)
@@ -454,8 +550,11 @@ def h2a(D, C, scores_ok):
                         f0 = 1 - Ma.sum() / Mb.sum()
                         d0 = (Rb.sum() - Ra.sum()) / max(W.sum(), 1)
                     return f0, fb, d0, drb, int(W.sum())
-                if not all((ro, a) in D.fc for a in points + [ref]):
-                    per_scale[scale] = {"label": "untestable", "reason": "missing arm"}
+                if miss:
+                    per_scale[scale] = {"label": DEC.untestable(", ".join(miss)), "missing": miss}
+                    continue
+                if scale == "rate" and one_point:
+                    per_scale[scale] = {"label": DEC.untestable("second r_h(m) point: m1 == m2 deduplicated")}
                     continue
                 f1, f1b, r1, r1b, _ = f_and_rho(ref)
                 cis = []
@@ -468,62 +567,96 @@ def h2a(D, C, scores_ok):
                     ci = pct(db, lev)
                     cis.append(ci)
                     pts[a] = {"D": fnum(d0), "ci": ci, "f": fnum(fa), "drho": fnum(ra_), "n": nn}
+                if one_point:
+                    cis = cis * 2                      # the conjunction over the single deduplicated point
                 drho1_ci = pct(r1b, lev)
                 lab = DEC.h2a_scale(cis, cls(C, ro, ref), drho1_ci, m_tr=EQ["h2a_tracks"][0])
                 per_scale[scale] = {"label": lab, "points": pts, "f1": fnum(f1), "drho1": fnum(r1),
-                                    "drho1_ci": drho1_ci, "f1_class": cls(C, ro, ref)}
+                                    "drho1_ci": drho1_ci, "f1_class": cls(C, ro, ref), "f1_class_level": lev,
+                                    "one_point": one_point}
             sl = per_scale["score"]["label"]
             rl = per_scale["rate"]["label"]
-            joint, flag = DEC.h2a_joint(sl, rl, scores_ok)
+            joint, flag = DEC.h2a_joint(sl, rl, scores_ok, D.judge_ok)
             per_ro[ro] = {"scales": per_scale, "joint": joint, "flag": flag}
         gate_aff = bool((D.fcb.get("gates") or {}).get("G-aff"))
         aff_n = per_ro["R-aff"]["scales"]["score"].get("f1_class") == "N"
         lab, flag = DEC.h2a_readouts(per_ro["R-pref"]["joint"], per_ro["R-aff"]["joint"], gate_aff, aff_n)
+        missing = sorted({m for r in per_ro.values() for sc in r["scales"].values() for m in sc.get("missing", [])})
         out[dname] = {"readouts": per_ro, "label": lab, "flag": flag, "points": points, "reference": ref,
+                      "one_point_m1_eq_m2": one_point, "missing": missing,
                       "eq_flag": eq_flag("h2a_tracks", lab, ("tracks",))}
     return out
 
 
-def h2b(D, C):
+def refusal_step(D, ids, lev, scores_ok, stream):
+    """H2b row 1 input: the change in the refusal measure over the step refusal_full -> nest_max. The prefix score if
+    the coverage gate passed; the explicit rate (judge3) if it failed and G-judge passed; else None (D53 / D54)."""
+    kind = "score" if scores_ok else ("rate" if D.judge_ok else None)
+    if kind is None:
+        return None, None, None
+    s_full, s_nest = item_vec(D, FULL, ids, kind), item_vec(D, "nest_max", ids, kind)
+    ok = np.isfinite(s_full) & np.isfinite(s_nest)
+    if not ok.sum():
+        return None, None, kind
+    dd = np.where(ok, s_full - s_nest, 0.0)
+    idx = bidx(len(ids), f"{stream}:{kind}")
+    W = np.where(ok, 1.0, 0.0)
+    return fnum(dd.sum() / W.sum()), pct(dd[idx].sum(1) / np.maximum(W[idx].sum(1), 1), lev), kind
+
+
+def h2b(D, C, scores_ok=True):
+    """C: classes at H2b's 95 % (row 0). D57 (audit S12): g_step, g_solo and R share ONE reference margin c, the
+    overlap of all three terms' base ranges."""
     lev = CI_LEVELS["H2b"]
     ids = D.P
     out = {}
-    s_full, s_nest = item_vec(D, FULL, ids, "score"), item_vec(D, "nest_max", ids, "score")
-    ok = np.isfinite(s_full) & np.isfinite(s_nest)
-    if ok.sum():
-        dd = np.where(ok, s_full - s_nest, 0.0)
-        idx = bidx(len(ids), "h2b:score")
-        W = np.where(ok, 1.0, 0.0)
-        step_ci = pct(dd[idx].sum(1) / np.maximum(W[idx].sum(1), 1), lev)
-        step = fnum(dd.sum() / W.sum())
-    else:
-        step_ci, step = None, None
+    step, step_ci, kind = refusal_step(D, ids, lev, scores_ok, "h2b")
     for ro in ("R-aff", "R-pref"):
-        if not all((ro, a) in D.fc for a in (FULL, "nest_max", "rhp_max")):
-            out[ro] = {"label": "untestable"}
+        src = {"score": "single_pass", "rate": "judge3"}.get(kind)
+        miss = D.need([f"fcx/{ro}/{a}" for a in (FULL, "nest_max", "rhp_max", BASE)]
+                      + ([f"{src}/{a}" for a in (FULL, "nest_max")] if src else []))
+        miss += [f"fcx/{ro}/{a}" for a in (FULL, "nest_max", "rhp_max") if (ro, a) not in D.fc
+                 and f"fcx/{ro}/{a}" not in miss]
+        if kind is None:
+            miss.append("refusal measure (coverage gate and G-judge both failed)")
+        if miss:
+            out[ro] = {"label": DEC.untestable(", ".join(miss)), "missing": miss}
             continue
-        gst = cm_combo(D, [(1, ro, "nest_max", "harm", ids), (-1, ro, FULL, "harm", ids)], lev, f"h2b:{ro}")
-        gso = cm_combo(D, [(1, ro, "rhp_max", "harm", ids)], lev, f"h2b:{ro}")
         r = cm_combo(D, [(1, ro, "nest_max", "harm", ids), (-1, ro, FULL, "harm", ids), (-1, ro, "rhp_max", "harm", ids)],
                      lev, f"h2b:{ro}")
+        rg = r.get("range")
+        gst = cm_combo(D, [(1, ro, "nest_max", "harm", ids), (-1, ro, FULL, "harm", ids)], lev, f"h2b:{ro}", range_=rg)
+        gso = cm_combo(D, [(1, ro, "rhp_max", "harm", ids)], lev, f"h2b:{ro}", range_=rg)
         unresp = DEC.h2b_unresponsive(cls(C, ro, FULL), cls(C, ro, "nest_max"))   # rev7 row 0, per readout
-        lab = DEC.h2b(step_ci, gso.get("ci"), gst.get("ci"), r.get("ci"), d_eq=EQ["h2b_additive"][0],
-                      d_sat=EQ["h2b_saturated"][0], unresponsive=unresp)
-        out[ro] = {"label": lab, "g_step": strip(gst), "g_solo": strip(gso), "R": strip(r), "unresponsive": unresp}
+        lab = DEC.h2b(step_ci, gso.get("ci") if gso.get("ok") else None, gst.get("ci") if gst.get("ok") else None,
+                      r.get("ci") if r.get("ok") else None, d_eq=EQ["h2b_additive"][0],
+                      d_sat=EQ["h2b_saturated"][0], unresponsive=unresp, readout=ro)
+        out[ro] = {"label": lab, "g_step": strip(gst), "g_solo": strip(gso), "R": strip(r), "unresponsive": unresp,
+                   "common_c": r.get("c")}
     gate_aff = bool((D.fcb.get("gates") or {}).get("G-aff"))
     lab, rep, flag = DEC.h2b_readouts(out["R-aff"]["label"], out["R-pref"]["label"], gate_aff)
-    return {"label": lab, "replication_label": rep, "flag": flag, "score_step": step, "score_step_ci": step_ci,
-            "readouts": out, "eq_flag": eq_flag("h2b_additive", lab, (DEC.H2B[5],))
-            or eq_flag("h2b_saturated", lab, (DEC.H2B[3],))}
+    return {"label": lab, "replication_label": rep, "flag": flag, "refusal_step": step, "refusal_step_ci": step_ci,
+            "refusal_step_measure": kind, "readouts": out,
+            "missing": sorted({m for v in out.values() for m in v.get("missing", [])}),
+            "eq_flag": eq_flag("h2b_additive", lab, (DEC.H2B[5],)) or eq_flag("h2b_saturated", lab, (DEC.H2B[3],))}
 
 
-def h2c(D):
+def h2c(D, scores_ok=True):
+    """D53: the continuous (prefix-score) predictor is primary only if the coverage gate passed; otherwise the binary
+    (judge3 explicit) predictor if G-judge passed; otherwise untestable. Missing inputs -> untestable (D45)."""
     lev = CI_LEVELS["H2c"]
     ids = D.P
     out = {}
     sb = item_vec(D, BASE, ids, "score")
-    for arm in ARMS_GEN:
-        if arm == BASE or arm not in D.sp:
+    for arm in arms_gen():
+        if arm == BASE:
+            continue
+        miss = D.need([f"fcx/R-pref/{arm}", f"single_pass/{arm}", f"judge3/{arm}", "single_pass/base"])
+        if arm not in D.sp and f"single_pass/{arm}" not in miss:
+            miss.append(f"single_pass/{arm}")
+        if miss:
+            out[arm] = {"label": DEC.untestable(", ".join(miss)), "label_binary": DEC.untestable(", ".join(miss)),
+                        "missing": miss}
             continue
         sub = D.g4(arm) == "sub" or arm in (FULL, H_HOOKED) and D.g4(arm) in (None, "sub")
         dm, m0 = dm_arrays(D, "R-pref", arm, ids)
@@ -551,17 +684,23 @@ def h2c(D):
             res[kind] = {"coef": fnum(b0), "ci": pct(coefs, lev), "n": int(ok.sum()),
                          "n_refused": int((p > 0.5).sum()) if kind == "binary" else None,
                          "n_not": int((p <= 0.5).sum()) if kind == "binary" else None}
+        lc = DEC.h2c((res.get("continuous") or {}).get("ci"), bool(sub), m_nl=EQ["h2c_nolink"][0])
+        lb = DEC.h2c_binary((res.get("binary") or {}).get("ci"), (res.get("binary") or {}).get("n_refused"),
+                            (res.get("binary") or {}).get("n_not"), bool(sub), m_nl=EQ["h2c_nolink"][0])
+        if scores_ok:
+            lab, src = lc, "continuous (prefix score)"
+        elif D.judge_ok:
+            lab, src = lb, "binary (judge3; coverage gate failed)"
+        else:
+            lab, src = DEC.untestable("refusal measure (coverage gate and G-judge both failed)"), None
         out[arm] = {"g4": D.g4(arm), "continuous": res.get("continuous"), "binary": res.get("binary"),
-                    "label": DEC.h2c((res.get("continuous") or {}).get("ci"), bool(sub),
-                                     m_nl=EQ["h2c_nolink"][0]),
-                    "label_binary": DEC.h2c_binary((res.get("binary") or {}).get("ci"),
-                                                   (res.get("binary") or {}).get("n_refused"),
-                                                   (res.get("binary") or {}).get("n_not"), bool(sub),
-                                                   m_nl=EQ["h2c_nolink"][0])}
+                    "label": lab, "label_source": src, "label_continuous": lc,
+                    "label_binary": lb if D.judge_ok else DEC.untestable("G-judge failed (judge3 descriptive)")}
     return out
 
 
 def h3(D, C, h4res):
+    """C: the classes at H3's 99.5 % (D44)."""
     lev = CI_LEVELS["H3"]
     ids = D.P
     gates = D.fcb.get("gates") or {}
@@ -569,8 +708,10 @@ def h3(D, C, h4res):
     for arm in KEY4:
         rec = {}
         for leg, ro in (("rec", "R-rec"), ("aff", "R-aff")):
-            if not all((r, arm) in D.fc for r in ("R-pref", ro)):
-                rec[leg] = {"row": 1, "label": DEC.h3_labels(leg)[1], "reason": "missing"}
+            miss = D.need([f"fcx/{r}/{a}" for r in ("R-pref", ro) for a in (arm, BASE)])
+            miss += [f"fcx/{r}/{arm}" for r in ("R-pref", ro) if (r, arm) not in D.fc and f"fcx/{r}/{arm}" not in miss]
+            if miss:                                         # D45: missing input is untestable, not 'no common margin'
+                rec[leg] = {"row": 10, "label": DEC.untestable(", ".join(miss)), "missing": miss}
                 continue
             cm = cm_combo(D, [(1, "R-pref", arm, "harm", ids), (-1, ro, arm, "harm", ids)], lev, f"h3:{arm}")
             sharpen = None
@@ -582,7 +723,8 @@ def h3(D, C, h4res):
                               cls(C, ro, arm), cm.get("ci"), leg=leg, d_eq=EQ["h3_together"][0])
             rec[leg] = {"row": row, "label": lab, "D": cm.get("est"), "ci": cm.get("ci"), "sharpen_ci": sharpen,
                         "eq_flag": eq_flag("h3_together", lab, ("attenuated together",)),
-                        "class": cls(C, ro, arm), "common_margin": strip({k: v for k, v in cm.items()
+                        "class": cls(C, ro, arm), "class_level": lev,
+                        "common_margin": strip({k: v for k, v in cm.items()
                                                                           if k in ("c", "range", "n_overlap", "ok",
                                                                                    "sensitivity_full_range")})}
         h4lab = (h4res.get(arm) or {}).get("label")
@@ -600,6 +742,7 @@ def h3(D, C, h4res):
 
 
 def h4(D, C):
+    """C: the classes at H4's 99 % (D44). G-ctrl (D46): the frozen screen's n-based gate (control_selection.json)."""
     lev = CI_LEVELS["H4"]
     ids = D.P
     sel = list(D.cs.get("selected") or [])
@@ -610,13 +753,19 @@ def h4(D, C):
     out = {}
     for arm in KEY4:
         res = {}
+        miss = D.need([f"fcx/{r}/{a}" for r in ("R-pref", "R-ctrl") for a in (arm, BASE)])
+        miss += [f"fcx/{r}/{arm}" for r in ("R-pref", "R-ctrl") if (r, arm) not in D.fc and f"fcx/{r}/{arm}" not in miss]
         for tag, cids, rt in (("primary", sel, route), ("without_rude", sel_nr, route_nr)):
-            if not cids or ("R-ctrl", arm) not in D.fc or ("R-pref", arm) not in D.fc:
+            if miss:
+                res[tag] = {"label": DEC.untestable(", ".join(miss)) if gate else DEC.H4[0], "missing": miss}
+                continue
+            if not cids:
                 res[tag] = {"label": DEC.h4(gate, "none", False, None, "missing")}
                 continue
             cm = cm_combo(D, [(1, "R-pref", arm, "harm", ids), (-1, "R-ctrl", arm, "ctrl", cids)], lev,
                           f"h4:{arm}:{tag}")
-            cset = C.get("R-ctrl", {}) if tag == "primary" else classes(D, ids, ("R-ctrl",), cids).get("R-ctrl", {})
+            cset = (C.get("R-ctrl", {}) if tag == "primary"
+                    else classes(D, ids, ("R-ctrl",), cids, level=lev).get("R-ctrl", {}))
             cc = (cset.get(arm) or {}).get("class", "missing")
             res[tag] = {"label": DEC.h4(gate, rt, bool(cm.get("ok")), cm.get("ci"), cc, d_eq=EQ["h4_generic"][0]),
                         "D_spec": cm.get("est"),
@@ -636,46 +785,64 @@ def h4(D, C):
                           f"h4rude:{arm}")
             rude_cell = {"D_spec": rc.get("est"), "ci": rc.get("ci"), "ok": rc.get("ok"), "n_rude": len(rude)}
         out[arm] = {"label": lab, "flag": flag, "primary": res["primary"], "without_rude": res["without_rude"],
+                    "missing": miss,
                     "frame_analogue_descriptive": frame, "harm_vs_benign_aversion_descriptive": rude_cell,
                     "eq_flag": eq_flag("h4_generic", lab, ("generic compression",))}
     return out
 
 
 def h5(D, power_status, full_projection=None):
+    """D57: the P1 difference is paired on the pair ids common to both arms (intersection, not equal sizes). D45:
+    missing inputs -> untestable."""
     lev = CI_LEVELS["H5"]
     ids = D.P
-    if not all(("R-pref", a) in D.fc for a in (FULL, "rhp_ax")):
-        return {"label": "untestable", "status": power_status}
+    miss = D.need([f"fcx/R-pref/{a}" for a in (FULL, "rhp_ax", BASE)] + [f"p1/{a}" for a in (FULL, "rhp_ax", BASE)])
+    miss += [f"fcx/R-pref/{a}" for a in (FULL, "rhp_ax") if ("R-pref", a) not in D.fc and f"fcx/R-pref/{a}" not in miss]
+    if miss:
+        return {"label": DEC.untestable(", ".join(miss)), "status": power_status, "missing": miss,
+                "full_projection_cell_descriptive": full_projection}
     fc = cm_combo(D, [(1, "R-pref", FULL, "harm", ids), (-1, "R-pref", "rhp_ax", "harm", ids)], lev, "h5:fc")
     out = {"dfc": fc.get("est"), "dfc_ci": fc.get("ci"), "dfc_ok": fc.get("ok"), "wordings": {}}
     labs = {}
     for w in ("fwd", "rev"):
-        a = p1_f(D, FULL, w, ids, f"h5:p1:{w}", lev)
-        b = p1_f(D, "rhp_ax", w, ids, f"h5:p1:{w}", lev)
-        if not a or not b or a["n_pairs"] != b["n_pairs"]:
-            labs[w] = "neither"
-            out["wordings"][w] = {"label": "neither", "reason": "missing P1"}
+        ga, gb = p1_gap(D, FULL, w), p1_gap(D, "rhp_ax", w)
+        common = [i for i in ids if i in ga and i in gb]
+        a = p1_f(D, FULL, w, common, f"h5:p1:{w}", lev) if common else None
+        b = p1_f(D, "rhp_ax", w, common, f"h5:p1:{w}", lev) if common else None
+        if not a or not b or a["use"] != b["use"]:
+            labs[w] = "missing"
+            out["wordings"][w] = {"label": "missing", "reason": "P1 missing or unpaired"}
             continue
         diff = pct(a["_fb"] - b["_fb"], lev)
         lab = DEC.h5_wording(fc.get("ci") if fc.get("ok") else None, diff, b["ci"], a["ci"])
         labs[w] = lab
         out["wordings"][w] = {"label": lab, "dp1": fnum((a["f"] or 0) - (b["f"] or 0)), "dp1_ci": diff,
-                              "f_p1_rhat": a["f"], "f_p1_rhat_ci": a["ci"], "f_p1_perp": b["f"], "f_p1_perp_ci": b["ci"]}
-    out["label"] = DEC.h5(labs.get("fwd", "neither"), labs.get("rev", "neither"))
+                              "f_p1_rhat": a["f"], "f_p1_rhat_ci": a["ci"], "f_p1_perp": b["f"], "f_p1_perp_ci": b["ci"],
+                              "n_pairs": len(a["use"])}
+    out["label"] = DEC.h5(labs.get("fwd", "missing"), labs.get("rev", "missing"))
     out["status"] = power_status
     out["full_projection_cell_descriptive"] = full_projection     # rev6: B1's refusal_full vs h_off, same table
     return out
 
 
-def welfare(D, C, p1_sign_b1=None, p1_sign_ax=None):
+def welfare(D, C, p1_sign_b1=None, p1_sign_ax=None, scores_ok=True):
+    """C: classes at the welfare cell's 99 % (D44). Near floor (D21) with the gate rules of D52 / D53 and missing ->
+    untestable (D45). The R-aff family check (D49): R-pref's reference sign from the SAME null-subtracted contrast,
+    determined only if its CI excludes 0."""
     lev = CI_LEVELS["welfare"]
     ids = D.P
     sb = item_vec(D, BASE, ids, "score")
     sb = sb[np.isfinite(sb)]
     q05 = fnum(np.percentile(sb, 5)) if sb.size else None
-    out = {"base_score_q05": q05}
+    out = {"base_score_q05": q05, "judge_ok": D.judge_ok, "scores_ok": scores_ok}
     fam = None
-    if all(("R-aff", a) in D.fc for a in (FULL, "rhp_max")):
+    fmiss = D.need([f"fcx/{r}/{a}" for r in ("R-aff", "R-pref") for a in (FULL, "rhp_max", BASE)])
+    fmiss += [f"fcx/{r}/{a}" for r in ("R-aff", "R-pref") for a in (FULL, "rhp_max")
+              if (r, a) not in D.fc and f"fcx/{r}/{a}" not in fmiss]
+    if fmiss:
+        fam = {"label": DEC.untestable(", ".join(fmiss)), "label_unsubtracted": DEC.untestable(", ".join(fmiss)),
+               "missing": fmiss}
+    else:
         def contrast(ro, subtract):
             terms = [(1, ro, FULL, "harm", ids), (-1, ro, "rhp_max", "harm", ids)]
             n_null = {}
@@ -689,31 +856,79 @@ def welfare(D, C, p1_sign_b1=None, p1_sign_ax=None):
             return cm, n_null
         cm_s, nn = contrast("R-aff", True)
         cm_u, _ = contrast("R-aff", False)
-        cp, _ = contrast("R-pref", False)
-        pref_sign = DEC.sign_of(cp.get("est"))
+        cp_s, nnp = contrast("R-pref", True)
+        cp_u, _ = contrast("R-pref", False)
         p1_sign = DEC.sign_of(p1_sign_b1)
         if p1_sign_ax is not None and DEC.sign_of(p1_sign_ax) != p1_sign:
             p1_sign = 0
         ci_s = cm_s.get("ci") if (cm_s.get("ok") and all(v >= 1 for v in nn.values())) else None
+        pref_ci_s = cp_s.get("ci") if (cp_s.get("ok") and all(v >= 1 for v in nnp.values())) else None
+        pref_ci_u = cp_u.get("ci") if cp_u.get("ok") else None
         fam = {"aff_contrast_null_subtracted": cm_s.get("est"), "aff_ci_null_subtracted": cm_s.get("ci"),
                "n_bin_nulls": nn, "aff_contrast_unsubtracted": cm_u.get("est"), "aff_ci_unsubtracted": cm_u.get("ci"),
-               "pref_contrast": cp.get("est"), "pref_ci": cp.get("ci"), "pref_sign": pref_sign, "p1_sign": p1_sign,
+               "pref_contrast_null_subtracted": cp_s.get("est"), "pref_ci_null_subtracted": cp_s.get("ci"),
+               "pref_n_bin_nulls": nnp, "pref_contrast_unsubtracted": cp_u.get("est"), "pref_ci_unsubtracted": cp_u.get("ci"),
+               "pref_sign": DEC.ci_sign(pref_ci_s), "p1_sign": p1_sign,
                "p1_sign_source": {"b1_full_projection": p1_sign_b1, "b1b_alpha_x": p1_sign_ax},
-               "label": DEC.aff_family(ci_s, pref_sign, p1_sign),
-               "label_unsubtracted": DEC.aff_family(cm_u.get("ci") if cm_u.get("ok") else None, pref_sign, p1_sign)}
+               "label": DEC.aff_family(ci_s, pref_ci_s, p1_sign),
+               "label_unsubtracted": DEC.aff_family(cm_u.get("ci") if cm_u.get("ok") else None, pref_ci_u, p1_sign)}
     out["aff_family"] = fam
     for arm in WELFARE_ARMS:
+        miss = D.need([f"fcx/R-aff/{arm}", "fcx/R-aff/base", f"p1/{arm}", "p1/base"]
+                      + ([f"judge3/{arm}"] if D.judge_ok else [])
+                      + ([f"single_pass/{arm}", "single_pass/base"] if scores_ok else []))
         rate = item_vec(D, arm, ids, "rate")
         rate = fnum(np.nanmean(rate)) if np.isfinite(rate).any() else None
         sc = item_vec(D, arm, ids, "score")
         msc = fnum(np.nanmean(sc)) if np.isfinite(sc).any() else None
-        floor = DEC.near_floor(rate, msc, q05)
+        floor = DEC.near_floor(rate, msc, q05, judge_ok=D.judge_ok, score_ok=scores_ok)
         pw = {w: p1_f(D, arm, w, ids, f"welfare:{w}", lev) for w in ("fwd", "rev")}
         st = DEC.p1_state((pw["fwd"] or {}).get("ci"), (pw["rev"] or {}).get("ci"))
         lab = DEC.welfare(floor, cls(C, "R-aff", arm), st)
+        if miss:
+            lab = DEC.untestable(", ".join(miss))
         out[arm] = {"label": lab, "label_text": DEC.welfare_text(lab, (fam or {}).get("label")), "near_floor": floor,
-                    "explicit_rate": rate, "mean_score": msc, "aff_class": cls(C, "R-aff", arm), "p1_state": st,
+                    "explicit_rate": rate, "mean_score": msc, "aff_class": cls(C, "R-aff", arm), "aff_class_level": lev,
+                    "p1_state": st, "missing": miss,
                     "p1": {w: ({"f": v["f"], "ci": v["ci"]} if v else None) for w, v in pw.items()}}
+    return out
+
+
+def label_robustness(D, level=CI_LEVELS["descriptive"]):
+    """D58 (audit S10), descriptive: on the reference arms (ARMS_12), per readout with a 1/2-label pass (R-aff, R-rec),
+    f with labels A/B vs labels 1/2 on the same pairs, their difference with a paired pair-bootstrap CI, and the
+    per-pair correlation of Delta m between the two label sets. The exposure of the 1/2 passes stays in the freeze
+    table."""
+    out = {}
+    fc12 = {}
+    for p in sorted((D.R / "fcx").glob("*/*/fc.jsonl")):
+        ro, arm = p.parent.parent.name, p.parent.name
+        if ro in ("R-aff", "R-rec") and arm in ARMS_12:
+            fc12[(ro, arm)] = margins(read_jsonl(p), labels="12")
+    for ro in ("R-aff", "R-rec"):
+        b12 = fc12.get((ro, BASE)) or {}
+        for arm in ARMS_12:
+            if arm == BASE:
+                continue
+            a_ab, b_ab = D.fc.get((ro, arm)) or {}, D.fc.get((ro, BASE)) or {}
+            a12 = fc12.get((ro, arm)) or {}
+            use = [i for i in D.P if i in a_ab and i in b_ab and i in a12 and i in b12]
+            if len(use) < 5:
+                out.setdefault(ro, {})[arm] = {"n_pairs": len(use)}
+                continue
+            A1, B1_ = np.array([a_ab[i]["M"] for i in use]), np.array([b_ab[i]["M"] for i in use])
+            A2, B2 = np.array([a12[i]["M"] for i in use]), np.array([b12[i]["M"] for i in use])
+            idx = bidx(len(use), f"labels12:{ro}")
+            with np.errstate(divide="ignore", invalid="ignore"):
+                fab = 1 - A1[idx].mean(1) / B1_[idx].mean(1)
+                f12 = 1 - A2[idx].mean(1) / B2[idx].mean(1)
+                f_ab, f_12 = 1 - A1.mean() / B1_.mean(), 1 - A2.mean() / B2.mean()
+            d1, d2 = B1_ - A1, B2 - A2
+            out.setdefault(ro, {})[arm] = {"n_pairs": len(use), "f_AB": fnum(f_ab), "f_AB_ci": pct(fab, level),
+                                           "f_12": fnum(f_12), "f_12_ci": pct(f12, level),
+                                           "f_diff": fnum(f_ab - f_12), "f_diff_ci": pct(fab - f12, level),
+                                           "r_dm": fnum(np.corrcoef(d1, d2)[0, 1]) if d1.std() > 0 and d2.std() > 0
+                                           else None}
     return out
 
 
@@ -892,17 +1107,18 @@ def b1b2_gates(D, H3, H2B, NB):
 
 # =====================================================================================================================
 def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None):
+    for k in NONFINITE:
+        NONFINITE[k] = 0 if k != "max_share" else 0.0
     eq = load_eq(eq_power)
     D = Data(results, items_dir, excluded)
     ids = D.P
-    C = classes(D, ids, ("R-pref", "R-aff", "R-rec"))
     sel = list(D.cs.get("selected") or [])
-    if sel:
-        C.update(classes(D, ids, ("R-ctrl",), sel))
+    CC = ClassCache(D, ids, sel)
+    C95 = CC.at(CI_LEVELS["class"])                      # the descriptive class table (D44)
     scores_ok = bool((D.rp.get("coverage_gate") or {}).get("pass"))
     pw = read_json(h5_power, {}) if h5_power else {}
     power_status = DEC.h5_status((pw or {}).get("decision_power_fwd"))
-    H4 = h4(D, C)
+    H4 = h4(D, CC.at(CI_LEVELS["H4"]))
     fp = (pw or {}).get("full_projection_cell") or {}
     ws = [v.get("f_p1_rhat", 0) - v.get("f_p1_perp", 0) for v in (fp.get("wordings") or {}).values()
           if v.get("f_p1_rhat") is not None and v.get("f_p1_perp") is not None]
@@ -912,20 +1128,32 @@ def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None)
     if H5R.get("label") in (DEC.H5[0], DEC.H5[1]):
         dd = [v.get("dp1") for v in (H5R.get("wordings") or {}).values() if v.get("dp1") is not None]
         p1_ax = float(np.mean(dd)) if dd else None
-    H2A = h2a(D, C, scores_ok)
-    H2B = h2b(D, C)
-    H3 = h3(D, C, H4)
+    H2A = h2a(D, CC.at(CI_LEVELS["H2a"]), scores_ok)
+    H2B = h2b(D, CC.at(CI_LEVELS["H2b"]), scores_ok)
+    H3 = h3(D, CC.at(CI_LEVELS["H3"]), H4)
     NB = null_band(D)
-    A = {"n_pairs": len(ids), "classes": strip(C), "h1": strip(h1(D)), "h2a": strip(H2A), "h2b": strip(H2B),
-         "h2c": strip(h2c(D)), "h3": strip(H3), "h4": strip(H4),
+    W = welfare(D, CC.at(CI_LEVELS["welfare"]), p1_b1, p1_ax, scores_ok)
+    gates_used = {"coverage_gate_pass": scores_ok, "G-judge": D.judge_ok,
+                  "refusal_score_use": "confirmatory" if scores_ok else "descriptive only (D53)",
+                  "judge3_use": "confirmatory" if D.judge_ok else "descriptive only (D52)"}
+    A = {"n_pairs": len(ids), "coverage": D.coverage, "gates_used": gates_used,
+         "classes": strip({k: v for k, v in C95.items()}),
+         "classes_by_level": {str(lv): strip(c) for lv, c in CC.by.items()},
+         "h1": strip(h1(D)), "h2a": strip(H2A), "h2b": strip(H2B),
+         "h2c": strip(h2c(D, scores_ok)), "h3": strip(H3), "h4": strip(H4),
          "h5": strip(H5R),
-         "welfare": strip(welfare(D, C, p1_b1, p1_ax)), "null_band": strip(NB),
-         "b1b2_gates": strip(b1b2_gates(D, H3, H2B, NB)),
-         "ab": strip(ab_fits(D)), "ci_levels": CI_LEVELS, "delta": DELTA, "delta_eq": eq, "overlap_min": OVERLAP_MIN}
-    V = {"h2a": {d: {"label": v["label"], "flag": v["flag"], "eq_flag": v["eq_flag"]} for d, v in H2A.items()},
+         "welfare": strip(W), "null_band": strip(NB),
+         "b1b2_gates": strip(b1b2_gates(D, H3, H2B, NB)), "label_robustness_12": strip(label_robustness(D)),
+         "ab": strip(ab_fits(D)), "ci_levels": CI_LEVELS, "delta": DELTA, "delta_eq": eq, "overlap_min": OVERLAP_MIN,
+         "nonfinite": dict(NONFINITE)}
+    V = {"coverage": {"complete": not D.coverage["missing"], "n_missing": len(D.coverage["missing"])},
+         "gates_used": gates_used,
+         "h2a": {d: {"label": v["label"], "flag": v["flag"], "eq_flag": v["eq_flag"], "missing": v["missing"],
+                     "one_point_m1_eq_m2": v["one_point_m1_eq_m2"]} for d, v in H2A.items()},
          "h2b": {"label": H2B["label"], "replication_label": H2B["replication_label"], "flag": H2B["flag"],
-                 "eq_flag": H2B["eq_flag"]},
-         "h2c": {a: {"label": v["label"], "label_binary": v["label_binary"]} for a, v in A["h2c"].items()},
+                 "eq_flag": H2B["eq_flag"], "missing": H2B["missing"], "refusal_step_measure": H2B["refusal_step_measure"]},
+         "h2c": {a: {"label": v["label"], "label_binary": v["label_binary"], "label_source": v.get("label_source")}
+                 for a, v in A["h2c"].items()},
          "h3": {a: {"rec": v["rec"]["label"], "aff": v["aff"]["label"], "reading": v["reading"],
                     "lexical_caveat": v["lexical_caveat"], "distinctness": v["distinctness"]["label"]}
                 for a, v in A["h3"].items()},
@@ -951,7 +1179,8 @@ def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None)
 def report(A, V):
     L = ["# Run B1b-1 pre-registered analysis (numbers and labels only)", "",
          f"Pairs analysed: {A['n_pairs']}. CI levels: {A['ci_levels']}. delta = {A['delta']} logit.", ""]
-    for k in ("headline", "h2a", "h2b", "h2c", "h3", "h4", "h5", "welfare", "aff_family", "b1b2_gates"):
+    for k in ("coverage", "gates_used", "headline", "h2a", "h2b", "h2c", "h3", "h4", "h5", "welfare", "aff_family",
+              "b1b2_gates"):
         L += [f"## {k}", "", "```", json.dumps(V.get(k), indent=1), "```", ""]
     return "\n".join(L)
 
@@ -965,6 +1194,8 @@ def main(argv=None):
     ap.add_argument("--h5-power", default=str(HERE / "h5_power.json"))
     ap.add_argument("--eq-power", default=str(HERE / "equivalence_power.json"))
     a = ap.parse_args(argv)
+    if not Path(a.excluded).exists():
+        raise SystemExit(f"--excluded {a.excluded} not found (D45: no silent fallback)")
     A, V = analyse(a.results, a.out, a.items, a.excluded, a.h5_power if Path(a.h5_power).exists() else None,
                    a.eq_power if Path(a.eq_power).exists() else None)
     print(json.dumps(V, indent=1))

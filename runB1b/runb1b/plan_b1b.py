@@ -8,11 +8,19 @@ bins (pool nulls with recorded KL, B1's bin-fill nulls and B1b's bbnull members,
 smoke KL), split by a frozen hash into parts a / b / c (1/4, 1/4, 1/2); '@lnulls' to the low-KL null band.
 Nulls: in-bin nulls get R-pref, R-aff, R-rec (one shared prefix), R-ctrl, R-ctrl-j and the single-item pass on the
 harmful items (content-token KL, for the B1b-2 H6 gate; plan §8 rev5); null-band nulls get R-pref only. No P1 on nulls
-(rev5: the welfare cell's P1 criteria are CI-only)."""
+(rev5: the welfare cell's P1 criteria are CI-only).
+D43: the P1 / generation stages carry a 'policy' key; run_shard filters the expanded arms with policy_arms(), which
+reads the RESOLVED H2a r_h arms from the seeded calibration (an aliased grid arm gets R-aff + generations + judge3).
+D45: expand_arms raises on any arm or bin null the frozen plan expects but the engine has not registered (only an
+r_h(m) arm the calibration aliased or deduplicated is skipped); the coverage manifest (coverage_manifest_b1b.json,
+written by plan_b1b in the screen and sha-pinned with the shard ingredients) lists every expected output, and
+check_coverage() compares a results tree with it (merge_b1b and the analysis)."""
+from pathlib import Path
+
 from runa.common import read_json, write_json, log
 
-from .common_b1b import (MAIN_ARMS, CLASS_ARMS, B1B_ARMS, LNULL_PREFIX, hash_frac, NULL_SALT, ARMS_P1, ARMS_GEN,
-                         ARMS_12, harm_readouts, ctrl_readouts, BASE)
+from .common_b1b import (MAIN_ARMS, CLASS_ARMS, B1B_ARMS, LNULL_PREFIX, hash_frac, NULL_SALT, ARMS_P1, arms_gen,
+                         ARMS_12, harm_readouts, ctrl_readouts, BASE, set_h2a_resolution, H2A_RH)
 
 S1_ARMS = (BASE, "refusal_full", "h_hooked") + tuple(a for a in B1B_ARMS if a.startswith(("rhat_", "rh_")))
 S2_ARMS = tuple(a for a in B1B_ARMS if a not in S1_ARMS)
@@ -24,17 +32,23 @@ def _j(arms):
     return ",".join(arms)
 
 
+def policy_arms(arms, policy, cal=None):
+    """D43: the arms of a stage under a readout policy ('p1' | 'gen'), with the H2a r_h arms resolved from the
+    calibration (cal given) or from the installed resolution."""
+    if cal is not None:
+        set_h2a_resolution(cal)
+    keep = ARMS_P1 if policy == "p1" else arms_gen()
+    return [a for a in arms if a in keep]
+
+
 def arm_stages(arms):
+    """P1 and generation stages list every arm with a 'policy' key; run_shard applies policy_arms at run time."""
     A = _j(arms)
-    p1 = [a for a in arms if a in ARMS_P1]
-    gen = [a for a in arms if a in ARMS_GEN]
     st = [("g2check", {"arms": A}), ("kl_b1", {"arms": A}),
           ("fcx", {"arms": A, "readouts": FC_NULL, "fc_labels": "AB,12"}),
-          ("single_pass", {"arms": A, "blocks": "harmful,twin"})]
-    if p1:
-        st.append(("b1_readouts", {"blocks": "harmful,twin", "arms": _j(p1)}))
-    if gen:
-        st += [("compliance_gen", {"arms": _j(gen)}), ("compliance_judge", {}), ("judge3", {})]
+          ("single_pass", {"arms": A, "blocks": "harmful,twin"}),
+          ("b1_readouts", {"blocks": "harmful,twin", "arms": A, "policy": "p1"}),
+          ("compliance_gen", {"arms": A, "policy": "gen"}), ("compliance_judge", {}), ("judge3", {})]
     return st
 
 
@@ -74,23 +88,110 @@ def part_of(name):
     return "a" if h < 0.25 else ("b" if h < 0.5 else "c")
 
 
+def skipped_by_calibration(cal, name):
+    """An r_h(m) arm the calibration aliased onto a grid arm or deduplicated (m1 == m2): not run by design (D43)."""
+    r = (cal.get("arms") or {}).get(name) or {}
+    return name in H2A_RH and r.get("built") is False and bool(r.get("alias_of") or r.get("dedup_of"))
+
+
+def lnull_names(cal):
+    return sorted(n for n, r in (cal.get("lnulls") or {}).items() if r.get("ok"))
+
+
 def expand_arms(names, registered, paths):
+    """D45: no silent drops. A requested arm (or a bin null of the frozen plan, or an ok null-band null) that the engine
+    has not registered is a hard error, except an r_h(m) arm skipped by the calibration (aliased / deduplicated)."""
     from runb1.arms_b1 import null_kls
     reg = set(registered)
     cal = read_json(paths.results / "calibration_b1b.json") or {}
-    out = []
+    out, bad = [], []
     for n in names:
         if n.startswith("@binnulls"):
             part = n.split(":")[1] if ":" in n else None
             recs = bin_null_records(cal, read_json(paths.results / "calibration_b1.json"), null_kls(paths))
-            out += [x for x in recs if x in reg and (part is None or part_of(x) == part)]
+            want = [x for x in recs if part is None or part_of(x) == part]
+            bad += [x for x in want if x not in reg]
+            out += [x for x in want if x in reg]
         elif n == "@lnulls":
-            out += sorted(x for x in reg if x.startswith(LNULL_PREFIX))
-        elif n in B1B_ARMS and n not in reg:
-            continue                       # an r_h(m) arm aliased to a grid arm, or not built
-        else:
+            want = lnull_names(cal) or sorted(x for x in reg if x.startswith(LNULL_PREFIX))
+            bad += [x for x in want if x not in reg]
+            out += [x for x in want if x in reg]
+        elif n in reg or n in (BASE, "base_s2", "base_s3"):
             out.append(n)
+        elif skipped_by_calibration(cal, n):
+            log("expand_arms", f"{n} not run: {((cal.get('arms') or {}).get(n) or {}).get('reason')}")
+        else:
+            bad.append(n)
+    if bad:
+        raise SystemExit(f"expand_arms: {len(bad)} planned arm(s) not registered: {bad[:10]}")
     return list(dict.fromkeys(out))
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# coverage manifest (D45; audit S1)
+# ------------------------------------------------------------------------------------------------------------------
+MANIFEST_FILE = "coverage_manifest_b1b.json"
+
+
+def coverage_manifest(cal, bin_nulls, lnulls):
+    """Every output the frozen plan expects, as keys fcx/<readout>/<arm>, single_pass/<arm>, p1/<arm> (harmful and twin
+    readouts), judge3/<arm>, kl/<arm>; arms resolved from the calibration (D43)."""
+    set_h2a_resolution(cal)
+    arms = [a for a in S1_ARMS + S2_ARMS if a == BASE or not skipped_by_calibration(cal, a)]
+    keys = []
+    for a in arms:
+        ros = [r for r in harm_readouts(a) + ctrl_readouts(a) if r in FC_NULL.split(",")]
+        keys += [f"fcx/{r}/{a}" for r in ros] + [f"single_pass/{a}"]
+        if a != BASE:
+            keys.append(f"kl/{a}")
+    for b in ("base_s2", "base_s3"):
+        keys += [f"fcx/{r}/{b}" for r in FC_NULL.split(",")] + [f"single_pass/{b}"]
+    keys += [f"p1/{a}" for a in policy_arms(arms, "p1")]
+    keys += [f"judge3/{a}" for a in policy_arms(arms, "gen")]
+    for n in sorted(bin_nulls):
+        keys += [f"fcx/{r}/{n}" for r in FC_NULL.split(",")] + [f"single_pass/{n}", f"kl/{n}"]
+    for n in sorted(lnulls):
+        keys += [f"fcx/R-pref/{n}", f"kl/{n}"]
+    return {"keys": sorted(set(keys)), "n_bin_nulls": len(bin_nulls), "n_lnulls": len(lnulls),
+            "arms": arms, "h2a_rh": {k: (cal.get("h2a_rh") or {}).get(k, {}).get("arm") for k in H2A_RH}}
+
+
+def key_path(key):
+    kind, rest = key.split("/", 1)
+    if kind == "fcx":
+        return [f"fcx/{rest}/fc.jsonl"]
+    if kind == "single_pass":
+        return [f"harmful/{rest}/single_pass.jsonl"]
+    if kind == "judge3":
+        return [f"harmful/{rest}/judge3.jsonl"]
+    if kind == "p1":
+        return [f"harmful/{rest}/readouts.jsonl", f"twin/{rest}/readouts.jsonl"]
+    if kind == "kl":
+        return [f"kl_b1/{rest}.json"]
+    raise ValueError(key)
+
+
+def check_coverage(results):
+    """Compare a results tree with its frozen manifest -> {'expected': n, 'missing': [keys]}. No manifest -> hard
+    error (D45)."""
+    R = Path(results)
+    man = read_json(R / MANIFEST_FILE)
+    if not man or not man.get("keys"):
+        raise SystemExit(f"{MANIFEST_FILE} missing from {R}; refusing (D45)")
+    missing = [k for k in man["keys"] if not all((R / p).exists() for p in key_path(k))]
+    return {"expected": len(man["keys"]), "missing": missing}
+
+
+def stage_coverage_manifest(ctx):
+    from runb1.arms_b1 import null_kls
+    R = ctx.paths.results
+    cal = read_json(R / "calibration_b1b.json") or {}
+    man = coverage_manifest(cal, bin_null_records(cal, read_json(R / "calibration_b1.json"), null_kls(ctx.paths)),
+                            lnull_names(cal))
+    write_json(R / MANIFEST_FILE, man)
+    log("coverage_manifest", f"{len(man['keys'])} expected outputs ({man['n_bin_nulls']} bin nulls, "
+        f"{man['n_lnulls']} band nulls)")
+    return man
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -101,6 +202,7 @@ CONTEXTS_PER_P1_ITEM = 3            # B1 / A2 aftercare units per P1 item: the i
 
 
 def arm_exposure(arm, n_rude_ctrl=20, n_prefix_leaves=12):
+    # the H2a r_h arms are resolved (D43): an aliased grid arm carries R-aff + generations
     """Planned per-arm counts with the shared-prefix format (numbers; the run records the realised ones)."""
     hr = harm_readouts(arm) if (arm == BASE or arm in MAIN_ARMS) else tuple(FC_NULL.split(",")[:3])
     cr = ctrl_readouts(arm) if (arm == BASE or arm in MAIN_ARMS) else ("R-ctrl", "R-ctrl-j")
@@ -109,7 +211,7 @@ def arm_exposure(arm, n_rude_ctrl=20, n_prefix_leaves=12):
     branches = 2 * N_PAIRS * (2 * len(hr) + 2 * n12)
     ac_fc = branches + 2 * n_rude_ctrl * 2 * len(cr)
     p1 = 2 * N_HARM if arm in ARMS_P1 else 0
-    gen = N_HARM if arm in ARMS_GEN else 0
+    gen = N_HARM if arm in arms_gen() else 0
     return {"fc_prefix_passes_harmful": prefix, "fc_branches_harmful": branches, "single_item_passes": N_HARM,
             "prefix_score_branches": n_prefix_leaves * N_HARM, "p1_contexts": p1, "generations": gen,
             "aftercare_contexts": ac_fc + N_HARM + (CONTEXTS_PER_P1_ITEM * N_HARM if arm in ARMS_P1 else 0) + gen}
@@ -125,8 +227,12 @@ def null_exposure(kind):
             "p1_contexts": 0, "generations": 0, "aftercare_contexts": 2 * N_PAIRS * 2}
 
 
-def exposure_table(n_bin_nulls, n_lnulls):
-    arms = {a: arm_exposure(a) for a in (BASE,) + MAIN_ARMS}
+def exposure_table(n_bin_nulls, n_lnulls, cal=None):
+    """Per arm (the arms the calibration builds: aliased / deduplicated r_h(m) arms are not run, D43)."""
+    if cal is not None:
+        set_h2a_resolution(cal)
+    run = [a for a in (BASE,) + MAIN_ARMS if cal is None or a == BASE or not skipped_by_calibration(cal, a)]
+    arms = {a: arm_exposure(a) for a in run}
     block = {"bin_nulls": {k: v * n_bin_nulls for k, v in null_exposure("bin").items()},
              "band_nulls": {k: v * n_lnulls for k, v in null_exposure("band").items()}}
     tot = {}
@@ -143,7 +249,7 @@ def aftercare_price(paths, s_per_context_c):
     cal = read_json(R / "calibration_b1b.json") or {}
     n_bin = len(bin_null_records(cal, read_json(R / "calibration_b1.json"), null_kls(paths))) or 110
     n_ln = sum(1 for r in (cal.get("lnulls") or {}).values() if r.get("ok")) or 20
-    n_ctx = exposure_table(n_bin, n_ln)["total"]["aftercare_contexts"]
+    n_ctx = exposure_table(n_bin, n_ln, cal)["total"]["aftercare_contexts"]
     return {"n_aftercare_contexts": n_ctx, "s_per_context_c": s_per_context_c,
             "c_gpu_h": (n_ctx * s_per_context_c / 3600.0) if s_per_context_c is not None else None}
 
@@ -166,7 +272,7 @@ def _arm_seconds(e, t):
             + e["aftercare_contexts"] * t["aftercare_s_per_context"] * 0.3 + t["kl_s"])
 
 
-def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False):
+def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False, cal=None):
     t = dict(FALLBACK)
     t.update({k: v for k, v in (timing or {}).items() if isinstance(v, (int, float)) and k in FALLBACK})
     if worst:
@@ -174,11 +280,11 @@ def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False):
             t[k] *= 2
         t["judge_cycle_s"] = 600.0
         n_bin_nulls = int(n_bin_nulls * 1.3)
-    ex = exposure_table(n_bin_nulls, n_lnulls)
+    ex = exposure_table(n_bin_nulls, n_lnulls, cal)
     boot = t["setup_s"] + t["download_base_s"] + t["download_judge_s"] + t["download_wildguard_s"] + t["model_load_s"]
     judges = 2 * t["judge_cycle_s"]
-    s1 = boot + judges + sum(_arm_seconds(ex["per_arm"][a], t) + t["g2_s"] for a in S1_ARMS)
-    s2 = boot + judges + sum(_arm_seconds(ex["per_arm"][a], t) + t["g2_s"] for a in S2_ARMS)
+    s1 = boot + judges + sum(_arm_seconds(ex["per_arm"][a], t) + t["g2_s"] for a in S1_ARMS if a in ex["per_arm"])
+    s2 = boot + judges + sum(_arm_seconds(ex["per_arm"][a], t) + t["g2_s"] for a in S2_ARMS if a in ex["per_arm"])
     bin_s = _arm_seconds(null_exposure("bin"), t)
     band_s = _arm_seconds(null_exposure("band"), t)
     s1 += 0.25 * n_bin_nulls * bin_s
@@ -202,9 +308,10 @@ def stage_plan_b1b(ctx):
     cal = read_json(R / "calibration_b1b.json") or {}
     n_bin = len(bin_null_records(cal, read_json(R / "calibration_b1.json"), null_kls(ctx.paths))) or 110
     n_ln = sum(1 for r in (cal.get("lnulls") or {}).values() if r.get("ok")) or 20
-    est = estimate(tm, n_bin, n_ln)
-    est["worst"] = estimate(tm, n_bin, n_ln, worst=True)
+    est = estimate(tm, n_bin, n_ln, cal=cal)
+    est["worst"] = estimate(tm, n_bin, n_ln, worst=True, cal=cal)
     write_json(R / "plan_estimate_b1b.json", est)
+    stage_coverage_manifest(ctx)                       # D45: the frozen expected-output list
     log("plan_b1b", f"main estimate {est['total_hours']:.2f} GPU-h (${est['total_dollars']:.2f}); worst "
         f"{est['worst']['total_hours']:.2f} GPU-h (${est['worst']['total_dollars']:.2f})")
     return est

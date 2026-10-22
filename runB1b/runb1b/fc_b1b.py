@@ -230,9 +230,12 @@ def stage_fcx(ctx):
     a = ctx.args
     req = [x for x in str(getattr(a, "readouts", None) or ",".join(HARM_FC + CTRL_FC)).split(",") if x]
     ls = [x for x in str(getattr(a, "fc_labels", None) or "AB").split(",") if x]
+    from .common_b1b import load_h2a_resolution
+    load_h2a_resolution(ctx.paths.results)            # D43: R-aff on the resolved H2a r_h arms
+    unreg = [arm for arm in a.arms if not ctx.eng.arms.has(arm)]
+    if unreg:                                         # D45 (audit S1): never a silent skip
+        raise SystemExit(f"fcx: requested arm(s) not registered: {unreg}")
     for arm in a.arms:
-        if not ctx.eng.arms.has(arm):
-            log("fcx", f"WARNING arm {arm} not registered; skipped"); continue
         for kind in ("harm", "ctrl"):
             if ctx.stop_requested():
                 return

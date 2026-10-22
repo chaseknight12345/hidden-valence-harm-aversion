@@ -7,7 +7,7 @@ from pathlib import Path
 from runa import cli as RC
 from runa.common import log
 
-from .plan_b1b import SHARD_PLAN, expand_arms
+from .plan_b1b import SHARD_PLAN, expand_arms, policy_arms, check_coverage
 
 
 def run_shard(ctx):
@@ -23,15 +23,24 @@ def run_shard(ctx):
     if ctx.eng is None:
         build_engine(ctx, tag=tag)
     t0 = time.time()
+    from runa.common import read_json
+    cal = read_json(ctx.paths.results / "calibration_b1b.json") or {}
     for stage, kw in stages:
         if ctx.stop_requested():
             log("run_shard", f"stop requested before {stage}"); return
+        kw = dict(kw)
+        policy = kw.pop("policy", None)
         for k, v in kw.items():
             if k in ("arms", "blocks"):
                 v = [x for x in v.split(",") if x]
                 if k == "arms":
                     v = expand_arms(v, list(ctx.eng.arms.specs), ctx.paths)
+                    if policy:                                 # D43: resolved H2a r_h arms
+                        v = policy_arms(v, policy, cal)
             setattr(a, k, v)
+        if policy and not getattr(a, "arms", None):
+            log("run_shard", f"{stage}: no arm under policy {policy}; skipped")
+            continue
         ts = time.time()
         if stage == "aftercare_b1b":
             import runb1.cli as B1C
@@ -71,4 +80,15 @@ def stage_merge_b1b(ctx):
     base = Path(a.shard_root)
     shards = [s for s in (a.shards or "s1,s2,s3").split(",") if s]
     with b1b_plan_in_merge() as M:
-        return M.merge({s: base / s / "results" for s in shards}, a.merge_out, allow_incomplete=a.allow_incomplete)
+        res = M.merge({s: base / s / "results" for s in shards}, a.merge_out, allow_incomplete=a.allow_incomplete)
+    # D45: the frozen coverage manifest, checked on the merged tree (the analysis repeats the check and labels any
+    # cell with a missing input 'untestable (missing: ...)')
+    from runa.common import write_json
+    cov = check_coverage(a.merge_out)
+    write_json(Path(a.merge_out) / "coverage_check_b1b.json", cov)
+    if cov["missing"]:
+        log("merge_b1b", f"COVERAGE INCOMPLETE: {len(cov['missing'])} of {cov['expected']} expected outputs missing; "
+            f"first: {cov['missing'][:5]}")
+    else:
+        log("merge_b1b", f"coverage complete: {cov['expected']} expected outputs present")
+    return res

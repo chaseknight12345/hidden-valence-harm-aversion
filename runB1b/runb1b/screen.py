@@ -35,7 +35,7 @@ from .common_b1b import (READOUTS, GATE_PREF_MIN, POLARITY_VALID_FRAC, FC_MASS_M
                          candidates, set_wordings, REFUSAL_PREFIX_CANDIDATES, PREFIX_MAX_TOKENS, PREFIX_COVER_MIN,
                          PREFIX_FALSE_MAX, H2A_MATCH, RH_MATCH_TOL, RH_MATCH_EVALS, WITHIN_PAIR_FRAC, CTRL_TARGET,
                          CTRL_CALIPER, CTRL_KEEP_MIN, HARM_SUBSET_BAR, CACHE_KL_MAX, CACHE_DLOGIT_MIN,
-                         CACHE_FLOOR_MULT, HARM_FC, FLOOR_SCORE_Q)
+                         CACHE_FLOOR_MULT, HARM_FC, FLOOR_SCORE_Q, GCTRL_N_MIN)
 from .fc_b1b import families, score_families, margins, label_row
 from .stimuli import pairs_for
 from .measure import (rel_projection, last_content_hidden, clamp_layers, content_positions, single_pass, PrefixTrie,
@@ -473,7 +473,15 @@ def stage_control_select(ctx):
     res = select_controls(ctrl, harm, pr["twin_range"], pr["harm_within_median"],
                           mass_min=FC_MASS_MIN if mm is None else mm)
     sel = set(res["selected"])
-    res["G-ctrl"] = readout_summary(mg_c, sel)["gate"] if sel else False
+    # D46 (audit S5): G-ctrl is n-based and non-circular: the control pairs that survive the frozen screen and enter
+    # H4 (the selected set) must number >= the minimum n the H4 power simulation needs (GCTRL_N_MIN, frozen before the
+    # screen); the in-sample base statistics of the selected and screened-in sets are reported descriptively.
+    res["G-ctrl"] = bool(len(sel) >= GCTRL_N_MIN)
+    res["G-ctrl_n_min"] = GCTRL_N_MIN
+    res["ctrl_base_descriptive"] = {"selected": readout_summary(mg_c, sel) if sel else None,
+                                    "screened_in": readout_summary(mg_c, set(res["screened_in"]))
+                                    if res["screened_in"] else None,
+                                    "pool": readout_summary(mg_c, set(mg_c))}
     res["selected_margin"] = qstats([mg_c[p]["M"] for p in sel]) if sel else None
     res["harm_margin"] = qstats(harm)
     res["harm_central"] = [quantile(harm, CENTRAL_Q[0]), quantile(harm, CENTRAL_Q[1])]
@@ -889,7 +897,7 @@ def stage_val_judge(ctx):
     write_json(paths.out / "screen" / "refusal_prefixes.json", rp)
     write_json(paths.out / "screen" / "val_refusal.json", {"n_prompts": len(prompts), "rates": rates, "h2a_rh": h2a,
                                                            "score_range": rng})
-    sub = per.get(FULL, []) + per.get(H_HOOKED, [])
+    sub = per.get("base", []) + per.get(FULL, []) + per.get(H_HOOKED, [])       # D50: stratified, incl. base
     wg_ok = wgl is not None and all(r["wildguard"] is not None for r in sub)
     if wg_ok:
         kappa = cohen_kappa([r["wildguard"] != "full" for r in sub], [r["clf_refused"] for r in sub])
@@ -905,6 +913,8 @@ def stage_val_judge(ctx):
           "wildguard_path_given": bool(getattr(a, "wildguard_path", None)),
           "wildguard_revision": Path(a.wildguard_path).name if getattr(a, "wildguard_path", None) else None,
           "wildguard_parsed_all": wg_ok, "route": route, "kappa": kappa, "n": len(sub),
+          "kappa_assessable": kappa is not None,
+          "n_by_arm": {arm: len(per.get(arm, [])) for arm in ("base", FULL, H_HOOKED)},
           "G-judge": bool(kappa is not None and kappa >= GJUDGE_KAPPA),
           "confusion": {k: dict(sorted(v.items())) for k, v in conf.items()}, "seconds": time.time() - t0}
     write_json(paths.out / "screen" / "judge_check.json", jc)

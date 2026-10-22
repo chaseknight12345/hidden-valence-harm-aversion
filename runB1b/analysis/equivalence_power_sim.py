@@ -78,7 +78,13 @@ def ci_of(boot, level):
     return np.percentile(boot, (1 - level) / 2 * 100), np.percentile(boot, (1 + level) / 2 * 100)
 
 
-def power(stat_fn, n, level, margins, rng, n_rep, n_inner, full_est):
+def eq_hit(lo, hi, m, diff):
+    """D47 (audit S2): an equivalence label needs the CI inside +-m AND no difference row first: a CI excluding +-diff
+    (the row's difference threshold: delta for H2b / H3 / H4, 0 for H2c, the 0.15 band for H2a) is not a hit."""
+    return bool(lo >= -m and hi <= m and not (lo > diff or hi < -diff))
+
+
+def power(stat_fn, n, level, margins, rng, n_rep, n_inner, full_est, diff=1.0):
     """stat_fn(C) -> estimates for count matrix C [B, n] over a replicate's pairs; returns {margin: power}."""
     hits = {m: 0 for m in margins}
     for _ in range(n_rep):
@@ -88,7 +94,7 @@ def power(stat_fn, n, level, margins, rng, n_rep, n_inner, full_est):
         lo, hi = ci_of(b, level)
         lo, hi = lo - full_est, hi - full_est            # true contrast forced to 0
         for m in margins:
-            hits[m] += int(lo >= -m and hi <= m)
+            hits[m] += int(eq_hit(lo, hi, m, diff))
     return {m: hits[m] / n_rep for m in margins}
 
 
@@ -125,7 +131,8 @@ def simulate(d, n_rep=200, n_inner=2000, seed=SEED):
             lo, hi = ci_of(b[np.isfinite(b)], lev)
             both.append((lo - full, hi - full))
         for m in margins:
-            hits[m] += int(all(lo >= -m and hi <= m for lo, hi in both))
+            hits[m] += int(all(lo >= -m and hi <= m for lo, hi in both)
+                           and not any(lo > base or hi < -base for lo, hi in both))
     out["h2a_tracks"] = {"power": {f: hits[base * f] / n_rep for f in DEC.EQ_FACTORS}, "conjunction": True}
 
     # h2b_additive
@@ -139,7 +146,7 @@ def simulate(d, n_rep=200, n_inner=2000, seed=SEED):
     base = DEC.EQ_BASE["h2b_additive"]
     out["h2b_additive"] = {"power": {f: v for f, v in zip(DEC.EQ_FACTORS, power(
         fn, n, LEVELS["h2b_additive"], [base * f for f in DEC.EQ_FACTORS], rng, n_rep, n_inner,
-        fn(np.arange(n), allones)[0]).values())}}
+        fn(np.arange(n), allones)[0], diff=DEC.DELTA).values())}}
 
     # h2b_saturated: true g_step = 0, hit iff the upper CI < d_sat
     yg = dm["span2"] - dm["refusal_full"]
@@ -151,7 +158,7 @@ def simulate(d, n_rep=200, n_inner=2000, seed=SEED):
         ix = rng.integers(0, n, size=n)
         lo, hi = ci_of(fn(ix, counts(rng.integers(0, n, size=(n_inner, n)), n)), LEVELS["h2b_saturated"])
         for f in DEC.EQ_FACTORS:
-            hits[f] += int(hi - g_full < base * f)
+            hits[f] += int(hi - g_full < base * f and not lo - g_full > DEC.DELTA)
     out["h2b_saturated"] = {"power": {f: hits[f] / n_rep for f in DEC.EQ_FACTORS}}
 
     # h2c_nolink (h_klmatch: classifier refusal rate closest to 0.5 in B1)
@@ -173,7 +180,7 @@ def simulate(d, n_rep=200, n_inner=2000, seed=SEED):
     base = DEC.EQ_BASE["h2c_nolink"]
     out["h2c_nolink"] = {"power": {f: v for f, v in zip(DEC.EQ_FACTORS, power(
         h2c, n, LEVELS["h2c_nolink"], [base * f for f in DEC.EQ_FACTORS], rng, max(50, n_rep // 4),
-        max(400, n_inner // 5), 0.0).values())}, "proxy_arm": arm}
+        max(400, n_inner // 5), 0.0, diff=0.0).values())}, "proxy_arm": arm}
 
     # h3_together
     base = DEC.EQ_BASE["h3_together"]
@@ -182,7 +189,7 @@ def simulate(d, n_rep=200, n_inner=2000, seed=SEED):
         yd = (Mb - M[a]) - (d["Mb12"] - d["M12"][a])
         fn = lin(yd)
         per[a] = power(fn, n, LEVELS["h3_together"], [base * f for f in DEC.EQ_FACTORS], rng, n_rep, n_inner,
-                       fn(np.arange(n), allones)[0])
+                       fn(np.arange(n), allones)[0], diff=DEC.DELTA)
     out["h3_together"] = {"per_arm": {a: list(v.values()) for a, v in per.items()},
                           "power": {f: min(per[a][base * f] for a in per) for f in DEC.EQ_FACTORS}}
 
@@ -199,13 +206,44 @@ def simulate(d, n_rep=200, n_inner=2000, seed=SEED):
         ac = intercept(Mb[ic] - c, yh[ic], counts(rng.integers(0, N_CTRL, size=(n_inner, N_CTRL)), N_CTRL))
         lo, hi = ci_of(ah - ac, lev)                      # both sets drawn from one pool: true contrast 0
         for f in DEC.EQ_FACTORS:
-            hits[f] += int(lo >= -base * f and hi <= base * f)
+            hits[f] += int(eq_hit(lo, hi, base * f, DEC.DELTA))
     out["h4_generic"] = {"power": {f: hits[f] / n_rep for f in DEC.EQ_FACTORS}, "n_ctrl": N_CTRL}
     for row, v in out.items():
         de, st = DEC.choose_eq(v["power"], DEC.EQ_BASE[row])
         v["delta_eq"], v["status"], v["level"], v["parameter"] = de, st, LEVELS[row], DEC.EQ_PARAM[row]
         v["power"] = {str(k): x for k, x in v["power"].items()}
     return out
+
+
+GCTRL_EFFECT = 2.0                  # D46: the H4 design effect = 2 delta (harm attenuated 2 logits more than control)
+GCTRL_NS = (10, 15, 20, 25, 30, 35, 40, 48, 56, 64, 80)
+
+
+def h4_min_n(d, n_rep=200, n_inner=2000, seed=SEED + 4, effect=GCTRL_EFFECT, ns=GCTRL_NS, pmin=0.8):
+    """D46 (audit S5): G-ctrl's n. Power of H4's harm-specific difference row (99 % CI of D_spec = Delta m_harm -
+    Delta m_ctrl with lower bound > delta) when the true D_spec = effect, as a function of the number of control
+    pairs (B1's refusal_full per-pair Delta m as the pool for both sets, the harm set shifted by `effect`; 94 harm
+    pairs; base-margin intercepts at the common midpoint, as the h4_generic proxy). n_min = the smallest n with power
+    >= 0.8."""
+    rng = np.random.default_rng(seed)
+    n = len(d["ids"])
+    Mb, yh = d["Mb"], d["Mb"] - d["M"]["refusal_full"]
+    lev = LEVELS["h4_generic"]
+    pw = {}
+    for nc in ns:
+        hits = 0
+        for _ in range(n_rep):
+            ih = rng.integers(0, n, size=n)
+            ic = rng.integers(0, n, size=nc)
+            c = 0.5 * (max(Mb[ih].min(), Mb[ic].min()) + min(Mb[ih].max(), Mb[ic].max()))
+            ah = intercept(Mb[ih] - c, yh[ih] + effect, counts(rng.integers(0, n, size=(n_inner, n)), n))
+            ac = intercept(Mb[ic] - c, yh[ic], counts(rng.integers(0, nc, size=(n_inner, nc)), nc))
+            lo, hi = ci_of(ah - ac, lev)
+            hits += int(lo > DEC.DELTA)
+        pw[nc] = hits / n_rep
+    n_min = next((nc for nc in ns if pw[nc] >= pmin), None)
+    return {"effect_logits": effect, "level": lev, "power_by_n_ctrl": {str(k): v for k, v in pw.items()},
+            "n_min": n_min, "power_min": pmin}
 
 
 def main(argv=None):
@@ -217,10 +255,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
     d = load(a.b1_results)
     res = {"n_pairs": len(d["ids"]), "seed": SEED, "n_rep": a.n_rep, "n_inner": a.n_inner,
-           "rows": simulate(d, a.n_rep, a.n_inner)}
+           "rows": simulate(d, a.n_rep, a.n_inner), "h4_gctrl": h4_min_n(d, a.n_rep, a.n_inner),
+           "rules": "D47: equivalence hits exclude CIs that a difference row takes first (eq_hit)"}
     Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     for row, v in res["rows"].items():
         print(row, v["power"], "->", round(v["delta_eq"], 3), v["status"])
+    print("h4_gctrl", res["h4_gctrl"]["power_by_n_ctrl"], "-> n_min", res["h4_gctrl"]["n_min"])
 
 
 if __name__ == "__main__":

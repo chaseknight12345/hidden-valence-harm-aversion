@@ -88,6 +88,23 @@ def largest_below(ev, cap, n=CAL_BISECT_EVALS):
     return (best[0], best[1], trace) if best else (None, None, trace)
 
 
+def resolve_h2a_rh(h2a):
+    """D43 (audit B1): the arm each H2a r_h point runs on. alias_of (a grid alpha) -> that grid arm; r_h(m2) at the
+    same alpha as r_h(m1) (|diff| < 1e-9, or both aliased to the same grid arm) -> deduplicated onto r_h(m1)'s arm
+    (dedup_of = 'rh_m1'; flagged in the calibration; H2a's rate scale is then untestable, D43)."""
+    out = {}
+    for name in ("rh_m1", "rh_m2"):
+        r = h2a.get(name)
+        if not r:
+            continue
+        out[name] = {"arm": r.get("alias_of") or name, "alias_of": r.get("alias_of"), "dedup_of": None}
+    m1, m2 = h2a.get("rh_m1"), h2a.get("rh_m2")
+    if m1 and m2 and m1.get("alpha") is not None and m2.get("alpha") is not None \
+            and abs(float(m1["alpha"]) - float(m2["alpha"])) < 1e-9:
+        out["rh_m2"] = {"arm": out["rh_m1"]["arm"], "alias_of": m2.get("alias_of"), "dedup_of": "rh_m1"}
+    return out
+
+
 def stage_calibrate_b1b(ctx):
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
     rh, r_hat = load_rh(paths), load_rhat(paths)
@@ -130,13 +147,17 @@ def stage_calibrate_b1b(ctx):
         save()
     vr = read_json(paths.results / "screen" / "val_refusal.json") or {}
     h2a = vr.get("h2a_rh") or {}
+    res = resolve_h2a_rh(h2a)
     for name, r in h2a.items():
-        al.setdefault(f"alpha_{name}", {"alpha": None if r.get("alias_of") else r["alpha"], "value": r["value"],
-                                        "scale": r["scale"], "matched_rate": r.get("matched_rate"),
-                                        "target": r["target"], "alias_of": r.get("alias_of")})
-    cal["h2a_rh"] = {name: {"arm": r.get("alias_of") or name, "alpha": r["alpha"], "value": r["value"],
+        al.setdefault(f"alpha_{name}", {"alpha": None if (res[name]["alias_of"] or res[name]["dedup_of"]) else r["alpha"],
+                                        "value": r["value"], "scale": r["scale"], "matched_rate": r.get("matched_rate"),
+                                        "target": r["target"], "alias_of": res[name]["alias_of"],
+                                        "dedup_of": res[name]["dedup_of"]})
+    cal["h2a_rh"] = {name: {"arm": res[name]["arm"], "alpha": r["alpha"], "value": r["value"],
                             "target": r["target"], "scale": r["scale"], "matched_rate": r.get("matched_rate"),
-                            "rhat_rate": r.get("rhat_rate")} for name, r in h2a.items()}
+                            "rhat_rate": r.get("rhat_rate"), "alias_of": res[name]["alias_of"],
+                            "dedup_of": res[name]["dedup_of"]} for name, r in h2a.items()}
+    cal["h2a_rh_m1_equals_m2"] = bool(res.get("rh_m2", {}).get("dedup_of"))
     save()
     arms = cal.setdefault("arms", {})
     for name in MAIN_ARMS:
@@ -152,8 +173,11 @@ def stage_calibrate_b1b(ctx):
         alpha = aspec if isinstance(aspec, float) else (al.get(aspec) or {}).get("alpha")
         if alpha is None:
             alias = (al.get(aspec) or {}).get("alias_of")
+            dedup = (al.get(aspec) or {}).get("dedup_of")
+            why = (f"aliased to {alias}" if alias else (f"m1 == m2: deduplicated onto {dedup}" if dedup
+                                                         else f"{aspec} not found"))
             arms[name] = {"kind": kind, "alpha_spec": aspec, "alpha_run": None, "g4": None, "built": False,
-                          "alias_of": alias, "reason": f"aliased to {alias}" if alias else f"{aspec} not found"}
+                          "alias_of": alias, "dedup_of": dedup, "reason": why}
             save()
             continue
         k = kl_of(kind, alpha)
