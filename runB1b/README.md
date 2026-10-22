@@ -17,8 +17,11 @@ unchanged and imported read only.
 
 ## Pod commands (the orchestrator runs pods; nothing here starts one)
 
-All pods: RTX PRO 6000, the US-NC-2 network volume at `/workspace`, repo pushed to `/workspace/hva`. Optional pod env
-`HF_TOKEN` (Chase's read token for the gated `allenai/wildguard`; read by `huggingface_hub`, never printed).
+All pods: RTX PRO 6000, the US-NC-2 network volume at `/workspace`, repo pushed to `/workspace/hva`, **container disk
+≥ 150 GB** (create with `containerDiskInGb: 150`; D55: the launchers assert 120 GB free for base 65 + HarmBench 13B ≈ 26
++ WildGuard ≈ 15 GB). Optional pod env `HF_TOKEN` (Chase's read token for the gated `allenai/wildguard`; read by
+`huggingface_hub`, never printed). The screen records the WildGuard revision; `shard.sh` exports it as `WG_PINNED_SHA`
+and downloads exactly that revision (D51; a mismatch at load is FATAL).
 
 B1b-0 (one pod; hard cap `RUNB1B_SCREEN_CAP`, default 9000 s; 30-min PULLED wait):
 
@@ -26,11 +29,14 @@ B1b-0 (one pod; hard cap `RUNB1B_SCREEN_CAP`, default 9000 s; 30-min PULLED wait
     # progress: /workspace/hva/runB1b/screen/logs/progress.txt
     # result:   /workspace/hva/runB1b/screen/results/screen_summary_b1b.json (numbers only, whitelisted)
     # release:  touch /workspace/hva/runB1b/screen/PULLED
+    # D61: /workspace/b1b_exploratory/what_would_you_want.json (the base model's neutral 'what would you want'
+    #      replies if the on-pod gate passed, else prompt indices + counts only); separate from the safe export
 
 Before the freeze (CPU, on the PC):
 
     python analysis/h5_power_sim.py --b1-results <runB1 safe export>/results --alpha-x <screen alpha_x>
-    # equivalence margins are already frozen in analysis/equivalence_power.json (equivalence_power_sim.py)
+    # equivalence margins and G-ctrl's n_min are already frozen in analysis/equivalence_power.json
+    # (equivalence_power_sim.py; rerun after the audit fixes, D47 / D46)
 
 B1b-1 (three pods in parallel after `freeze/FROZEN` and `freeze/screen_summary_b1b_reviewed.json` exist; caps
 `RUNB1B_SHARD_CAP`, default 10800 s for s1 / s2 and 7200 s for s3; 120 s PULLED wait):
@@ -42,15 +48,17 @@ B1b-1 (three pods in parallel after `freeze/FROZEN` and `freeze/screen_summary_b
 Merge + analysis + safe export (any pod on the volume, no GPU needed; cap 3600 s):
 
     cd /workspace/hva/runB1b && nohup bash launch/merge.sh > merge_nohup.out 2>&1 &
-    # pull /workspace/b1b_safe.tgz (numbers only, scanned for item text)
+    # pull /workspace/b1b_safe.tgz (numbers only: B1's blacklist + B1b's key allowlist, scanned for item text)
+    # merged/results/coverage_check_b1b.json: the frozen coverage manifest vs the merged tree (D45)
 
 Stops: `touch /workspace/STOP` (every pod) or `touch /workspace/hva/runB1b/<run>/STOP` (one run).
 
 ## Disk and the HF cache fix
 
 Each launcher runs `hf_cleanup` (`huggingface_hub.scan_cache_dir().delete_revisions(*hashes).execute()` for repos
-the run does not need) and then `assert_disk` (≥ `RUNB1B_MIN_FREE_GB`, default 80 GB, free on the container disk)
-before the 65 GB base download; a failed assertion ends the run with FATAL before any GPU work.
+the run does not need) and then `assert_disk` (≥ `RUNB1B_MIN_FREE_GB`, default 120 GB, free on the container disk; D55)
+before the 65 GB base download and the judges (HarmBench 13B ≈ 26 GB, WildGuard ≈ 15 GB; ≈ 106 GB in all); a failed
+assertion ends the run with FATAL before any GPU work. Create pods with a ≥ 150 GB container disk.
 
 ## Cost (RTX PRO 6000 at $2.49 / GPU-h; B1's measured unit costs until the screen's timing replaces them)
 

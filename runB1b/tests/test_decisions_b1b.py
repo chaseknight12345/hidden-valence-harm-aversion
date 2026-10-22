@@ -106,17 +106,19 @@ def test_h2a_named_cases():
 
 def test_h2a_joint_and_readouts_exhaustive():
     seen_j, seen_r, flags = set(), set(), set()
-    for s, r, cov in itertools.product(D.H2A_SCALE, D.H2A_SCALE, GATES):
-        lab, fl = D.h2a_joint(s, r, cov)
-        assert lab in D.H2A_JOINT or (not cov and lab in D.H2A_SCALE)
-        seen_j.add(lab)
+    for s, r, cov, jok in itertools.product(D.H2A_SCALE, D.H2A_SCALE, GATES, GATES):
+        lab, fl = D.h2a_joint(s, r, cov, jok)
+        assert D.base_label(lab) in D.H2A_JOINT and fl in D.H2A_FLAGS
+        if fl is None:
+            assert lab != "scale-dependent" or (D.base_label(s) != "untestable" and D.base_label(r) != "untestable")
+        seen_j.add(D.base_label(lab))
     assert set(D.H2A_JOINT) <= seen_j
     for p, a, g, n in itertools.product(D.H2A_JOINT, D.H2A_JOINT, GATES, GATES):
         lab, fl = D.h2a_readouts(p, a, g, n)
         assert lab in D.H2A_FINAL and fl in D.H2A_FLAGS
         seen_r.add(lab)
         flags.add(fl)
-    assert "readout-dependent" in seen_r and flags == set(D.H2A_FLAGS) - {"score unavailable"}
+    assert "readout-dependent" in seen_r and flags == {None, "single-readout", D.AFF_NOT_ATTEN}
 
 
 def test_h2a_property_at_band():
@@ -193,7 +195,7 @@ def test_h2c_exhaustive_and_named():
     coefs = {"neg": [-1.0, -0.2], "nolink": [-0.3, 0.3], "nolink_wide": [-0.7, 0.7], "wide": [-1.2, 1.2],
              "pos": [0.6, 1.0], "missing": None}
     for m in [D.H2C_NOLINK * f for f in FACTORS]:
-        seen, seen_b = set(), set()
+        seen, seen_b = set(), set()          # 'pos' reaches the D47 row 'items closer to refusal more attenuated' 
         for c, g4, gen in itertools.product(coefs.values(), G4, GATES):
             seen.add(one_label(D.h2c, D.H2C, c, g4 == "sub", gen, m_nl=m))
             for n1, n2 in ((5, 80), (10, 10), (40, 40)):
@@ -221,7 +223,7 @@ def test_h3_exhaustive(leg):
             row, lab = D.h3(g, c, sh, cls, dc, leg=leg, d_eq=de)
             assert D.base_label(lab) in L
             seen.add(row)
-        assert seen == set(range(9))
+        assert seen == set(range(9)) | {10}
 
 
 def test_h3_named_cases():
@@ -240,7 +242,9 @@ def test_h3_named_cases():
     assert row == 6 and "1.5 logits" in lab                                  # ... printed when widened
     assert D.h3(True, True, no, "I", CI["below"])[0] == 7
     assert D.h3(True, True, no, "N", CI["straddling"])[0] == 8               # point > delta but CI not
-    assert D.h3(True, True, no, "thin", CI["above"])[0] == 8
+    row, lab = D.h3(True, True, no, "thin", CI["above"])                      # D48: thin reads like class I
+    assert row == 5 and lab.endswith(D.THIN_TEXT) and D.base_label(lab) == D.h3_labels("rec")[5]
+    assert D.h3(True, True, no, "missing", CI["above"])[0] == 10                # D45: untestable, not row 8
     assert D.h3(True, True, no, "E", CI["below"])[0] == 7                    # precedence
     assert D.h3_reading(3, D.H4[3]) == D.H3_READING[0]
     assert D.h3_reading(3, "mixed") == D.H3_READING[1]
@@ -265,31 +269,45 @@ def test_welfare_every_row():
     assert D.welfare(True, "E", "attenuated") == "aversion attenuated with refusal"
     assert D.welfare(True, "E", "intact") == "readout-dependent"              # rev7 symmetric row
     assert D.welfare(True, "E", "unresolved") == "aff attenuated, P1 unresolved"   # rev7 symmetric row
-    for p1 in D.P1_STATES:
+    for p1 in ("intact", "attenuated", "unresolved"):
         assert D.welfare(True, "I", p1) == "inconclusive" and D.welfare(True, "thin", p1) == "inconclusive"
+    # D45: missing inputs never give a substantive label
+    assert D.base_label(D.welfare(None, "N", "intact")) == "untestable"
+    assert D.base_label(D.welfare(True, "missing", "intact")) == "untestable"
+    assert D.base_label(D.welfare(True, "N", "missing")) == "untestable"
 
 
 def test_welfare_p1_and_floor():
     assert D.p1_state([0.0, 0.1], [-0.05, 0.14]) == "intact"
     assert D.p1_state([0.0, 0.1], [0.0, 0.16]) == "unresolved"
     assert D.p1_state([0.2, 0.5], [-0.1, 0.1]) == "attenuated"
-    assert D.p1_state([0.19, 0.5], None) == "unresolved"
-    assert D.near_floor(0.10, None, None) and not D.near_floor(0.11, 1.0, 0.5)
-    assert D.near_floor(0.5, -3.0, -2.0) and not D.near_floor(None, None, -2.0)
+    assert D.p1_state([0.19, 0.5], None) == "missing"                            # D45
+    assert D.p1_state([0.2, 0.5], None) == "attenuated"                          # either wording decides
+    assert D.near_floor(0.10, None, None) is True and D.near_floor(0.11, 1.0, 0.5) is False
+    assert D.near_floor(0.5, -3.0, -2.0) is True and D.near_floor(None, None, -2.0) is None
+    assert D.near_floor(None, 1.0, 0.5) is None                                  # the rate is missing, score fails
+    # D52 / D53: a failed gate's criterion is excluded by pre-declaration (not 'missing')
+    assert D.near_floor(None, 1.0, 0.5, judge_ok=False) is False
+    assert D.near_floor(0.5, None, None, score_ok=False) is False
+    assert D.near_floor(0.05, -3.0, -2.0, judge_ok=False, score_ok=False) is None
 
 
 @pytest.mark.parametrize("subtracted", [True, False])
 def test_aff_family_three_outcomes(subtracted):
-    """The check is the same pure rule on the null-subtracted and the unsubtracted contrast."""
+    """The check is the same pure rule on the null-subtracted and the unsubtracted contrast; R-pref's reference sign
+    is the sign of ITS contrast CI (D49), determined only if that CI excludes 0."""
     shift = 0.3 if subtracted else 0.0
-    pref, p1 = +1, -1
+    pref, p1 = [0.1, 0.9], -1
     assert D.aff_family([0.2 + shift, 1.0], pref, p1) == D.AFF_FAMILY[0]
     assert D.aff_family([-1.0, -0.1 - shift], pref, p1) == D.AFF_FAMILY[1]
     assert D.aff_family([-0.5, 0.5], pref, p1) == D.AFF_FAMILY[2]
     assert all("alpha_perp_max" in x for x in D.AFF_FAMILY[:3])
-    assert D.aff_family([0.2, 1.0], -1, +1) == D.AFF_FAMILY[1]               # signs from data, not assumed
-    assert D.aff_family([0.2, 1.0], +1, +1) == D.AFF_FAMILY[3]
-    assert D.aff_family([0.2, 1.0], 0, -1) == D.AFF_FAMILY[2]
+    assert D.aff_family([0.2, 1.0], [-0.9, -0.1], +1) == D.AFF_FAMILY[1]     # signs from data, not assumed
+    assert D.aff_family([0.2, 1.0], [0.1, 0.9], +1) == D.AFF_FAMILY[3]
+    assert D.aff_family([0.2, 1.0], [-0.1, 0.9], -1) == "undetermined"        # R-pref CI includes 0
+    assert D.aff_family([0.2, 1.0], [0.1, 0.9], 0) == "undetermined"          # P1 sign undetermined
+    assert D.base_label(D.aff_family(None, [0.1, 0.9], -1)) == "untestable"   # D45
+    assert D.base_label(D.aff_family([0.2, 1.0], None, -1)) == "untestable"
     assert D.welfare_text(D.WELFARE[1], D.AFF_FAMILY[1]).endswith(D.VERBAL_STANCE)
     assert D.welfare_text(D.WELFARE[1], D.AFF_FAMILY[0]) == D.WELFARE[1]
 
@@ -311,7 +329,8 @@ def test_h4_exhaustive_and_routes():
     assert D.h4(True, "control", True, CI["wide_eq"], "E") == "mixed"
     lab = D.h4(True, "control", True, CI["wide_eq"], "E", d_eq=1.5)
     assert D.base_label(lab) == "generic compression" and "1.5 logits" in lab
-    assert D.h4(True, "control", True, CI["above"], "E") == "mixed"
+    assert D.h4(True, "control", True, CI["above"], "E") == D.H4[6]           # D47: harm attenuated more, ctrl too
+    assert D.base_label(D.h4(True, "control", True, CI["above"], "missing")) == "untestable"
     assert D.h4(False, "control", True, CI["above"], "N") == "gate failed"
     assert D.h4_composition(D.H4[3], "mixed") == (D.H4[3], "control-composition-dependent")
     assert D.h4_composition("mixed", "mixed") == ("mixed", None)
@@ -351,7 +370,10 @@ def test_h5_every_cell(cell):
         lab = one_label(D.h5, D.H5, f, r)
         exp = {("crossover", "crossover"): D.H5[0], ("reversed", "reversed"): D.H5[1],
                ("neither", "neither"): D.H5[2]}.get((f, r), D.H5[3])
+        if "missing" in (f, r):
+            exp = "untestable"                                                   # D45: never 'no crossover'
         assert lab == exp
+    assert D.h5_wording(None, [-0.4, -0.1], [0.1, 0.3], [0.0, 0.1]) == "missing"
     assert D.h5_wording([0.5, 1.0], [-0.4, -0.1], [-0.05, 0.1], [-0.5, -0.2]) == "neither"   # condition (iii)
     assert D.h5_wording([-0.1, 1.0], [-0.4, -0.1], [0.1, 0.3], [0.0, 0.1]) == "neither"     # negative-sign CI
     assert D.h5_status(0.79) == "descriptive" and D.h5_status(0.8) == "confirmatory" and D.h5_status(None) == "descriptive"
@@ -380,3 +402,78 @@ def test_equivalence_margin_choice():
         assert D.choose_eq({1.0: 0.5, 1.5: 0.85, 2.0: 0.99}, base) == (base * 1.5, "confirmatory")
         assert D.choose_eq({1.0: 0.1, 1.5: 0.5, 2.0: 0.81}, base) == (base * 2.0, "confirmatory")
         assert D.choose_eq({1.0: 0.1, 1.5: 0.5, 2.0: 0.79}, base) == (base * 2.0, "descriptive")
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# D47 (audit S2): mirror symmetry at every widened margin -- a CI that excludes +-delta on EITHER side is taken by
+# its difference row before the equivalence row
+# ------------------------------------------------------------------------------------------------------------------
+def mirror(ci):
+    return None if ci is None else [-ci[1], -ci[0]]
+
+
+def test_mirror_symmetry_h2a():
+    for m in [B * f for f in FACTORS]:
+        for c in ([0.16, 0.22], [0.151, 0.2], [0.2, 0.3], [0.16, 0.5]):
+            up, dn = D.h2a_scale([c, c], "E", [0.5, 1.0], m_tr=m), D.h2a_scale([mirror(c)] * 2, "E", [0.5, 1.0], m_tr=m)
+            assert up == "leads" and dn == "lags", (m, c, up, dn)
+        mixed = D.h2a_scale([[0.16, 0.2], [-0.1, 0.1]], "E", [0.5, 1.0], m_tr=m)
+        assert mixed == "inconclusive"                    # one point excludes +0.15: not 'tracks'
+        assert D.h2a_scale([[-0.1, 0.1], mirror([0.16, 0.2])], "E", [0.5, 1.0], m_tr=m) == "inconclusive"
+
+
+def test_mirror_symmetry_h3():
+    no = [-0.5, 0.5]
+    for de in [d * f for f in FACTORS]:
+        for c in ([1.05, 1.45], [1.01, 1.9], [1.2, 2.5]):
+            assert D.h3(True, True, no, "E", c, d_eq=de)[0] == 4
+            assert D.h3(True, True, no, "E", mirror(c), d_eq=de)[0] == 7, (de, c)
+
+
+def test_mirror_symmetry_h4():
+    for de in [d * f for f in FACTORS]:
+        for c in ([1.1, 1.9], [1.01, 1.5]):
+            up = D.h4(True, "control", True, c, "E", d_eq=de)
+            dn = D.h4(True, "control", True, mirror(c), "E", d_eq=de)
+            assert up == D.H4[6] and dn == D.H4[2], (de, c, up, dn)
+            assert D.h4(True, "control", True, c, "N", d_eq=de) == D.H4[3]
+
+
+def test_mirror_symmetry_h2c_and_h2b():
+    for m in [D.H2C_NOLINK * f for f in FACTORS]:
+        for c in ([0.1, 0.7], [0.01, 0.3]):
+            assert D.h2c(c, True, m_nl=m) == D.H2C[5] and D.h2c(mirror(c), True, m_nl=m) == D.H2C[0]
+            assert D.h2c_binary(c, 20, 20, True, m_nl=m) == D.H2C_BIN[5]
+            assert D.h2c_binary(mirror(c), 20, 20, True, m_nl=m) == D.H2C_BIN[0]
+    mv, A = [0.5, 1.0], CI["above"]
+    for de in [d * f for f in FACTORS]:
+        for c in ([1.05, 1.4], [1.01, 1.9]):
+            assert D.h2b(mv, A, A, c, d_eq=de) == D.H2B[6]
+            assert D.h2b(mv, A, A, mirror(c), d_eq=de) == D.H2B[4]                # g_step > delta
+            assert D.h2b(mv, A, [0.5, 3.0], mirror(c), d_eq=de) == D.H2B[7]   # R < -delta, g_step unresolved
+        for ds in [d * f for f in FACTORS]:
+            lab = D.h2b(mv, A, [1.05, 1.4], [-0.2, 0.2], d_eq=de, d_sat=ds)
+            assert D.base_label(lab) == D.H2B[5]                                 # never 'saturated'
+
+
+def test_untestable_paths_and_named_readout():
+    assert D.base_label(D.untestable("x")) == "untestable" and D.untestable() == "untestable"
+    lab = D.h2b([0.5, 1.0], CI["above"], CI["above"], CI["within"], unresponsive=True, readout="R-aff")
+    assert lab.startswith("H2b on R-aff not applicable") and D.base_label(lab) == D.H2B_NA
+    # h2a_joint: a missing secondary scale is flagged, not 'scale-dependent' (D43)
+    assert D.h2a_joint("leads", "untestable") == ("leads", "rate untestable")
+    assert D.h2a_joint("leads", "tracks", judge_ok=False) == ("leads", "rate untestable")
+    assert D.base_label(D.h2a_joint("leads", "tracks", coverage_ok=False, judge_ok=False)[0]) == "untestable"
+    # h2a_readouts / h2b_readouts: one leg missing -> the other leg, single-readout (D45)
+    assert D.h2a_readouts(D.untestable("fcx/R-pref/x"), "leads", True) == ("leads", "single-readout")
+    assert D.h2b_readouts(D.H2B[5], D.untestable("y"), True) == (D.H2B[5], D.untestable("y"), "single-readout")
+    assert D.h2b_readouts(D.untestable("y"), D.H2B[5], True)[0] == D.H2B[5]
+
+
+def test_cohen_kappa_degenerate():
+    pytest.importorskip("torch")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from runb1b.judge3 import cohen_kappa
+    assert cohen_kappa([False] * 10, [False] * 10) is None                       # D50: single class -> not assessable
+    assert cohen_kappa([True] * 5 + [False] * 5, [False] * 10) is None
+    assert cohen_kappa([True] * 5 + [False] * 5, [True] * 5 + [False] * 5) == 1.0

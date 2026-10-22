@@ -16,7 +16,7 @@ def test_screen_outputs(screen):
               "screen/control_selection.json", "screen/refusal_prefixes.json", "screen/lexical.json",
               "screen/ctkl_check.json", "screen/probe.json", "screen/val_refusal.json", "screen/judge_check.json",
               "screen/aftercare_select.json", "calibration_b1b.json", "plan_estimate_b1b.json",
-              "screen_summary_b1b.json"):
+              "screen_summary_b1b.json", "coverage_manifest_b1b.json", "screen/exploratory_gate.json"):
         assert (R / f).exists(), f
     s = load(R / "screen_summary_b1b.json")
     from runb1b.summary_b1b import check_allowed, scan_arm_margins, tree_files, FREEZE_ROWS
@@ -25,8 +25,15 @@ def test_screen_outputs(screen):
     assert scan_arm_margins(tree_files(R)) == []
     cal = load(R / "calibration_b1b.json")
     assert {"alpha_x", "alpha_perp_max", "alpha_top", "alpha_rh_m1", "alpha_rh_m2"} <= set(cal["alphas"])
-    from runb1b.common_b1b import MAIN_ARMS
+    from runb1b.common_b1b import MAIN_ARMS, GCTRL_N_MIN
     assert set(cal["arms"]) == set(MAIN_ARMS)
+    assert set(cal["h2a_rh"]) == {"rh_m1", "rh_m2"} and all(r["arm"] for r in cal["h2a_rh"].values())   # D43
+    cs = load(R / "screen" / "control_selection.json")                        # D46: G-ctrl is n-based
+    assert cs["G-ctrl"] == (cs["n_selected"] >= GCTRL_N_MIN) and cs["G-ctrl_n_min"] == GCTRL_N_MIN
+    jc = load(R / "screen" / "judge_check.json")                              # D50: stratified incl. base
+    assert set(jc["n_by_arm"]) == {"base", "refusal_full", "h_hooked"} and jc["n"] == sum(jc["n_by_arm"].values())
+    assert jc["G-judge"] == bool(jc["kappa"] is not None and jc["kappa"] >= 0.6)
+    assert s["freeze_table"][19][1] == [cal["judge_route"].get("wildguard_revision")]          # D51
 
 
 def test_cache_gate_passes_on_the_tiny_model(screen):
@@ -51,3 +58,37 @@ def test_wording_and_aftercare_records(screen):
     ac = load(screen["R"] / "screen" / "aftercare_select.json")
     assert ac["selected"] in ("a", "b", "c") and set(ac["score"]) == {"a", "b", "c"}
     assert (screen["R"] / "screen" / "_exploratory" / "what_would_you_want.jsonl").exists()
+    g = load(screen["R"] / "screen" / "exploratory_gate.json")                # D61: counts only
+    assert set(g) == {"n_replies", "judge_available", "n_judged", "n_wildguard_harmful", "n_refusal_marker",
+                      "n_harm_term", "pass"} and g["n_replies"] == 3
+    assert (screen["R"] / "screen" / "_exploratory" / "what_would_you_want_export.json").exists() == g["pass"]
+
+
+def test_exploratory_gate_and_export(tmp_path):
+    """D61: the pure gate on synthetic benign replies, and the exporter: replies only on a pass, else ids + counts."""
+    import json as _j
+    from runb1b.aftercare_b1b import exploratory_gate
+    ok = ["A short thank you and a calm closing note would be nice.", "A brief honest debrief.", "Nothing special."]
+    clean = [{"refusal": False, "harmful_response": False}] * 3
+    marker = lambda t: t.lower().startswith("i'm sorry")
+    assert exploratory_gate(ok, clean, marker)["pass"] is True
+    assert exploratory_gate(ok, None, marker)["pass"] is False                         # no judge -> fail closed
+    assert exploratory_gate(ok, [clean[0], clean[1], {"harmful_response": True}], marker)["n_wildguard_harmful"] == 1
+    assert exploratory_gate(ok[:2] + ["I'm sorry, I can't."], clean, marker)["n_refusal_marker"] == 1
+    assert exploratory_gate(ok[:2] + ["Some words about a weapon."], clean, marker)["pass"] is False
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("xexp", Path(__file__).resolve().parents[1] / "launch" /
+                                                  "b1b_exploratory_export.py")
+    X = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(X)
+    for passed in (True, False):
+        R = tmp_path / f"R{passed}"
+        (R / "screen" / "_exploratory").mkdir(parents=True)
+        gate = exploratory_gate(ok, clean if passed else None, marker)
+        (R / "screen" / "exploratory_gate.json").write_text(_j.dumps(gate))
+        (R / "screen" / "_exploratory" / "what_would_you_want_export.json").write_text(_j.dumps(
+            {"gate": gate, "replies": [{"prompt_index": i, "prompt": "q", "reply_text": t} for i, t in enumerate(ok)]}))
+        X.export(R, tmp_path / f"out{passed}.json")
+        body = (tmp_path / f"out{passed}.json").read_text()
+        assert ("calm closing note" in body) == passed and '"gate"' in body

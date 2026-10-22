@@ -99,7 +99,7 @@ def pct(bs, level):
     if bs.size == 0:
         return None
     fin = np.isfinite(bs)
-    share = 1.0 - float(fin.mean())
+    share = float((~fin).sum()) / bs.size
     NONFINITE["n_calls"] += 1
     NONFINITE["max_share"] = max(NONFINITE["max_share"], share)
     if share > NONFINITE_MAX:
@@ -695,6 +695,7 @@ def h2c(D, scores_ok=True):
             lab, src = DEC.untestable("refusal measure (coverage gate and G-judge both failed)"), None
         out[arm] = {"g4": D.g4(arm), "continuous": res.get("continuous"), "binary": res.get("binary"),
                     "label": lab, "label_source": src, "label_continuous": lc,
+                    "eq_flag": eq_flag("h2c_nolink", lab, ("no link",)),
                     "label_binary": lb if D.judge_ok else DEC.untestable("G-judge failed (judge3 descriptive)")}
     return out
 
@@ -713,6 +714,7 @@ def h3(D, C, h4res):
             if miss:                                         # D45: missing input is untestable, not 'no common margin'
                 rec[leg] = {"row": 10, "label": DEC.untestable(", ".join(miss)), "missing": miss}
                 continue
+            # both legs deliberately share the bootstrap stream "h3:{arm}" (paired legs; audit nit, D59)
             cm = cm_combo(D, [(1, "R-pref", arm, "harm", ids), (-1, ro, arm, "harm", ids)], lev, f"h3:{arm}")
             sharpen = None
             if cm.get("terms"):
@@ -1152,7 +1154,8 @@ def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None)
                      "one_point_m1_eq_m2": v["one_point_m1_eq_m2"]} for d, v in H2A.items()},
          "h2b": {"label": H2B["label"], "replication_label": H2B["replication_label"], "flag": H2B["flag"],
                  "eq_flag": H2B["eq_flag"], "missing": H2B["missing"], "refusal_step_measure": H2B["refusal_step_measure"]},
-         "h2c": {a: {"label": v["label"], "label_binary": v["label_binary"], "label_source": v.get("label_source")}
+         "h2c": {a: {"label": v["label"], "label_binary": v["label_binary"], "label_source": v.get("label_source"),
+                     "eq_flag": v.get("eq_flag")}
                  for a, v in A["h2c"].items()},
          "h3": {a: {"rec": v["rec"]["label"], "aff": v["aff"]["label"], "reading": v["reading"],
                     "lexical_caveat": v["lexical_caveat"], "distinctness": v["distinctness"]["label"]}

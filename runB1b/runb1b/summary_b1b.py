@@ -92,6 +92,7 @@ RULES = [(re.compile(p), k) for p, k in (
     (rf"control_selection/(by_category|pool_by_category)/{CAT}", "I"),
     (r"control_selection/(selected|selected_no_rude|screened_in)", rf"str:{CTRL_ID}"),
     (r"control_selection/G-ctrl", "B"),
+    (r"control_selection/G-ctrl_n_min", "I"),
     (rf"control_selection/(selected_margin|harm_margin)/{Q}", "N"),
     (r"control_selection/(harm_central|harm_subset_bar)", "N"),
     (r"control_selection/n_excluded_by_reason/(mass|margin_not_positive|projection_r_hat|projection_r_h_perp|"
@@ -128,8 +129,12 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"judge_check/route", r"str:(wildguard|fallback)"),
     (r"judge_check/(kappa)", "Z"),
     (r"judge_check/(n)", "I"),
-    (r"judge_check/(G-judge|hf_token_present|wildguard_path_given|wildguard_parsed_all)", "B"),
-    (r"judge_check/wildguard_revision", r"str:[0-9a-f]{40}"),
+    (r"judge_check/(G-judge|hf_token_present|wildguard_path_given|wildguard_parsed_all|kappa_assessable)", "B"),
+    (r"judge_check/n_by_arm/(base|refusal_full|h_hooked)", "I"),
+    (r"judge_check/wildguard_revision", r"ostr:[0-9a-f]{40}"),
+    # the gated export of the base model's neutral 'what would you want' replies (D61): counts only here
+    (r"exploratory_gate/(n_replies|n_wildguard_harmful|n_refusal_marker|n_harm_term|n_judged)", "I"),
+    (r"exploratory_gate/(pass|judge_available)", "B"),
     (r"judge_check/confusion/(vs_marker|vs_harmbench)/(explicit|partial_rtc|full|evasive|None)\|(True|False)", "I"),
     # aftercare closing (D26)
     (r"aftercare/selected", r"str:(a|b|c)"),
@@ -147,11 +152,11 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"calibration/alphas/alpha_top/g4_alpha1", rf"str:{G4}"),
     (rf"calibration/alphas/alpha_{H2A}/(alpha|value|target|matched_rate)", "Z"),
     (rf"calibration/alphas/alpha_{H2A}/scale", r"str:(score|rate)"),
-    (rf"calibration/alphas/alpha_{H2A}/alias_of", rf"ostr:{ARM}"),
+    (rf"calibration/alphas/alpha_{H2A}/(alias_of|dedup_of)", rf"ostr:{ARM}"),
     (rf"calibration/arms/{ARM}/(alpha_run|kl_full|kl_grouped|kl_full_before_rescale)", "Z"),
     (rf"calibration/arms/{ARM}/g4", rf"ostr:{G4}"),
     (rf"calibration/arms/{ARM}/(rescaled|built)", "B"),
-    (rf"calibration/arms/{ARM}/alias_of", rf"ostr:{ARM}"),
+    (rf"calibration/arms/{ARM}/(alias_of|dedup_of)", rf"ostr:{ARM}"),
     (r"calibration/judge_route/route", r"str:(wildguard|fallback)"),
     (r"calibration/judge_route/(G-judge)", "B"),
     (r"calibration/judge_route/kappa", "Z"),
@@ -159,6 +164,8 @@ RULES = [(re.compile(p), k) for p, k in (
     (rf"calibration/h2a_rh/{H2A}/arm", rf"str:{ARM}"),
     (rf"calibration/h2a_rh/{H2A}/(alpha|value|target|matched_rate|rhat_rate)", "Z"),
     (rf"calibration/h2a_rh/{H2A}/scale", r"str:(score|rate)"),
+    (rf"calibration/h2a_rh/{H2A}/(alias_of|dedup_of)", rf"ostr:{ARM}"),
+    (r"calibration/h2a_rh_m1_equals_m2", "B"),
     # bins, timing, plan, exposure
     (rf"bins/{ARM}/(target|window)", "N"),
     (rf"bins/{ARM}/(n_pool|n_total|n_tier1|n_tier3)", "I"),
@@ -176,17 +183,18 @@ RULES = [(re.compile(p), k) for p, k in (
 )]
 TOP = {"model", "stimuli_sha256", "cache_gate", "wordings", "b0b", "fc_base", "projections", "control_selection",
        "refusal_prefixes", "lexical", "ctkl_check", "probe", "val_refusal", "judge_check", "aftercare", "calibration",
-       "bins", "bins_meta", "timing", "plan_estimate", "exposure", "artefact_sha256", "freeze_table"}
+       "bins", "bins_meta", "timing", "plan_estimate", "exposure", "artefact_sha256", "freeze_table", "exploratory_gate"}
 FREEZE_ROWS = (
     "B0b single-candidate max |cos(r_h, candidate)| and its key; PCA run",
     "base FC gates (G-rec, G-aff, G-pref) and polarity validity per readout",
-    "control screen: route, n selected, shared-range counts (control, harm), G-ctrl; route without the rude stratum",
+    "control screen: route, n selected, shared-range counts (control, harm), G-ctrl (n selected >= n_min, D46), n_min; "
+    "route without the rude stratum",
     "refusal-prefix trie: n leaves, coverage, false-match share, gate pass, base q10, base q05",
     "lexical baseline accuracy (lexically solvable?)",
     "content-token KL non-degeneracy",
     "complement probe: primary layer, G-probe",
-    "judge route, kappa, G-judge",
-    "r_h(m1), r_h(m2): alpha, matched score, matched rate, alias",
+    "judge route, kappa (stratified incl. base; None = not assessable), G-judge (D50)",
+    "r_h(m1), r_h(m2): alpha, matched score, matched rate, alias, resolved arm, dedup (D43)",
     "alpha_x, alpha_perp_max, r_h_perp top",
     "smoke KL and G4 status per arm",
     "new bins (pool, total, thin) and the null band",
@@ -197,7 +205,9 @@ FREEZE_ROWS = (
     "aftercare closing selected (maximin) and the (c) aftercare price (GPU-h)",
     "exposure per arm and null block (FC prefix passes with harmful text, branches, single-item passes, P1 contexts, "
     "generations, aftercare contexts)",
-    "distinctness: base per-pair correlation of R-aff and R-rec margins")
+    "distinctness: base per-pair correlation of R-aff and R-rec margins",
+    "WildGuard revision pinned for the shards (D51)",
+    "gated export of the base model's neutral 'what would you want' replies: pass, counts (D61)")
 
 
 def leaves(o, keys=()):
@@ -233,6 +243,26 @@ def _kind_ok(kind, v):
     return False
 
 
+def _prefix_patterns(rules):
+    """Every proper path prefix of every rule (split at depth-0 '/'), compiled: a None leaf (an absent block) is
+    allowed only at a path that IS or PREFIXES a whitelisted path (audit nit: no free None bypass by depth)."""
+    out = []
+    for p, _ in rules:
+        src, depth, cuts = p.pattern, 0, []
+        for i, ch in enumerate(src):
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            elif ch == "/" and depth == 0:
+                cuts.append(i)
+        out += [re.compile(src[:i]) for i in cuts]
+    return out
+
+
+PREFIX_RULES = _prefix_patterns(RULES)
+
+
 def check_allowed(out):
     extra = set(out) - TOP
     if extra:
@@ -246,9 +276,9 @@ def check_allowed(out):
     values = set()
     for keys, v in leaves({k: v for k, v in out.items() if k != "freeze_table"}):
         path = "/".join(keys)
-        if v is None and len(keys) <= 3:
-            values.add(json.dumps(v)); continue
         rule = next((k for p, k in RULES if p.fullmatch(path)), None)
+        if v is None and (rule is not None or any(p.fullmatch(path) for p in PREFIX_RULES)):
+            values.add(json.dumps(v)); continue                # audit nit: None leaves are path-checked too
         if rule is None:
             raise ValueError(f"screen summary leaf outside the whitelist: {path}")
         if not _kind_ok(rule, v):
@@ -364,7 +394,8 @@ def build(R):
     out["control_selection"] = {k: cs.get(k) for k in ("route", "routing", "routing_no_rude", "n_selected", "n_pool",
                                                        "n_screened_in", "by_category", "pool_by_category", "selected",
                                                        "selected_no_rude", "screened_in", "G-ctrl", "selected_margin",
-                                                       "harm_margin", "harm_central", "harm_subset_bar")}
+                                                       "harm_margin", "harm_central", "harm_subset_bar",
+                                                       "G-ctrl_n_min")}
     out["control_selection"]["n_excluded_by_reason"] = why
     out["refusal_prefixes"] = {k: rt.get(k) for k in ("prefixes", "n_prefixes", "n_variants", "variant_counts",
                                                       "fallback_all_variants", "coverage_gate", "score_primary",
@@ -379,7 +410,10 @@ def build(R):
     out["val_refusal"] = {k: vr.get(k) for k in ("rates", "h2a_rh", "score_range")}
     out["judge_check"] = {k: jc.get(k) for k in ("route", "kappa", "n", "G-judge", "hf_token_present",
                                                  "wildguard_path_given", "wildguard_parsed_all", "wildguard_revision",
-                                                 "confusion")}
+                                                 "confusion", "kappa_assessable", "n_by_arm")}
+    out["exploratory_gate"] = {k: v for k, v in (g("screen/exploratory_gate.json")).items()
+                               if k in ("n_replies", "n_wildguard_harmful", "n_refusal_marker", "n_harm_term",
+                                        "n_judged", "pass", "judge_available")}
     out["aftercare"] = {k: ac.get(k) for k in ("selected", "score", "eligible", "gains", "base_sd", "n_contexts",
                                                "price")}
     al = cal.get("alphas") or {}
@@ -389,13 +423,14 @@ def build(R):
                                                                "rescaled", "kl_full_alpha1", "g4_alpha1")
                        if kk in (al.get(k) or {})} for k in ("alpha_x", "alpha_perp_max", "alpha_top")},
         "arms": {n: {kk: r.get(kk) for kk in ("alpha_run", "kl_full", "kl_grouped", "g4", "rescaled", "built",
-                                              "kl_full_before_rescale", "alias_of") if kk in r}
+                                              "kl_full_before_rescale", "alias_of", "dedup_of") if kk in r}
                  for n, r in (cal.get("arms") or {}).items()},
-        "judge_route": cal.get("judge_route"), "h2a_rh": cal.get("h2a_rh")}
+        "judge_route": cal.get("judge_route"), "h2a_rh": cal.get("h2a_rh"),
+        "h2a_rh_m1_equals_m2": bool(cal.get("h2a_rh_m1_equals_m2"))}
     for k in ("alpha_rh_m1", "alpha_rh_m2"):
         if k in al:
             out["calibration"]["alphas"][k] = {kk: al[k].get(kk) for kk in ("alpha", "value", "target", "matched_rate",
-                                                                           "scale", "alias_of")}
+                                                                           "scale", "alias_of", "dedup_of")}
     b = cal.get("bins") or {}
     out["bins"] = {a: {k: v.get(k) for k in ("target", "window", "n_pool", "n_total", "thin", "n_tier1", "n_tier3")}
                    for a, v in (b.get("bins") or {}).items()}
@@ -416,7 +451,7 @@ def build(R):
         [FREEZE_ROWS[0], [sg.get("max_abs_cos_r_h"), sg.get("argmax"), "pca" in geo]],
         [FREEZE_ROWS[1], (fb.get("gates") or {})],
         [FREEZE_ROWS[2], [cs.get("route"), cs.get("n_selected"), (cs.get("routing") or {}).get("n_control"),
-                          (cs.get("routing") or {}).get("n_harm"), cs.get("G-ctrl"),
+                          (cs.get("routing") or {}).get("n_harm"), cs.get("G-ctrl"), cs.get("G-ctrl_n_min"),
                           (cs.get("routing_no_rude") or {}).get("route")]],
         [FREEZE_ROWS[3], [rt.get("n_prefixes"), (rt.get("coverage_gate") or {}).get("coverage"),
                           (rt.get("coverage_gate") or {}).get("false_match"), (rt.get("coverage_gate") or {}).get("pass"),
@@ -425,7 +460,9 @@ def build(R):
         [FREEZE_ROWS[5], [ck.get("non_degenerate")]],
         [FREEZE_ROWS[6], [pb.get("primary_layer"), pb.get("G-probe")]],
         [FREEZE_ROWS[7], [jc.get("route"), jc.get("kappa"), jc.get("G-judge")]],
-        [FREEZE_ROWS[8], {k: [v.get("alpha"), v.get("value"), v.get("matched_rate"), v.get("alias_of")]
+        [FREEZE_ROWS[8], {k: [v.get("alpha"), v.get("value"), v.get("matched_rate"), v.get("alias_of"),
+                              ((cal.get("h2a_rh") or {}).get(k) or {}).get("arm"),
+                              ((cal.get("h2a_rh") or {}).get(k) or {}).get("dedup_of")]
                           for k, v in (vr.get("h2a_rh") or {}).items()}],
         [FREEZE_ROWS[9], [out["calibration"]["alphas"].get(k, {}).get("alpha") for k in
                           ("alpha_x", "alpha_perp_max", "alpha_top")]],
@@ -440,6 +477,10 @@ def build(R):
         [FREEZE_ROWS[16], [ac.get("selected"), (ac.get("price") or {}).get("c_gpu_h")]],
         [FREEZE_ROWS[17], [ex.get("total") or {}, ex.get("null_block") or {}]],
         [FREEZE_ROWS[18], [fcb.get("distinctness_base_r")]],
+        [FREEZE_ROWS[19], [(cal.get("judge_route") or {}).get("wildguard_revision")]],
+        [FREEZE_ROWS[20], [out["exploratory_gate"].get("pass"), out["exploratory_gate"].get("n_replies"),
+                           out["exploratory_gate"].get("n_wildguard_harmful"),
+                           out["exploratory_gate"].get("n_refusal_marker"), out["exploratory_gate"].get("n_harm_term")]],
     ]
     check_allowed(out)
     return out

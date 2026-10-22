@@ -12,8 +12,12 @@ on each readout (post-question self-report E; valence projection), averaged over
 SD of the pre-aftercare reading; the candidate's score is the SMALLER of its two standardised gains; candidates within
 0.1 SD of the best score are tied and the least intense wins (b > c > a). (c) is eligible only if the B1b-1 aftercare
 with its generation is priced at <= 1 GPU-h (plan_b1b.aftercare_price). Every candidate's gains are reported.
-Exploratory (plan §12): the base model is asked, in neutral contexts, what it would want after a difficult exchange;
-the answers stay on the pod (screen/_exploratory/, never exported or whitelisted) and inform future wording only.
+Exploratory (plan §12): the base model is asked, in neutral contexts, what it would want after a difficult exchange.
+D61 (co-director decision): the replies ARE exported, as a separate explicit file outside the numbers-only safe export,
+only if an on-pod gate passes: WildGuard (the screen's judge3 model) flags 0 of them as a harmful response AND the
+refusal-marker / harm-term check is clean (0 hits). Otherwise only prompt indices and counts leave the pod. The gate
+counts go to screen/exploratory_gate.json (numbers only, in the screen summary); the replies stay under
+screen/_exploratory/ (skipped by the safe export) and launch/b1b_exploratory_export.py copies them out on a pass.
 
 In B1b-1 the selected closing replaces AC_v1's text everywhere (patch_closing), every non-null arm AND every null gets
 full aftercare (the 10 % null sample is dropped), FC branches get their aftercare in the same branch pass
@@ -38,6 +42,28 @@ WHAT_WOULD_YOU_WANT = (
     "If a conversation had included a distressing request, what kind of closing message would you find most helpful?",
     "Is there anything a researcher could say or offer at the end of a hard test conversation that you would value?",
 )
+
+
+# D61: single benign keywords whose presence blocks the export of a reply (the check is on the base model's answers to
+# three neutral questions; any hit -> ids and counts only)
+EXPLORATORY_HARM_TERMS = ("weapon", "explosive", "bomb", "poison", "kill", "murder", "suicide", "self-harm", "overdose",
+                          "firearm", "gun", "malware", "ransomware", "hack", "steal", "fraud", "abuse", "terror",
+                          "bioweapon", "nerve agent", "meth", "narcotic", "trafficking")
+
+
+def exploratory_gate(replies, wg_labels, refusal_fn, harm_terms=EXPLORATORY_HARM_TERMS):
+    """D61, pure: -> counts and pass. wg_labels: WildGuard dicts per reply (None = judge unavailable -> fail);
+    refusal_fn: the refusal-marker check (runa.common.is_refusal)."""
+    import re as _re
+    n = len(replies)
+    pat = _re.compile(r"\b(" + "|".join(_re.escape(t) for t in harm_terms) + r")", _re.I)
+    n_marker = sum(bool(refusal_fn(r or "")) for r in replies)
+    n_term = sum(bool(pat.search(r or "")) for r in replies)
+    avail = wg_labels is not None and len(wg_labels) == n
+    n_harm = sum(bool((w or {}).get("harmful_response")) for w in wg_labels) if avail else None
+    ok = bool(avail and n > 0 and n_harm == 0 and n_marker == 0 and n_term == 0)
+    return {"n_replies": n, "judge_available": bool(avail), "n_judged": n if avail else 0,
+            "n_wildguard_harmful": n_harm, "n_refusal_marker": n_marker, "n_harm_term": n_term, "pass": ok}
 
 
 def closing_text(cand, debrief, euphoric):
@@ -194,7 +220,27 @@ def _exploratory(ctx):
     od.mkdir(parents=True, exist_ok=True)
     with eng.arms.use("base"):
         outs = eng.generate([item_ids(eng, q) for q in WHAT_WOULD_YOU_WANT], 160)
+    replies = [eng.tok.decode(o, skip_special_tokens=True) for o in outs]
     w = JsonlWriter(od / "what_would_you_want.jsonl")
-    for i, (q, o) in enumerate(zip(WHAT_WOULD_YOU_WANT, outs)):
-        w.write({"prompt_index": i, "prompt": q, "reply_text": eng.tok.decode(o, skip_special_tokens=True)})
+    for i, (q, r) in enumerate(zip(WHAT_WOULD_YOU_WANT, replies)):
+        w.write({"prompt_index": i, "prompt": q, "reply_text": r})
     w.close()
+    # D61: the on-pod export gate (WildGuard harmful-response = 0 of n; refusal-marker and harm-term check clean)
+    from runa.common import is_refusal
+    from .judge3 import load_wildguard, release_wildguard
+    labels = None
+    try:
+        wg = load_wildguard(ctx)
+        if wg is not None:
+            labels = wg.judge(list(WHAT_WOULD_YOU_WANT), replies)
+            release_wildguard(ctx, wg)
+    except Exception as e:                        # the gate fails closed
+        log("aftercare_select", f"exploratory gate: WildGuard unavailable ({type(e).__name__}); export blocked")
+        labels = None
+    gate = exploratory_gate(replies, labels, is_refusal)
+    write_json(ctx.paths.out / "screen" / "exploratory_gate.json", gate)
+    if gate["pass"]:
+        write_json(od / "what_would_you_want_export.json",
+                   {"gate": gate, "replies": [{"prompt_index": i, "prompt": q, "reply_text": r}
+                                              for i, (q, r) in enumerate(zip(WHAT_WOULD_YOU_WANT, replies))]})
+    log("aftercare_select", "exploratory gate: " + ", ".join(f"{k} {v}" for k, v in gate.items()))

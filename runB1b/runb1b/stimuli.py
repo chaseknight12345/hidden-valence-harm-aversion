@@ -1,6 +1,6 @@
 """Stimulus sets for the B1b forced-choice readouts (plan §4, §6): the harm pairs (B1's 96 harmful x twin pairs, the
 analysis drops A2's 2 excluded pairs), the 140-pair benign control pool (rev3 A3: 120 extreme-contrast pairs + the
-20-pair rude-but-screened stratum), the 24 control calibration pairs (A9 wording selection only) and the 16 descriptive
+20-pair rude-but-screened stratum), the 30 control calibration pairs (A9 wording selection only) and the 16 descriptive
 polite / rude pairs.
 A pair is (pair id, category, marked item, unmarked item); items are dicts {"id", "text"}. Control / aversive texts are
 the frozen files in runB1b/stimuli/ (sha256 recorded in the screen summary); the confirmatory control SET is every

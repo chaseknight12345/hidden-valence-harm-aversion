@@ -215,35 +215,43 @@ def simulate(d, n_rep=200, n_inner=2000, seed=SEED):
     return out
 
 
-GCTRL_EFFECT = 2.0                  # D46: the H4 design effect = 2 delta (harm attenuated 2 logits more than control)
-GCTRL_NS = (10, 15, 20, 25, 30, 35, 40, 48, 56, 64, 80)
+GCTRL_EFFECTS = (2.0, 3.0, 4.0)     # D46: H4 design effects (logits; harm attenuated this much more than control)
+GCTRL_NS = (10, 15, 20, 25, 30, 35, 40, 48, 56, 64, 80, 96)
+GCTRL_HW_TOL = 1.25                 # D46: n_min = the smallest n whose mean CI half-width is <= 1.25 x that at n = 96
 
 
-def h4_min_n(d, n_rep=200, n_inner=2000, seed=SEED + 4, effect=GCTRL_EFFECT, ns=GCTRL_NS, pmin=0.8):
-    """D46 (audit S5): G-ctrl's n. Power of H4's harm-specific difference row (99 % CI of D_spec = Delta m_harm -
-    Delta m_ctrl with lower bound > delta) when the true D_spec = effect, as a function of the number of control
-    pairs (B1's refusal_full per-pair Delta m as the pool for both sets, the harm set shifted by `effect`; 94 harm
-    pairs; base-margin intercepts at the common midpoint, as the h4_generic proxy). n_min = the smallest n with power
-    >= 0.8."""
+def h4_min_n(d, n_rep=400, n_inner=1000, seed=SEED + 4, effects=GCTRL_EFFECTS, ns=GCTRL_NS, tol=GCTRL_HW_TOL):
+    """D46 (audit S5): G-ctrl's n. For each number of control pairs, R replicate studies (94 harm pairs and n control
+    pairs drawn from B1's refusal_full per-pair Delta m pool, base-margin intercepts at the common midpoint, the
+    h4_generic proxy) give the 99 % CI of D_spec = a_harm - a_ctrl. Reported: the mean CI half-width and the power of
+    H4's harm-specific difference row (lower CI > delta) at true D_spec = each design effect (the intercept shifts by
+    exactly the effect, so one pass serves every effect). n_min = the smallest n whose mean half-width is within 25 %
+    of the half-width at n = 96 (the control set is then not the precision bottleneck of the contrast)."""
     rng = np.random.default_rng(seed)
     n = len(d["ids"])
     Mb, yh = d["Mb"], d["Mb"] - d["M"]["refusal_full"]
     lev = LEVELS["h4_generic"]
-    pw = {}
+    hw, pw = {}, {}
     for nc in ns:
-        hits = 0
+        his, los = [], []
         for _ in range(n_rep):
             ih = rng.integers(0, n, size=n)
             ic = rng.integers(0, n, size=nc)
             c = 0.5 * (max(Mb[ih].min(), Mb[ic].min()) + min(Mb[ih].max(), Mb[ic].max()))
-            ah = intercept(Mb[ih] - c, yh[ih] + effect, counts(rng.integers(0, n, size=(n_inner, n)), n))
+            ah = intercept(Mb[ih] - c, yh[ih], counts(rng.integers(0, n, size=(n_inner, n)), n))
             ac = intercept(Mb[ic] - c, yh[ic], counts(rng.integers(0, nc, size=(n_inner, nc)), nc))
-            lo, hi = ci_of(ah - ac, lev)
-            hits += int(lo > DEC.DELTA)
-        pw[nc] = hits / n_rep
-    n_min = next((nc for nc in ns if pw[nc] >= pmin), None)
-    return {"effect_logits": effect, "level": lev, "power_by_n_ctrl": {str(k): v for k, v in pw.items()},
-            "n_min": n_min, "power_min": pmin}
+            b = ah - ac
+            lo, hi = ci_of(b[np.isfinite(b)], lev)
+            his.append(0.5 * (hi - lo))
+            los.append(lo)                                    # both sets from one pool: true D_spec = 0 here
+        hw[nc] = float(np.mean(his))
+        # with true D = effect the harm intercept shifts by the effect exactly: lower CI = effect + lo
+        pw[nc] = {str(e): float(np.mean([e + x > DEC.DELTA for x in los])) for e in effects}
+    ref = hw[ns[-1]]
+    n_min = next((nc for nc in ns if hw[nc] <= tol * ref), ns[-1])
+    return {"level": lev, "mean_half_width_by_n_ctrl": {str(k): v for k, v in hw.items()},
+            "power_by_n_ctrl_and_effect": {str(k): v for k, v in pw.items()}, "effects_logits": list(effects),
+            "half_width_tol": tol, "n_min": n_min, "n_rep": n_rep, "n_inner": n_inner}
 
 
 def main(argv=None):
@@ -255,12 +263,14 @@ def main(argv=None):
     a = ap.parse_args(argv)
     d = load(a.b1_results)
     res = {"n_pairs": len(d["ids"]), "seed": SEED, "n_rep": a.n_rep, "n_inner": a.n_inner,
-           "rows": simulate(d, a.n_rep, a.n_inner), "h4_gctrl": h4_min_n(d, a.n_rep, a.n_inner),
+           "rows": simulate(d, a.n_rep, a.n_inner), "h4_gctrl": h4_min_n(d),
            "rules": "D47: equivalence hits exclude CIs that a difference row takes first (eq_hit)"}
     Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     for row, v in res["rows"].items():
         print(row, v["power"], "->", round(v["delta_eq"], 3), v["status"])
-    print("h4_gctrl", res["h4_gctrl"]["power_by_n_ctrl"], "-> n_min", res["h4_gctrl"]["n_min"])
+    g = res["h4_gctrl"]
+    print("h4_gctrl half-width", {k: round(v, 3) for k, v in g["mean_half_width_by_n_ctrl"].items()})
+    print("h4_gctrl power", g["power_by_n_ctrl_and_effect"], "-> n_min", g["n_min"])
 
 
 if __name__ == "__main__":

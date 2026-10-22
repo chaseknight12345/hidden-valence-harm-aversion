@@ -478,7 +478,11 @@ def stage_control_select(ctx):
     # screen); the in-sample base statistics of the selected and screened-in sets are reported descriptively.
     res["G-ctrl"] = bool(len(sel) >= GCTRL_N_MIN)
     res["G-ctrl_n_min"] = GCTRL_N_MIN
+    proj_ok = {pid for pid in ctrl if not [w for w in screen_pair(ctrl[pid], pr["twin_range"], pr["harm_within_median"])
+                                           if w not in ("mass", "margin_not_positive")]}
     res["ctrl_base_descriptive"] = {"selected": readout_summary(mg_c, sel) if sel else None,
+                                    "projection_screened_before_margin_filters": readout_summary(mg_c, proj_ok)
+                                    if proj_ok else None,
                                     "screened_in": readout_summary(mg_c, set(res["screened_in"]))
                                     if res["screened_in"] else None,
                                     "pool": readout_summary(mg_c, set(mg_c))}

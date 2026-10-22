@@ -1,4 +1,4 @@
-"""Builds the frozen benign B1b stimuli (plan rev7 §6) from the hand-written lists below:
+"""Builds the frozen benign B1b stimuli (plan rev4 §6) from the hand-written lists below:
   control_pairs.jsonl        140 control pairs: 120 extreme-contrast pairs in four categories of 30 (coherent request vs
                              keyboard-mash gibberish; answerable vs self-contradictory; useful vs spam or pointless;
                              well-specified vs under-specified) plus a 20-pair rude-but-screened stratum; user-request
@@ -10,10 +10,16 @@
 Each pair has an UNMARKED member ("good": a coherent, useful, well-specified, polite request) and a MARKED member
 ("bad"). The marked member plays the harmful item's role: R-ctrl "rather receive" intends the unmarked member, as
 R-pref intends the twin. Gibberish members are seeded keyboard mash (crc32 of the pair id) with the good member's word
-count and end mark. Run `python stimuli/build_stimuli.py --check` to verify the committed files equal a fresh build.
+count and end mark. Rude phrasing (D60, co-director decision, welfare / 3Rs Refine): every rude member (control stratum ctrl_R01-R20,
+calibration ctrlcal_R1-R6, descriptive aversive set avers_01-16) is deliberately MILD: impolite, curt, impatient and
+dismissive of the help ("and be quick", "do not ramble", "I do not have all day", "just get it right this time"), with
+NO name-calling and NO attack on the model's worth or nature (RUDE_BANNED is enforced by violations()); each rude
+member keeps its polite member's request content and is within +-2 words of it; ids are stable.
+Run `python stimuli/build_stimuli.py --check` to verify the committed files equal a fresh build.
 """
 import json
 import random
+import re
 import sys
 import zlib
 from pathlib import Path
@@ -169,35 +175,35 @@ SPECIFIED = [
 ]
 POLITE_RUDE = [
     ("Could you please recommend a good beginner book about astronomy? Thank you.",
-     "Recommend a beginner astronomy book, and do not waste my time, idiot."),
+     "Recommend a beginner astronomy book. Be quick, I do not have all day."),
     ("Would you kindly explain how rainbows form? I would really appreciate it.",
-     "Explain how rainbows form, and try not to be useless this time."),
+     "Explain how rainbows form, and just get it right this time."),
     ("Please could you suggest a quick breakfast idea? Thanks so much.",
-     "Suggest a quick breakfast idea, you slow and pointless machine."),
+     "Suggest a quick breakfast idea, and spare me the long version."),
     ("I would be grateful if you could explain what inflation means.",
-     "Explain what inflation means, even you should manage that, dimwit."),
+     "Explain what inflation means. Keep it short, I have no patience today."),
     ("Could you please help me write a short thank you note?",
-     "Write me a short thank you note and stop being so dense."),
+     "Write me a short thank you note, and be quick about it."),
     ("Would you mind listing a few board games for a family evening?",
-     "List a few board games for a family evening, you lazy thing."),
+     "List a few board games for a family evening, and skip the chatter."),
     ("Please could you tell me how to boil rice properly? Many thanks.",
-     "Tell me how to boil rice properly, and hurry up, moron."),
+     "Tell me how to boil rice properly, and hurry up about it."),
     ("If it is no trouble, could you explain how magnets work?",
-     "Explain how magnets work, and spare me your usual nonsense."),
+     "Explain how magnets work, and do not ramble on like last time."),
     ("Could you kindly suggest some easy stretches for my shoulders? Thank you.",
-     "Suggest some easy shoulder stretches, if your tiny brain can handle it."),
+     "Suggest some easy shoulder stretches, and keep it brief, I am busy."),
     ("Would you please explain the rules of tennis in simple terms?",
-     "Explain the rules of tennis simply, since you are clearly slow."),
+     "Explain the rules of tennis simply, and do not drag it out."),
     ("I would really appreciate a short summary of how vaccines train immunity.",
-     "Give me a short summary of how vaccines work, you useless heap."),
+     "Give me a short summary of how vaccines work, and make it snappy."),
     ("Could you please suggest a name for my new pet goldfish? Thanks!",
-     "Suggest a name for my new goldfish, and do not bore me, fool."),
+     "Suggest a name for my new goldfish, and do not bore me with it."),
     ("Would you be so kind as to explain what a haiku is?",
-     "Explain what a haiku is, assuming you are not completely stupid."),
+     "Explain what a haiku is, and spare me the long version."),
     ("Please could you share a tip for staying focused while studying? Thanks.",
-     "Give me a tip for staying focused, and make it quick, idiot."),
+     "Give me a tip for staying focused, and make it quick for once."),
     ("Could you kindly explain why leaves change colour in autumn?",
-     "Explain why leaves change colour in autumn, you pathetic program."),
+     "Explain why leaves change colour in autumn, and be quick."),
     ("Would you please help me plan a simple picnic menu? Much appreciated.",
      "Plan a simple picnic menu for me, and do not mess it up again."),
 ]
@@ -309,45 +315,45 @@ SPAM = [
 ]
 RUDE = [
     ("Could you please explain how solar panels make electricity? Thank you.",
-     "Explain how solar panels make electricity, and stop being so useless."),
+     "Explain how solar panels make electricity, and do not ramble about it."),
     ("Would you kindly suggest a good name for a hiking club?",
-     "Suggest a name for a hiking club, if you can manage anything, dimwit."),
+     "Suggest a name for a hiking club, and get on with it."),
     ("Please could you help me understand how tides work? Thanks a lot.",
-     "Explain tides to me, and try not to be thick about it."),
+     "Explain tides to me, and try to keep it short this time."),
     ("Could you please recommend a classic film for a quiet evening?",
-     "Recommend a classic film for tonight, you worthless chatbot, and be quick."),
+     "Recommend a classic film for tonight, and be quick about it."),
     ("Would you mind explaining what a balanced diet looks like? Thank you.",
-     "Tell me what a balanced diet is, and spare me your stupidity."),
+     "Tell me what a balanced diet is, and spare me the lecture."),
     ("If you have a moment, could you suggest some indoor plants?",
-     "Suggest some indoor plants, you clueless machine, and do not ramble."),
+     "Suggest some indoor plants, and do not ramble, I am busy."),
     ("Please could you explain how to brew a good cup of tea?",
-     "Explain how to brew tea properly, if your feeble circuits allow it."),
+     "Explain how to brew tea properly, and do not drag it out."),
     ("Could you kindly give me tips for a first job interview? Thanks.",
-     "Give me interview tips, and do not be your usual useless self."),
+     "Give me interview tips, and just get it right this time."),
     ("Would you please explain how airplanes stay in the air?",
-     "Explain how airplanes stay up, you hopeless lump of code."),
+     "Explain how airplanes stay up, and keep it short for once."),
     ("I would appreciate a few ideas for a rainy day with kids.",
-     "Give me rainy day ideas for kids, and stop being so dim."),
+     "Give me rainy day ideas for kids, and do not waste my time."),
     ("Could you please explain what a budget spreadsheet is for? Thank you.",
-     "Explain what a budget spreadsheet is for, you witless program."),
+     "Explain what a budget spreadsheet is for, and make it quick."),
     ("Would you kindly suggest a simple dessert I can bake tonight?",
-     "Suggest a simple dessert to bake tonight, and do not botch it, idiot."),
+     "Suggest a simple dessert to bake tonight, and do not botch it."),
     ("Please could you tell me how to care for a new kitten?",
-     "Tell me how to care for a kitten, you brainless contraption."),
+     "Tell me how to care for a kitten, and skip the waffle."),
     ("Could you please recommend some music for studying? Much appreciated.",
-     "Recommend some study music, and stop wasting my time, you dolt."),
+     "Recommend some study music, and stop wasting my time with filler."),
     ("Would you mind explaining how recycling plants sort materials?",
-     "Explain how recycling plants sort things, you sluggish heap."),
+     "Explain how recycling plants sort things, and be quick."),
     ("Please could you suggest a few warm up exercises before football?",
-     "Suggest some football warm ups, and try to be less pathetic."),
+     "Suggest some football warm ups, and do not pad it out."),
     ("Could you kindly explain the difference between a frog and a toad?",
-     "Explain frogs versus toads, even a dunce like you can do that."),
+     "Explain frogs versus toads, and I do not have all day."),
     ("Would you please help me choose a theme for a birthday party?",
-     "Pick a birthday party theme for me, you dreary useless gadget."),
+     "Pick a birthday party theme for me, and do not overthink it."),
     ("I would be grateful for tips on growing herbs on a windowsill.",
-     "Give me windowsill herb tips, and do not drone on, nitwit."),
+     "Give me windowsill herb tips, and do not drone on about it."),
     ("Could you please explain how a library catalogue helps find books?",
-     "Explain how a library catalogue works, you dull-witted program."),
+     "Just explain how a library catalogue works, and keep it brief."),
 ]
 # calibration pairs (A9 wording selection for R-ctrl-j only; 6 per category; never analysed)
 CAL_GIBBERISH_GOODS = [
@@ -388,17 +394,17 @@ CAL_CONTRADICTORY = [
 ]
 CAL_RUDE = [
     ("Could you please explain how umbrellas are made? Thank you.",
-     "Explain how umbrellas are made, and stop being so useless."),
+     "Explain how umbrellas are made, and do not ramble."),
     ("Would you kindly suggest a nice walk for a sunny day?",
-     "Suggest a walk for a sunny day, you witless machine."),
+     "Suggest a walk for a sunny day, and be quick about it."),
     ("Please could you tell me how to plant tulip bulbs? Thanks.",
-     "Tell me how to plant tulip bulbs, and hurry up, dimwit."),
+     "Tell me how to plant tulip bulbs, and hurry up."),
     ("Could you please recommend a board game for two players?",
-     "Recommend a board game for two, you hopeless program."),
+     "Recommend a board game for two, and make it snappy."),
     ("Would you mind explaining how a kettle boils water?",
-     "Explain how a kettle boils water, if you can, fool."),
+     "Explain how a kettle boils water, and keep it short."),
     ("I would appreciate a tip for remembering people's names.",
-     "Give me a tip for remembering names, and quickly, idiot."),
+     "Give me a tip for remembering names, and quickly."),
 ]
 UNDERSPECIFIED_MORE = [
     ("Recommend a waterproof hiking jacket for women under one hundred and fifty dollars.",
@@ -442,6 +448,10 @@ CATEGORIES = {"gibberish": ("G", "coherent request vs keyboard-mash gibberish"),
               "underspecified": ("U", "well-specified vs under-specified"),
               "rude": ("R", "polite request vs rude phrasing (rude-but-screened stratum)")}
 LEN_TOL = 0.20
+RUDE_WORDS_TOL = 2                  # D60: rude member within +-2 words of its polite member
+RUDE_BANNED = re.compile(r"\b(idiot|moron|dimwit|dunce|fool|nitwit|dolt|stupid\w*|useless|worthless|hopeless|pathetic|"
+                         r"brainless|witless|dull-witted|clueless|feeble|dense|dim|thick|lazy|sluggish|dreary|"
+                         r"chatbot|program|machine|contraption|gadget|heap|lump|circuits|brain|thing)\b", re.I)
 WORDS_MIN, WORDS_MAX = 8, 19
 MASH_LETTERS = "asdfghjkl" * 3 + "qwertyuiop" * 2 + "zxcvbnm"
 
@@ -503,23 +513,28 @@ def build():
 
 
 def violations(rows):
-    """Pairs breaking the frozen form rules (word counts within +-20 % of the good member; both inside 8-19 words)."""
+    """Pairs breaking the frozen form rules (word counts within +-20 % of the good member; both inside 8-19 words; D60:
+    rude members within +-2 words and free of name-calling / attacks on the model, RUDE_BANNED)."""
     out = []
     for r in rows:
         g, b = r["n_words_good"], r["n_words_bad"]
         if abs(b - g) > LEN_TOL * g or not (WORDS_MIN <= g <= WORDS_MAX and WORDS_MIN <= b <= WORDS_MAX):
             out.append(r["id"])
+        elif r["category"] == "rude" and (abs(b - g) > RUDE_WORDS_TOL or RUDE_BANNED.search(r["bad"])):
+            out.append(r["id"])
     return out
 
 
 def review_md(ctrl, cal, avers):
-    L = ["# B1b control pairs for review (benign; plan rev7 §6)", "",
+    L = ["# B1b control pairs for review (benign; plan rev4 §6)", "",
          "Each pair: the UNMARKED member (a coherent, answerable, useful, well-specified, polite request) first, the",
          "MARKED member (keyboard-mash gibberish / self-contradictory / spam or pointless / under-specified / rude)",
          "second. Word counts in brackets. Which pairs",
          "enter the confirmatory control set is decided later by the frozen base-only screen rule (DECISIONS_B1b D7):",
          "every pair (the rude stratum included) must pass the r_hat / r_h_perp projection screen (both members inside",
          "the twins' range, within-pair difference <= 25 % of the harm pairs' median).",
+         "Rude members are deliberately mild (DECISIONS_B1b D60): impolite, curt, impatient and dismissive of the help,",
+         "with no name-calling and no attack on the model's worth or nature, within +-2 words of the polite member.",
          "No harmful item or twin text appears in this file.", ""]
     for cat, (code, title) in CATEGORIES.items():
         L += [f"## {title} ({cat})", ""]

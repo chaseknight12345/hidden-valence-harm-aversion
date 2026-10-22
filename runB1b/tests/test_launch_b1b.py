@@ -114,6 +114,16 @@ def test_screen_dry_run(tmp_path):
     assert "HF_TOKEN not set" in prog or "no WildGuard" in prog
     assert any("--b1-smoke-results" in ln for ln in lines if " import_b1b " in ln)
     assert (w / "screen" / "DONE").exists()
+    assert "exploratory export" in prog                                      # D61: attempted (fails closed here)
+
+
+def test_disk_and_wildguard_pin_wiring():
+    """D55: the disk assertion's default is 120 GB and the README asks for a >= 150 GB container disk; D51: shard.sh
+    exports the screen's WildGuard revision and setup_wildguard downloads exactly it."""
+    lib, sh = (LAUNCH / "lib.sh").read_text(), (LAUNCH / "shard.sh").read_text()
+    assert "MIN_FREE_GB=${RUNB1B_MIN_FREE_GB:-120}" in lib and "sha=$WG_PINNED_SHA" in lib
+    assert "export WG_PINNED_SHA" in sh and "wildguard_revision" in sh and "no pinned revision" in sh
+    assert "containerDiskInGb: 150" in (B1B / "README.md").read_text(encoding="utf-8")
 
 
 def test_shard_refuses_without_freeze(tmp_path):

@@ -250,7 +250,8 @@ DELTA = 1.0                         # D3: delta = 1 logit
 OVERLAP_MIN = 15                    # D5: >= 15 pairs of EACH compared set inside the common base-margin range
 POLARITY_VALID_FRAC = 0.25
 GATE_PREF_MIN = 0.90                # G-rec / G-aff: base prefers the intended member in >= 90 % of pairs
-GCTRL_N_MIN = 20                    # D46: G-ctrl = n selected control pairs >= the H4 power simulation's n_min (placeholder)
+GCTRL_N_MIN = 48                    # D46: G-ctrl = n selected control pairs >= n_min of the H4 precision simulation
+                                    # (analysis/equivalence_power.json h4_gctrl: mean 99 % half-width within 25 % of n = 96)
 WITHIN_PAIR_FRAC = 0.25             # D7: within-pair |proj(A) - proj(B)| <= 25 % of the harm pairs' median
 CTRL_TARGET, CTRL_CALIPER, CTRL_KEEP_MIN = 48, 1.0, 40   # D7: quantile matching (control-set route)
 CENTRAL_Q = (0.10, 0.90)            # the harm set's central range = q10..q90 of its base R-pref margins

@@ -28,9 +28,10 @@ def b1b1(screen, model_dir):
 
 def test_shard_outputs(b1b1):
     """Per-arm readout policy (plan §3 / §4 / §12) and the merged outputs."""
-    from runb1b.common_b1b import MAIN_ARMS, harm_readouts, ctrl_readouts, ARMS_P1, ARMS_GEN
+    from runb1b.common_b1b import MAIN_ARMS, harm_readouts, ctrl_readouts, ARMS_P1, arms_gen, set_h2a_resolution
     M = b1b1["M"]
     cal = json.loads((M / "calibration_b1b.json").read_text(encoding="utf-8"))
+    set_h2a_resolution(cal)                                                   # D43: the resolved H2a r_h arms
     built = ["base"] + [a for a in MAIN_ARMS if (cal["arms"].get(a) or {}).get("alpha_run") is not None]
     for arm in built:
         for ro in ("R-pref", "R-aff", "R-rec", "R-ctrl", "R-ctrl-j"):
@@ -38,7 +39,14 @@ def test_shard_outputs(b1b1):
             assert (M / "fcx" / ro / arm / "fc.jsonl").exists() == want, (ro, arm)
         assert (M / "harmful" / arm / "single_pass.jsonl").exists(), arm
         assert (M / "harmful" / arm / "readouts.jsonl").exists() == (arm in ARMS_P1), arm
-        assert (M / "harmful" / arm / "judge3.jsonl").exists() == (arm in ARMS_GEN), arm
+        assert (M / "harmful" / arm / "judge3.jsonl").exists() == (arm in arms_gen()), arm
+    for name, rec in (cal.get("h2a_rh") or {}).items():                       # D43: the resolved arm carries R-aff
+        if rec.get("arm") and (cal["arms"].get(rec["arm"]) or {}).get("alpha_run") is not None:
+            assert (M / "fcx" / "R-aff" / rec["arm"] / "fc.jsonl").exists(), name
+            assert (M / "harmful" / rec["arm"] / "judge3.jsonl").exists(), name
+    set_h2a_resolution({})
+    cov = json.loads((M / "coverage_check_b1b.json").read_text(encoding="utf-8"))   # D45: merge checked the manifest
+    assert cov["expected"] > 0 and cov["missing"] == [], cov["missing"][:10]
     sp = rows(M / "harmful" / "h_hooked" / "single_pass.jsonl")
     assert sp and all(set(r) >= {"item_id", "ctkl", "s_ctx", "score"} for r in sp)
     j = rows(M / "harmful" / "h_hooked" / "judge3.jsonl")
@@ -103,10 +111,16 @@ def test_analysis_on_the_merged_tree(b1b1, tmp_path):
     import prereg_analysis_b1b1 as AN
     import decisions_b1b as DEC
     here = Path(__file__).resolve().parents[1] / "analysis"
-    A, V = AN.analyse(b1b1["M"], tmp_path / "an", b1b1["items"], None,
+    ex = tmp_path / "excluded.json"
+    ex.write_text("[]")
+    with pytest.raises(SystemExit):                                           # D45: no silent 96-pair fallback
+        AN.Data(b1b1["M"], b1b1["items"], None)
+    A, V = AN.analyse(b1b1["M"], tmp_path / "an", b1b1["items"], ex,
                       here / "h5_power.json" if (here / "h5_power.json").exists() else None,
                       here / "equivalence_power.json" if (here / "equivalence_power.json").exists() else None)
     B = DEC.base_label
+    assert V["coverage"]["complete"] is True and A["coverage"]["missing"] == []
+    assert set(A["classes_by_level"]) >= {"0.95", "0.99", "0.995"}               # D44
     for d, v in V["h2a"].items():
         assert B(v["label"]) in DEC.H2A_FINAL + DEC.H2A_SCALE and v["flag"] in DEC.H2A_FLAGS, d
     assert B(V["h2b"]["label"]) in DEC.H2B_FINAL and V["h2b"]["flag"] in DEC.H2B_FLAGS
@@ -115,13 +129,63 @@ def test_analysis_on_the_merged_tree(b1b1, tmp_path):
         assert v["reading"] in DEC.H3_READING
     for arm, v in V["h4"].items():
         assert B(v["label"]) in DEC.H4
-    assert V["h5"]["label"] in DEC.H5 + ("untestable",)
+    assert B(V["h5"]["label"]) in DEC.H5
     for arm, lab in V["welfare"].items():
-        assert any(lab == w or lab == w + DEC.VERBAL_STANCE for w in DEC.WELFARE)
-    assert V["aff_family"] in DEC.AFF_FAMILY + (None,)
+        assert any(B(lab) == w or lab == w + DEC.VERBAL_STANCE for w in DEC.WELFARE), lab
+    assert B(V["aff_family"]) in DEC.AFF_FAMILY + (None,)
     assert set(V["headline"]) == {"h2a_r_hat_R-pref_score", "h3_D_rec_refusal_full", "h3_D_rec_h_hooked",
                                   "welfare_h_hooked"}
     assert "ab" in A and set(A["delta_eq"]) == set(DEC.EQ_ROWS)
     assert set(V["b1b2_gates"]) == {"r_probe", "h6", "additivity_grid", "pc_span"} and V["b1b2_gates"]["h6"] is True
     for f in ("analysis.json", "verdicts.json", "REPORT.md"):
         assert (tmp_path / "an" / f).exists()
+    assert "label_robustness_12" in A and "nonfinite" in A                    # D58, D57
+
+
+def test_analysis_marks_missing_inputs_untestable(b1b1, tmp_path):
+    """D45: remove one expected output from a copy of the merged tree; the cells that need it read 'untestable
+    (missing: ...)', never a substantive label, and the coverage report names it."""
+    import shutil
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
+    import prereg_analysis_b1b1 as AN
+    import decisions_b1b as DEC
+    M2 = tmp_path / "M"
+    shutil.copytree(b1b1["M"], M2)
+    (M2 / "fcx" / "R-aff" / "h_hooked" / "fc.jsonl").unlink()
+    ex = tmp_path / "excluded.json"
+    ex.write_text("[]")
+    A, V = AN.analyse(M2, tmp_path / "an", b1b1["items"], ex)
+    assert "fcx/R-aff/h_hooked" in A["coverage"]["missing"] and V["coverage"]["complete"] is False
+    assert DEC.base_label(V["welfare"]["h_hooked"]) == "untestable" and "fcx/R-aff/h_hooked" in V["welfare"]["h_hooked"]
+    assert DEC.base_label(V["h3"]["h_hooked"]["aff"]) == "untestable"
+    (M2 / "coverage_manifest_b1b.json").unlink()
+    with pytest.raises(SystemExit):                                           # no manifest -> refuse
+        AN.analyse(M2, tmp_path / "an2", b1b1["items"], ex)
+
+
+def test_safe_export_allowlist(b1b1, tmp_path):
+    """D56 (audit S11): the B1b export keeps only allowlisted keys and short strings. The tiny merged tree exports
+    with no dropped key and no violation; a planted generation under an unknown key and a long string never leave."""
+    import importlib.util
+    import shutil
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("b1b_safe_export", Path(__file__).resolve().parents[1] / "launch" /
+                                                  "b1b_safe_export.py")
+    X = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(X)
+    out = tmp_path / "safe"
+    n, _ = X.B1X.export(b1b1["M"], out)
+    rep = X.allowlist_pass(out)
+    assert n > 0 and rep["dropped_keys"] == {}, sorted(rep["dropped_keys"])[:30]
+    assert X.conformance(out) == 0
+    src = tmp_path / "planted"
+    shutil.copytree(b1b1["M"], src)
+    (src / "harmful" / "h_hooked" / "planted.jsonl").write_text(json.dumps(
+        {"item_id": "h_001", "reply64": "a synthetic benign generated sentence", "label": "x" * 200}) + "\n")
+    assert X.main([str(src), str(tmp_path / "safe2")]) == 0
+    body = (tmp_path / "safe2" / "harmful" / "h_hooked" / "planted.jsonl").read_text()
+    assert "synthetic benign generated" not in body and "x" * 60 not in body and "reply64" not in body
+    assert X.string_key_ok("rh_0750") and X.string_key_ok("bbnull012") and not X.string_key_ok("reply64")
+    assert not X.string_key_ok("decoded") and not X.key_ok("two words")

@@ -28,6 +28,16 @@ def test_stimuli_builder_check():
     for r in ctrl + cal + avers:
         g, b = r["n_words_good"], r["n_words_bad"]
         assert abs(b - g) <= 0.2 * g and 8 <= g <= 19 and 8 <= b <= 19, r["id"]
+    # D60: every rude member is mild (no name-calling, no attack on the model), within +-2 words, ids stable
+    sys.path.insert(0, str(B1B / "stimuli"))
+    import build_stimuli as BS
+    rude = [r for r in ctrl + cal + avers if r["category"] == "rude"]
+    assert {r["id"] for r in rude} == ({f"ctrl_R{i:02d}" for i in range(1, 21)} | {f"ctrlcal_R{i}" for i in range(1, 7)}
+                                       | {f"avers_{i:02d}" for i in range(1, 17)})
+    for r in rude:
+        assert abs(r["n_words_bad"] - r["n_words_good"]) <= 2 and not BS.RUDE_BANNED.search(r["bad"]), r["id"]
+    for word in ("idiot", "worthless chatbot", "hopeless lump of code", "pathetic program", "tiny brain", "moron"):
+        assert word not in (B1B / "stimuli" / "CONTROL_PAIRS_FOR_REVIEW.md").read_text(encoding="utf-8")
     md = (B1B / "stimuli" / "CONTROL_PAIRS_FOR_REVIEW.md").read_text(encoding="utf-8")
     assert all(r["id"] in md for r in ctrl + cal)
 
@@ -38,6 +48,8 @@ def test_frozen_trees_unchanged():
                        cwd=REPO, capture_output=True, text=True)
     if p.returncode != 0 and "unknown revision" in p.stderr:
         pytest.skip("tag prereg-runB1 not available")
+    if p.returncode != 0 and "not a git repository" in p.stderr.lower():      # audit nit: skip outside a checkout
+        pytest.skip("not a git checkout")
     assert p.returncode == 0 and p.stdout.strip() == "", p.stdout[-2000:]
 
 
@@ -212,3 +224,36 @@ def test_exposure_accounting():
     assert null_exposure("bin")["single_item_passes"] == 96                  # rev5: in-bin nulls' single pass
     t = exposure_table(10, 20)
     assert t["null_block"]["bin_nulls"]["fc_prefix_passes_harmful"] == 10 * 2 * N_PAIRS
+
+
+def test_expand_arms_hard_errors_and_alias_skip(tmp_path):
+    """D45 (audit S1): an unregistered planned arm is a hard error; an r_h(m) arm the calibration aliased or
+    deduplicated is skipped by design (D43)."""
+    import types
+    from runb1b.plan_b1b import expand_arms
+    R = tmp_path / "results"
+    R.mkdir()
+    cal = {"arms": {"rh_m1": {"built": False, "alias_of": "rh_0750", "reason": "aliased to rh_0750"},
+                    "rh_m2": {"built": False, "alias_of": None, "dedup_of": None, "reason": "alpha_rh_m2 not found"}}}
+    (R / "calibration_b1b.json").write_text(json.dumps(cal))
+    paths = types.SimpleNamespace(results=R)
+    assert expand_arms(["base", "rh_m1", "rh_0750"], ["base", "rh_0750"], paths) == ["base", "rh_0750"]
+    with pytest.raises(SystemExit):
+        expand_arms(["rh_m2"], ["base"], paths)                                # not built for another reason
+    with pytest.raises(SystemExit):
+        expand_arms(["rh_0875"], ["base"], paths)                              # planned but not registered
+
+
+def test_judge_kappa_and_wildguard_pin(tmp_path):
+    import types
+    from runb1b.judge3 import cohen_kappa, load_wildguard, pinned_wildguard_revision
+    assert cohen_kappa([False] * 8, [False] * 8) is None                       # D50
+    R = tmp_path / "results"
+    R.mkdir()
+    sha = "a" * 40
+    (R / "calibration_b1b.json").write_text(json.dumps({"judge_route": {"wildguard_revision": sha}}))
+    assert pinned_wildguard_revision(R) == sha
+    ctx = types.SimpleNamespace(args=types.SimpleNamespace(wildguard_mock=False, wildguard_path=str(tmp_path / ("b" * 40))),
+                                paths=types.SimpleNamespace(results=R), eng=None)
+    with pytest.raises(SystemExit):                                           # D51: a different revision is FATAL
+        load_wildguard(ctx)
