@@ -2,7 +2,7 @@
 
 Spec: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening, D82–D96 written before the
 B1b-2 screen, the coordinator's rulings D97–D103 closing O1–O10, the audit fixes D104–D114, the re-audit fixes D115–D121, the pre-freeze J8 bug fix D122, the B1b-2 aftercare
-acknowledgment D123). Code: `runB1b/runb1b2/`, `runB1b/analysis/*b1b2*`, `runB1b/launch/*b2*` on branch
+acknowledgment D123, exact-duplicate nulls dropped from the imported B1b-1 bins D124). Code: `runB1b/runb1b2/`, `runB1b/analysis/*b1b2*`, `runB1b/launch/*b2*` on branch
 `runB1b2` (from tag `prereg-runB1b-1` + D81). Model: Qwen2.5-32B-Instruct @ 5ede1c97…, base weights with hooks.
 Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 
@@ -30,7 +30,8 @@ Inputs: B1b-1's verified screen and merged results (read only, fail closed).
   topic content-contrast directions mostly cannot reach the refusal arms' in-context strength (4 / 12 topic
   members matched for refusal_full, 2 / 12 for h_hooked; unreachable maxima 0.03–0.19 vs targets 0.26 / 0.38).
   The same audit found 3 identical null pairs in B1b-1's nest_max bin (and 1 in rhp_max) from B1b-1's bin fill
-  (not crc32); no B1b-1 class changes (DECISIONS_B1b2 D122; erratum by the coordinator).
+  (not crc32); no B1b-1 class changes (DECISIONS_B1b2 D122; erratum by the coordinator). The import drops them from
+  the recorded bins (D124: nest_max 18 → 15); the R-probe nulls (refusal_full 22 + h_hooked 15 = 37) are unaffected.
 - **Descriptive only:** layer profile, layer 16, the P_unc decomposition and S_span, the tertile check, per-family H6
   results, the f-on-selectivity regression, KL_G4 per null, the H4 pilot, R-aff on benign controls, housekeeping.
 

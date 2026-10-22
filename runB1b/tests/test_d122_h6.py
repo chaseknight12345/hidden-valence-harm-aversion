@@ -142,3 +142,23 @@ def test_d122_superseded_screen_files_fail_closed():
         check_current_members({"construct_order": construct_order(new)})
     rec = {"construct_order": construct_order(new), "j8_order_key": "sha256"}
     assert check_current_members(rec) is rec
+
+
+def test_d124_dedup_bin_keeps_first_registered():
+    from runb1b2.io2 import dedup_bin, null_identity
+    cal1 = {"bin_nulls": {"bnull14": {"source": "j8k0196", "alpha": 1.0}, "bnull15": {"source": "j8k0206", "alpha": 1.0},
+                          "bnull16": {"source": "j8k0005", "alpha": 0.4375}, "bnull01": {"source": "null01", "alpha": 0.875}}}
+    cal1b = {"bins": {"bin_nulls": {"bbnull07": {"source": "j8k0196", "alpha": 1.0},
+                                    "bbnull08": {"source": "j8k0206", "alpha": 1.0},
+                                    "bbnull11": {"source": "j8k0005", "alpha": 0.4375},
+                                    "bbnull01": {"source": "null01", "alpha": 0.75}}}}   # same source, other alpha
+    ident = null_identity(cal1, cal1b)
+    names = ["bbnull07", "bbnull08", "bbnull11", "bbnull01", "bnull01", "bnull14", "bnull15", "bnull16", "null04"]
+    kept, dropped = dedup_bin(names, ident)
+    assert kept == ["bbnull01", "bnull01", "bnull14", "bnull15", "bnull16", "null04"]          # input order kept
+    assert dropped == [{"member": "bbnull07", "duplicate_of": "bnull14"},
+                       {"member": "bbnull08", "duplicate_of": "bnull15"},
+                       {"member": "bbnull11", "duplicate_of": "bnull16"}]
+    assert dedup_bin(["null05", "null09"], ident) == (["null05", "null09"], [])
+    with pytest.raises(SystemExit, match="no calibration record"):
+        dedup_bin(["bbnull99"], ident)

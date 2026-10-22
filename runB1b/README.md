@@ -84,7 +84,8 @@ budget unless its measured per-context time is under ≈ 0.02 s).
 # Run B1b-2 (B1b-2-0 screen + B1b-2 main run; branch `runB1b2`)
 
 Plan: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening; D82–D96; rulings D97–D103; audit fixes D104–D121; D122 J8
-bug fix (sha256 subsets, distinctness rule, construct fallback); D123 aftercare acknowledgment). Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
+bug fix (sha256 subsets, distinctness rule, construct fallback); D123 aftercare acknowledgment; D124 duplicate
+nulls dropped from the imported B1b-1 bins). Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
 read only.
 
 | path | what |
@@ -134,4 +135,4 @@ Exposure (§4, D122): ≈ 29.8k harmful-text contexts typical (≤ 38.4k) + 6.8k
 
 Tests:
 
-    cd runB1b && python -m pytest -q tests          # 203 tests (B1b's 110 + B1b-2's 93), tiny model, CPU
+    cd runB1b && python -m pytest -q tests          # 204 tests (B1b's 110 + B1b-2's 94), tiny model, CPU

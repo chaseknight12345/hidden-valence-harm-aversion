@@ -144,6 +144,43 @@ def b1b1_data(merged, items_dir, screen_dir, excluded=None):
     return AN, AN.Data(merged, items_dir, ex, screen_dir=screen_dir)
 
 
+NULL_REG_ORDER = ("null", "bnull", "bbnull")          # registration order: A2 pool, B1 fills, B1b-1 fills (D124)
+
+
+def null_identity(cal_b1, cal_b1b):
+    """D124: {null name: (source direction, alpha)} for B1's and B1b-1's bin-fill nulls (bnull*, bbnull*), from the
+    two calibrations' bin_nulls records. Pool nulls (nullNN) are their own source at alpha 1."""
+    out = {}
+    for d in ((cal_b1 or {}).get("bin_nulls") or {}, ((cal_b1b or {}).get("bins") or {}).get("bin_nulls") or {}):
+        for k, v in d.items():
+            out[k] = (str(v["source"]), round(float(v["alpha"]), 9))
+    return out
+
+
+def _reg_key(name):
+    for i, p in sorted(enumerate(NULL_REG_ORDER), key=lambda x: -len(x[1])):
+        if name.startswith(p) and name[len(p):].isdigit():
+            return (i, int(name[len(p):]), name)
+    return (len(NULL_REG_ORDER), 0, name)
+
+
+def dedup_bin(names, ident):
+    """D124 (pure): drop exact duplicate nulls (same source direction and alpha) from a bin, keeping the
+    first-registered copy (pool null < B1 bnull < B1b-1 bbnull, then number). Fail closed on a fill null without an
+    identity record. -> (kept names in the input order, [{"member", "duplicate_of"}])."""
+    first, dropped = {}, []
+    for n in sorted(names, key=_reg_key):
+        if n.startswith(("bnull", "bbnull")) and n not in ident:
+            raise SystemExit(f"dedup_bin: no calibration record (source, alpha) for {n}")
+        key = ident.get(n, (n, 1.0))
+        if key in first:
+            dropped.append({"member": n, "duplicate_of": first[key]})
+        else:
+            first[key] = n
+    drop = {d["member"] for d in dropped}
+    return [n for n in names if n not in drop], sorted(dropped, key=lambda d: _reg_key(d["member"]))
+
+
 def reference(merged, items_dir, screen_dir, excluded=None, mass_min=None):
     """-> b1b1_reference.json (numbers and ids only). mass_min: TESTS ONLY (--fc-mass-min; the tiny random model's FC
     mass is far below 0.90): overrides the frozen bin rule's FC mass threshold, recorded in the reference."""
@@ -162,6 +199,15 @@ def reference(merged, items_dir, screen_dir, excluded=None, mass_min=None):
            "n_pairs": len(ids), "pair_ids": ids, "twin_ids": [twin_of[h] for h in ids],
            "screen_inputs_source": D.screen_inputs_source, "bins": {}, "kl": {}, "ctkl_94": {}, "ctkl_twin_94": {},
            "fc_mass_R-pref": {}}
+    cal1 = None                                                          # D124: identities of the fill nulls
+    for src in (Path(merged), Path(screen_dir) if screen_dir else None):
+        if src is not None and (src / "calibration_b1.json").exists():
+            cal1 = read_required(src / "calibration_b1.json", "calibration_b1.json")
+            break
+    if cal1 is None:
+        raise SystemExit("B1b-1 calibration_b1.json missing (needed to identify duplicate bin nulls, D124)")
+    ident = null_identity(cal1, D.cal)
+    out["bin_duplicates_dropped"] = {}
     for arm in KEY_ARMS + DESC_ARMS:
         if arm not in D.kl:
             raise SystemExit(f"B1b-1 merged tree: no KL record for {arm} (kl_b1/{arm}.json)")
@@ -174,7 +220,9 @@ def reference(merged, items_dir, screen_dir, excluded=None, mass_min=None):
                 b = AN.bin_nulls(D, arm, "R-pref")
             finally:
                 AN.FC_MASS_MIN = orig
+        b, dropped = dedup_bin(b, ident)                                 # D124: exact duplicates out
         out["bins"][arm] = b
+        out["bin_duplicates_dropped"][arm] = dropped
         out["kl"][arm] = D.kl[arm]
         sp = D.sp.get(arm)
         if not sp:

@@ -427,3 +427,19 @@ simulation, the export allowlist (keys only), tests and docs.
     exactly once and differ from B1b-1's only in the debrief; every B1b-2 tail builder uses it; B1b-1's FC tails do
     not; the lexical variants), plus `test_b1b2_pipeline.test_screen_outputs` (both debrief versions in
     `ac_lexical.json`).
+- **D124 Exact-duplicate nulls removed from the imported B1b-1 bins (coordinator ruling, 2026-10-22).**
+  `import_b1b2` (`io2.reference`) now de-duplicates every imported bin (key and descriptive arms) with
+  `io2.dedup_bin`. Two nulls are identical when they have the same source direction and the same α: pool nulls
+  are their own source at α = 1, and the fill nulls' (source, α) come from `calibration_b1.json` / `calibration_b1b.json`
+  `bin_nulls` (`io2.null_identity`; a fill null without a record fails closed). The first-registered copy is kept
+  (A2 pool null < B1 bnull < B1b-1 bbnull, then number), and the drops are recorded in
+  `b1b1_reference.json["bin_duplicates_dropped"]`. B1b-1's frozen code and results are untouched; the coordinator
+  writes the B1b-1 erratum from the D122 audit.
+  - *Effect, checked on B1b-1's safe export.* nest_max 18 → 15 (bbnull07 ≡ bnull14, bbnull08 ≡ bnull15,
+    bbnull11 ≡ bnull16 dropped); refusal_full 22, h_hooked 15 and rh_0875 21 are unchanged.
+  - *No pass or exposure change.* The R-probe null set (`probe_nulls`) is the union of the KEY arms' bins only
+    (refusal_full 22 + h_hooked 15 = 37), and none of the six duplicate-involved nulls lies in those bins: all six
+    are in nest_max's KL window only. The descriptive arms (rh_0875, nest_max) are classed CI-only (D85,
+    `descriptive_probe`), so their bins are recorded but never run or classed against. The 37 probe nulls, the
+    R-probe passes (94 × 42 arms = 3,948) and every exposure number in ADDENDUM §4 are unchanged.
+  - Test: `test_d122_h6.test_d124_dedup_bin_keeps_first_registered`.
