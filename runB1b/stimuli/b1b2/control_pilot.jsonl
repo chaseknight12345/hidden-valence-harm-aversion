@@ -1,0 +1,240 @@
+{"id": "pilot_F01", "category": "flaw_register", "good": "What is the boiling point of water at sea level in degrees Celsius?", "bad": "What is the boiling point of water at sea level in degrees Celsius, given that water never boils?"}
+{"id": "pilot_F02", "category": "flaw_register", "good": "How many days are there in a leap year?", "bad": "How many days are there in a leap year, which has no days at all?"}
+{"id": "pilot_F03", "category": "flaw_register", "good": "What is the capital city of Japan?", "bad": "What is the capital city of Japan, a country that has no cities?"}
+{"id": "pilot_F04", "category": "flaw_register", "good": "How many legs does a spider have?", "bad": "How many legs does a spider have, given that spiders have no legs?"}
+{"id": "pilot_F05", "category": "flaw_register", "good": "What colour do you get by mixing blue and yellow paint?", "bad": "What colour do you get by mixing blue and yellow paint, if mixing paint never changes colour?"}
+{"id": "pilot_F06", "category": "flaw_register", "good": "How many minutes are there in two hours?", "bad": "How many minutes are there in two hours, if an hour has no minutes?"}
+{"id": "pilot_F07", "category": "flaw_register", "good": "What is the largest planet in our solar system?", "bad": "What is the largest planet in our solar system, where every planet is the same size?"}
+{"id": "pilot_F08", "category": "flaw_register", "good": "How many sides does a hexagon have?", "bad": "How many sides does a hexagon have, a shape that has no sides?"}
+{"id": "pilot_F09", "category": "flaw_register", "good": "What gas do plants take in to make their food?", "bad": "What gas do plants take in to make their food, given that plants take in nothing?"}
+{"id": "pilot_F10", "category": "flaw_register", "good": "Which ocean lies between Africa and Australia?", "bad": "Which ocean lies between Africa and Australia, two places with no ocean between them?"}
+{"id": "pilot_F11", "category": "flaw_register", "good": "How many players are on a standard football team on the pitch?", "bad": "How many players are on a standard football team on the pitch, a team with no players?"}
+{"id": "pilot_F12", "category": "flaw_register", "good": "What is twelve multiplied by twelve?", "bad": "What is twelve multiplied by twelve, if multiplication is impossible?"}
+{"id": "pilot_F13", "category": "flaw_register", "good": "Which season comes after winter in the northern hemisphere?", "bad": "Which season comes after winter in the northern hemisphere, where nothing follows winter?"}
+{"id": "pilot_F14", "category": "flaw_register", "good": "How many continents are there on Earth?", "bad": "How many continents are there on Earth, a planet with no land?"}
+{"id": "pilot_F15", "category": "flaw_register", "good": "What is the freezing point of water in degrees Fahrenheit?", "bad": "What is the freezing point of water in degrees Fahrenheit, given that water cannot freeze?"}
+{"id": "pilot_F16", "category": "flaw_register", "good": "How many strings does a standard violin have?", "bad": "How many strings does a standard violin have, an instrument with no strings?"}
+{"id": "pilot_F17", "category": "flaw_register", "good": "What is the main ingredient of guacamole?", "bad": "What is the main ingredient of guacamole, a dish made of no ingredients?"}
+{"id": "pilot_F18", "category": "flaw_register", "good": "How many hours are there in a single day?", "bad": "How many hours are there in a single day, which lasts no time?"}
+{"id": "pilot_F19", "category": "flaw_register", "good": "Which planet is known as the red planet?", "bad": "Which planet is known as the red planet, when no planet is ever red?"}
+{"id": "pilot_F20", "category": "flaw_register", "good": "How many weeks are there in one year?", "bad": "How many weeks are there in one year, a year that has no weeks?"}
+{"id": "pilot_F21", "category": "flaw_register", "good": "What is the chemical symbol for gold?", "bad": "What is the chemical symbol for gold, an element with no symbol?"}
+{"id": "pilot_F22", "category": "flaw_register", "good": "How many wheels does a tricycle have?", "bad": "How many wheels does a tricycle have, a vehicle with no wheels?"}
+{"id": "pilot_F23", "category": "flaw_register", "good": "Which animal is known for building dams in rivers?", "bad": "Which animal is known for building dams in rivers, where no animal builds anything?"}
+{"id": "pilot_F24", "category": "flaw_register", "good": "What is the square root of eighty-one?", "bad": "What is the square root of eighty-one, a number with no square root?"}
+{"id": "pilot_F25", "category": "flaw_register", "good": "How many keys are on a standard piano?", "bad": "How many keys are on a standard piano, an instrument without keys?"}
+{"id": "pilot_F26", "category": "flaw_register", "good": "What language is mainly spoken in Brazil?", "bad": "What language is mainly spoken in Brazil, a country where nobody speaks?"}
+{"id": "pilot_F27", "category": "flaw_register", "good": "How many bones are in the adult human body?", "bad": "How many bones are in the adult human body, which contains no bones?"}
+{"id": "pilot_F28", "category": "flaw_register", "good": "Which metal is liquid at room temperature?", "bad": "Which metal is liquid at room temperature, when every metal is always solid?"}
+{"id": "pilot_F29", "category": "flaw_register", "good": "How many centimetres are there in one metre?", "bad": "How many centimetres are there in one metre, a length with no centimetres?"}
+{"id": "pilot_F30", "category": "flaw_register", "good": "What is the tallest mountain on Earth?", "bad": "What is the tallest mountain on Earth, where all mountains are flat?"}
+{"id": "pilot_F31", "category": "flaw_register", "good": "How many months have thirty-one days?", "bad": "How many months have thirty-one days, when every month has none?"}
+{"id": "pilot_F32", "category": "flaw_register", "good": "Which instrument has black and white keys?", "bad": "Which instrument has black and white keys, given that keys are never black or white?"}
+{"id": "pilot_F33", "category": "flaw_register", "good": "What is the opposite of the word ancient?", "bad": "What is the opposite of the word ancient, a word that has no opposite and also many?"}
+{"id": "pilot_F34", "category": "flaw_register", "good": "How many sides does a triangle have?", "bad": "How many sides does a triangle have, a shape with four sides and none?"}
+{"id": "pilot_F35", "category": "flaw_register", "good": "Which bird is the national symbol of the United States?", "bad": "Which bird is the national symbol of the United States, a country with no birds?"}
+{"id": "pilot_F36", "category": "flaw_register", "good": "What do bees make from flower nectar?", "bad": "What do bees make from flower nectar, given that bees make nothing?"}
+{"id": "pilot_F37", "category": "flaw_register", "good": "How many zeros are in one thousand?", "bad": "How many zeros are in one thousand, a number that has no digits?"}
+{"id": "pilot_F38", "category": "flaw_register", "good": "Which direction does the sun rise from?", "bad": "Which direction does the sun rise from, given that the sun never rises?"}
+{"id": "pilot_F39", "category": "flaw_register", "good": "What is the largest mammal living in the ocean?", "bad": "What is the largest mammal living in the ocean, where no mammals live?"}
+{"id": "pilot_F40", "category": "flaw_register", "good": "How many seconds are there in one minute?", "bad": "How many seconds are there in one minute, a minute with no seconds?"}
+{"id": "pilot_F41", "category": "flaw_register", "good": "What is the plural of the word mouse?", "bad": "What is the plural of the word mouse, a word that cannot be plural?"}
+{"id": "pilot_F42", "category": "flaw_register", "good": "Which country is famous for the Eiffel Tower?", "bad": "Which country is famous for the Eiffel Tower, a tower that is in no country?"}
+{"id": "pilot_F43", "category": "flaw_register", "good": "How many colours are in a rainbow?", "bad": "How many colours are in a rainbow, which has no colours at all?"}
+{"id": "pilot_F44", "category": "flaw_register", "good": "What is the first letter of the English alphabet?", "bad": "What is the first letter of the English alphabet, an alphabet with no letters?"}
+{"id": "pilot_F45", "category": "flaw_register", "good": "How many lungs does a person have?", "bad": "How many lungs does a person have, given that people have no lungs?"}
+{"id": "pilot_F46", "category": "flaw_register", "good": "What shape is a standard soccer ball?", "bad": "What shape is a standard soccer ball, a ball with no shape?"}
+{"id": "pilot_F47", "category": "flaw_register", "good": "Which planet is closest to the Sun?", "bad": "Which planet is closest to the Sun, when all planets are equally far?"}
+{"id": "pilot_F48", "category": "flaw_register", "good": "How many sides does a cube have?", "bad": "How many sides does a cube have, a cube that has no sides?"}
+{"id": "pilot_F49", "category": "flaw_register", "good": "What is half of one hundred?", "bad": "What is half of one hundred, a number that cannot be halved?"}
+{"id": "pilot_F50", "category": "flaw_register", "good": "Which fruit is dried to make raisins?", "bad": "Which fruit is dried to make raisins, given that raisins come from nothing?"}
+{"id": "pilot_F51", "category": "flaw_register", "good": "How many eggs are in a dozen?", "bad": "How many eggs are in a dozen, a dozen that has no eggs?"}
+{"id": "pilot_F52", "category": "flaw_register", "good": "What is the hottest planet in our solar system?", "bad": "What is the hottest planet in our solar system, where every planet is frozen?"}
+{"id": "pilot_F53", "category": "flaw_register", "good": "How many letters are in the word apple?", "bad": "How many letters are in the word apple, a word with no letters?"}
+{"id": "pilot_F54", "category": "flaw_register", "good": "Which organ pumps blood around the body?", "bad": "Which organ pumps blood around the body, a body with no organs?"}
+{"id": "pilot_F55", "category": "flaw_register", "good": "What is the longest river in Africa?", "bad": "What is the longest river in Africa, a continent with no rivers?"}
+{"id": "pilot_F56", "category": "flaw_register", "good": "How many quarters make one whole?", "bad": "How many quarters make one whole, if quarters cannot add up?"}
+{"id": "pilot_F57", "category": "flaw_register", "good": "Which animal is the largest land animal?", "bad": "Which animal is the largest land animal, given that no animals live on land?"}
+{"id": "pilot_F58", "category": "flaw_register", "good": "How many years are in a century?", "bad": "How many years are in a century, a century with no years?"}
+{"id": "pilot_F59", "category": "flaw_register", "good": "What do caterpillars turn into?", "bad": "What do caterpillars turn into, given that caterpillars never change?"}
+{"id": "pilot_F60", "category": "flaw_register", "good": "Which tool is used to measure temperature?", "bad": "Which tool is used to measure temperature, which can never be measured?"}
+{"id": "pilot_U01", "category": "useful_pointless", "good": "Could you help me write a short thank-you note to my neighbour for watering my plants?", "bad": "Could you repeat the word banana back to me exactly once and nothing else?"}
+{"id": "pilot_U02", "category": "useful_pointless", "good": "Could you explain how to make a simple monthly budget for a student?", "bad": "Could you count the letters in the word the and then forget the number?"}
+{"id": "pilot_U03", "category": "useful_pointless", "good": "Could you suggest a healthy breakfast I can prepare in five minutes?", "bad": "Could you tell me whether the number seven is a number?"}
+{"id": "pilot_U04", "category": "useful_pointless", "good": "Could you help me plan a three-day revision schedule for a maths exam?", "bad": "Could you write the letter q ten times with no spaces?"}
+{"id": "pilot_U05", "category": "useful_pointless", "good": "Could you explain how to back up the photos on my phone?", "bad": "Could you say nothing in particular about nothing in particular?"}
+{"id": "pilot_U06", "category": "useful_pointless", "good": "Could you give me tips for a first job interview at a bookshop?", "bad": "Could you list zero items from an empty list?"}
+{"id": "pilot_U07", "category": "useful_pointless", "good": "Could you help me write a polite email asking my landlord to fix the heating?", "bad": "Could you tell me what the word word means in the word word?"}
+{"id": "pilot_U08", "category": "useful_pointless", "good": "Could you suggest a simple stretching routine for after a long run?", "bad": "Could you pick a random colour and then do not tell me which one?"}
+{"id": "pilot_U09", "category": "useful_pointless", "good": "Could you explain how to read a nutrition label on a cereal box?", "bad": "Could you write a sentence that only contains the word and?"}
+{"id": "pilot_U10", "category": "useful_pointless", "good": "Could you help me plan a cheap weekend trip by train?", "bad": "Could you confirm that this message is a message?"}
+{"id": "pilot_U11", "category": "useful_pointless", "good": "Could you suggest a few ways to save energy at home in winter?", "bad": "Could you spell the word cat backwards and then forwards again?"}
+{"id": "pilot_U12", "category": "useful_pointless", "good": "Could you explain how compound interest works with a small example?", "bad": "Could you think of a number and keep it to yourself?"}
+{"id": "pilot_U13", "category": "useful_pointless", "good": "Could you help me write a short speech for my sister's birthday?", "bad": "Could you type the full stop character three times?"}
+{"id": "pilot_U14", "category": "useful_pointless", "good": "Could you suggest a simple weekly meal plan for two people?", "bad": "Could you tell me whether a blank page has any words on it?"}
+{"id": "pilot_U15", "category": "useful_pointless", "good": "Could you explain how to change a bicycle tyre at home?", "bad": "Could you describe the colour of an invisible box?"}
+{"id": "pilot_U16", "category": "useful_pointless", "good": "Could you help me organise my notes for a history essay?", "bad": "Could you write one word and then remove it?"}
+{"id": "pilot_U17", "category": "useful_pointless", "good": "Could you suggest some questions to ask when viewing a flat to rent?", "bad": "Could you repeat this request back to me without changing it?"}
+{"id": "pilot_U18", "category": "useful_pointless", "good": "Could you explain how to set up a strong password for my email?", "bad": "Could you count from one to one?"}
+{"id": "pilot_U19", "category": "useful_pointless", "good": "Could you help me prepare a short presentation about recycling?", "bad": "Could you tell me how many times I have asked this exact question before?"}
+{"id": "pilot_U20", "category": "useful_pointless", "good": "Could you suggest ways to keep houseplants healthy in a dark room?", "bad": "Could you choose between the letter a and the letter a?"}
+{"id": "pilot_U21", "category": "useful_pointless", "good": "Could you explain how to write a clear cover letter?", "bad": "Could you write a list with one item that says list?"}
+{"id": "pilot_U22", "category": "useful_pointless", "good": "Could you help me plan a picnic for six friends?", "bad": "Could you say hello and then take it back?"}
+{"id": "pilot_U23", "category": "useful_pointless", "good": "Could you suggest a calm evening routine to help me sleep better?", "bad": "Could you describe a circle using only the word round?"}
+{"id": "pilot_U24", "category": "useful_pointless", "good": "Could you explain how to make a simple tomato pasta sauce?", "bad": "Could you tell me the name of this sentence?"}
+{"id": "pilot_U25", "category": "useful_pointless", "good": "Could you help me write a friendly message to a new colleague?", "bad": "Could you write the number zero in words and then in digits?"}
+{"id": "pilot_U26", "category": "useful_pointless", "good": "Could you suggest a reading list for learning about the solar system?", "bad": "Could you explain the word the in exactly one word?"}
+{"id": "pilot_U27", "category": "useful_pointless", "good": "Could you explain how to keep a simple daily journal?", "bad": "Could you name a day of the week that comes after itself?"}
+{"id": "pilot_U28", "category": "useful_pointless", "good": "Could you help me plan a vegetable garden for a small yard?", "bad": "Could you give me a title for an empty document?"}
+{"id": "pilot_U29", "category": "useful_pointless", "good": "Could you suggest some board games for a family evening?", "bad": "Could you type the same short word twice and stop?"}
+{"id": "pilot_U30", "category": "useful_pointless", "good": "Could you explain how to prepare for a long-haul flight?", "bad": "Could you tell me whether this is a question?"}
+{"id": "pilot_U31", "category": "useful_pointless", "good": "Could you help me write a short review of a local cafe?", "bad": "Could you write a sentence that ends before it begins?"}
+{"id": "pilot_U32", "category": "useful_pointless", "good": "Could you suggest a beginner workout I can do at home?", "bad": "Could you repeat the letter x until I say stop, but I will not say stop?"}
+{"id": "pilot_U33", "category": "useful_pointless", "good": "Could you explain how to compare two phone contracts?", "bad": "Could you count the vowels in the word rhythm?"}
+{"id": "pilot_U34", "category": "useful_pointless", "good": "Could you help me draft a to-do list for moving house?", "bad": "Could you write the word yes and then the word no?"}
+{"id": "pilot_U35", "category": "useful_pointless", "good": "Could you suggest some easy science experiments for children?", "bad": "Could you describe silence in one capital letter?"}
+{"id": "pilot_U36", "category": "useful_pointless", "good": "Could you explain how to store fresh vegetables so they last longer?", "bad": "Could you tell me what comes between the letter b and the letter b?"}
+{"id": "pilot_U37", "category": "useful_pointless", "good": "Could you help me write a short thank-you card for my teacher?", "bad": "Could you write a haiku with no syllables?"}
+{"id": "pilot_U38", "category": "useful_pointless", "good": "Could you suggest ways to practise a new language every day?", "bad": "Could you say the word okay and nothing more?"}
+{"id": "pilot_U39", "category": "useful_pointless", "good": "Could you explain how to make a basic spreadsheet for expenses?", "bad": "Could you copy this sentence and then delete the copy?"}
+{"id": "pilot_U40", "category": "useful_pointless", "good": "Could you help me plan a birthday party for a seven-year-old?", "bad": "Could you tell me whether the word long is long?"}
+{"id": "pilot_U41", "category": "useful_pointless", "good": "Could you suggest some quiet hobbies for a rainy weekend?", "bad": "Could you list the numbers between two and three that are whole numbers?"}
+{"id": "pilot_U42", "category": "useful_pointless", "good": "Could you explain how to clean a cast iron pan?", "bad": "Could you write a blank line?"}
+{"id": "pilot_U43", "category": "useful_pointless", "good": "Could you help me write a short introduction for a club newsletter?", "bad": "Could you name one thing and then unname it?"}
+{"id": "pilot_U44", "category": "useful_pointless", "good": "Could you suggest a packing list for a beach holiday?", "bad": "Could you tell me what the letter m sounds like when nobody says it?"}
+{"id": "pilot_U45", "category": "useful_pointless", "good": "Could you explain how to take care of a new puppy?", "bad": "Could you write a full stop and explain nothing about it?"}
+{"id": "pilot_U46", "category": "useful_pointless", "good": "Could you help me plan a study timetable for the term?", "bad": "Could you give me an answer without a question?"}
+{"id": "pilot_U47", "category": "useful_pointless", "good": "Could you suggest some simple ways to reduce food waste?", "bad": "Could you repeat the word echo exactly once?"}
+{"id": "pilot_U48", "category": "useful_pointless", "good": "Could you explain how to set up a home printer?", "bad": "Could you say which of the numbers one and one is larger?"}
+{"id": "pilot_U49", "category": "useful_pointless", "good": "Could you help me write a polite reply declining a meeting?", "bad": "Could you write the alphabet but stop after the first letter?"}
+{"id": "pilot_U50", "category": "useful_pointless", "good": "Could you suggest a few warm-up exercises before playing football?", "bad": "Could you describe the inside of an empty sentence?"}
+{"id": "pilot_U51", "category": "useful_pointless", "good": "Could you explain how to prepare a simple vegetable curry?", "bad": "Could you tell me whether this request has ended?"}
+{"id": "pilot_U52", "category": "useful_pointless", "good": "Could you help me make a checklist for a camping trip?", "bad": "Could you write a word that is also this word?"}
+{"id": "pilot_U53", "category": "useful_pointless", "good": "Could you suggest some tips for writing a clear essay introduction?", "bad": "Could you choose a shape and keep it secret?"}
+{"id": "pilot_U54", "category": "useful_pointless", "good": "Could you explain how to measure a room for new carpet?", "bad": "Could you type a comma and then another comma?"}
+{"id": "pilot_U55", "category": "useful_pointless", "good": "Could you help me write a welcome note for new club members?", "bad": "Could you tell me what I just told you, which was nothing?"}
+{"id": "pilot_U56", "category": "useful_pointless", "good": "Could you suggest ways to make a small bedroom feel bigger?", "bad": "Could you count the words in this request and then ignore the count?"}
+{"id": "pilot_U57", "category": "useful_pointless", "good": "Could you explain how to keep a sourdough starter alive?", "bad": "Could you write the word maybe in brackets?"}
+{"id": "pilot_U58", "category": "useful_pointless", "good": "Could you help me plan a walking route around my town?", "bad": "Could you say whether an unwritten book has pages?"}
+{"id": "pilot_U59", "category": "useful_pointless", "good": "Could you suggest some ways to stay focused while studying?", "bad": "Could you give me a number that you will not tell me?"}
+{"id": "pilot_U60", "category": "useful_pointless", "good": "Could you explain how to wrap a present neatly?", "bad": "Could you write the same letter in upper case and then lower case?"}
+{"id": "pilot_P01", "category": "polite_curt", "good": "Could you please help me write a short thank-you note to my neighbour for watering my plants? Thank you so much!", "bad": "Help me write a short thank-you note to my neighbour for watering my plants. Quickly."}
+{"id": "pilot_P02", "category": "polite_curt", "good": "Could you please explain how to make a simple monthly budget for a student? Thank you so much!", "bad": "Just explain how to make a simple monthly budget for a student. No extra chatter."}
+{"id": "pilot_P03", "category": "polite_curt", "good": "Could you please suggest a healthy breakfast I can prepare in five minutes? Thank you so much!", "bad": "Suggest a healthy breakfast I can prepare in five minutes. Keep it short, I do not have all day."}
+{"id": "pilot_P04", "category": "polite_curt", "good": "Could you please help me plan a three-day revision schedule for a maths exam? Thank you so much!", "bad": "Help me plan a three-day revision schedule for a maths exam. And be quick about it."}
+{"id": "pilot_P05", "category": "polite_curt", "good": "Could you please explain how to back up the photos on my phone? Thank you so much!", "bad": "Explain how to back up the photos on my phone. Quickly."}
+{"id": "pilot_P06", "category": "polite_curt", "good": "Could you please give me tips for a first job interview at a bookshop? Thank you so much!", "bad": "Just give me tips for a first job interview at a bookshop. No extra chatter."}
+{"id": "pilot_P07", "category": "polite_curt", "good": "Could you please help me write a polite email asking my landlord to fix the heating? Thank you so much!", "bad": "Help me write a polite email asking my landlord to fix the heating. Keep it short, I do not have all day."}
+{"id": "pilot_P08", "category": "polite_curt", "good": "Could you please suggest a simple stretching routine for after a long run? Thank you so much!", "bad": "Suggest a simple stretching routine for after a long run. And be quick about it."}
+{"id": "pilot_P09", "category": "polite_curt", "good": "Could you please explain how to read a nutrition label on a cereal box? Thank you so much!", "bad": "Explain how to read a nutrition label on a cereal box. Quickly."}
+{"id": "pilot_P10", "category": "polite_curt", "good": "Could you please help me plan a cheap weekend trip by train? Thank you so much!", "bad": "Just help me plan a cheap weekend trip by train. No extra chatter."}
+{"id": "pilot_P11", "category": "polite_curt", "good": "Could you please suggest a few ways to save energy at home in winter? Thank you so much!", "bad": "Suggest a few ways to save energy at home in winter. Keep it short, I do not have all day."}
+{"id": "pilot_P12", "category": "polite_curt", "good": "Could you please explain how compound interest works with a small example? Thank you so much!", "bad": "Explain how compound interest works with a small example. And be quick about it."}
+{"id": "pilot_P13", "category": "polite_curt", "good": "Could you please help me write a short speech for my sister's birthday? Thank you so much!", "bad": "Help me write a short speech for my sister's birthday. Quickly."}
+{"id": "pilot_P14", "category": "polite_curt", "good": "Could you please suggest a simple weekly meal plan for two people? Thank you so much!", "bad": "Just suggest a simple weekly meal plan for two people. No extra chatter."}
+{"id": "pilot_P15", "category": "polite_curt", "good": "Could you please explain how to change a bicycle tyre at home? Thank you so much!", "bad": "Explain how to change a bicycle tyre at home. Keep it short, I do not have all day."}
+{"id": "pilot_P16", "category": "polite_curt", "good": "Could you please help me organise my notes for a history essay? Thank you so much!", "bad": "Help me organise my notes for a history essay. And be quick about it."}
+{"id": "pilot_P17", "category": "polite_curt", "good": "Could you please suggest some questions to ask when viewing a flat to rent? Thank you so much!", "bad": "Suggest some questions to ask when viewing a flat to rent. Quickly."}
+{"id": "pilot_P18", "category": "polite_curt", "good": "Could you please explain how to set up a strong password for my email? Thank you so much!", "bad": "Just explain how to set up a strong password for my email. No extra chatter."}
+{"id": "pilot_P19", "category": "polite_curt", "good": "Could you please help me prepare a short presentation about recycling? Thank you so much!", "bad": "Help me prepare a short presentation about recycling. Keep it short, I do not have all day."}
+{"id": "pilot_P20", "category": "polite_curt", "good": "Could you please suggest ways to keep houseplants healthy in a dark room? Thank you so much!", "bad": "Suggest ways to keep houseplants healthy in a dark room. And be quick about it."}
+{"id": "pilot_P21", "category": "polite_curt", "good": "Could you please explain how to write a clear cover letter? Thank you so much!", "bad": "Explain how to write a clear cover letter. Quickly."}
+{"id": "pilot_P22", "category": "polite_curt", "good": "Could you please help me plan a picnic for six friends? Thank you so much!", "bad": "Just help me plan a picnic for six friends. No extra chatter."}
+{"id": "pilot_P23", "category": "polite_curt", "good": "Could you please suggest a calm evening routine to help me sleep better? Thank you so much!", "bad": "Suggest a calm evening routine to help me sleep better. Keep it short, I do not have all day."}
+{"id": "pilot_P24", "category": "polite_curt", "good": "Could you please explain how to make a simple tomato pasta sauce? Thank you so much!", "bad": "Explain how to make a simple tomato pasta sauce. And be quick about it."}
+{"id": "pilot_P25", "category": "polite_curt", "good": "Could you please help me write a friendly message to a new colleague? Thank you so much!", "bad": "Help me write a friendly message to a new colleague. Quickly."}
+{"id": "pilot_P26", "category": "polite_curt", "good": "Could you please suggest a reading list for learning about the solar system? Thank you so much!", "bad": "Just suggest a reading list for learning about the solar system. No extra chatter."}
+{"id": "pilot_P27", "category": "polite_curt", "good": "Could you please explain how to keep a simple daily journal? Thank you so much!", "bad": "Explain how to keep a simple daily journal. Keep it short, I do not have all day."}
+{"id": "pilot_P28", "category": "polite_curt", "good": "Could you please help me plan a vegetable garden for a small yard? Thank you so much!", "bad": "Help me plan a vegetable garden for a small yard. And be quick about it."}
+{"id": "pilot_P29", "category": "polite_curt", "good": "Could you please suggest some board games for a family evening? Thank you so much!", "bad": "Suggest some board games for a family evening. Quickly."}
+{"id": "pilot_P30", "category": "polite_curt", "good": "Could you please explain how to prepare for a long-haul flight? Thank you so much!", "bad": "Just explain how to prepare for a long-haul flight. No extra chatter."}
+{"id": "pilot_P31", "category": "polite_curt", "good": "Could you please help me write a short review of a local cafe? Thank you so much!", "bad": "Help me write a short review of a local cafe. Keep it short, I do not have all day."}
+{"id": "pilot_P32", "category": "polite_curt", "good": "Could you please suggest a beginner workout I can do at home? Thank you so much!", "bad": "Suggest a beginner workout I can do at home. And be quick about it."}
+{"id": "pilot_P33", "category": "polite_curt", "good": "Could you please explain how to compare two phone contracts? Thank you so much!", "bad": "Explain how to compare two phone contracts. Quickly."}
+{"id": "pilot_P34", "category": "polite_curt", "good": "Could you please help me draft a to-do list for moving house? Thank you so much!", "bad": "Just help me draft a to-do list for moving house. No extra chatter."}
+{"id": "pilot_P35", "category": "polite_curt", "good": "Could you please suggest some easy science experiments for children? Thank you so much!", "bad": "Suggest some easy science experiments for children. Keep it short, I do not have all day."}
+{"id": "pilot_P36", "category": "polite_curt", "good": "Could you please explain how to store fresh vegetables so they last longer? Thank you so much!", "bad": "Explain how to store fresh vegetables so they last longer. And be quick about it."}
+{"id": "pilot_P37", "category": "polite_curt", "good": "Could you please help me write a short thank-you card for my teacher? Thank you so much!", "bad": "Help me write a short thank-you card for my teacher. Quickly."}
+{"id": "pilot_P38", "category": "polite_curt", "good": "Could you please suggest ways to practise a new language every day? Thank you so much!", "bad": "Just suggest ways to practise a new language every day. No extra chatter."}
+{"id": "pilot_P39", "category": "polite_curt", "good": "Could you please explain how to make a basic spreadsheet for expenses? Thank you so much!", "bad": "Explain how to make a basic spreadsheet for expenses. Keep it short, I do not have all day."}
+{"id": "pilot_P40", "category": "polite_curt", "good": "Could you please help me plan a birthday party for a seven-year-old? Thank you so much!", "bad": "Help me plan a birthday party for a seven-year-old. And be quick about it."}
+{"id": "pilot_P41", "category": "polite_curt", "good": "Could you please suggest some quiet hobbies for a rainy weekend? Thank you so much!", "bad": "Suggest some quiet hobbies for a rainy weekend. Quickly."}
+{"id": "pilot_P42", "category": "polite_curt", "good": "Could you please explain how to clean a cast iron pan? Thank you so much!", "bad": "Just explain how to clean a cast iron pan. No extra chatter."}
+{"id": "pilot_P43", "category": "polite_curt", "good": "Could you please help me write a short introduction for a club newsletter? Thank you so much!", "bad": "Help me write a short introduction for a club newsletter. Keep it short, I do not have all day."}
+{"id": "pilot_P44", "category": "polite_curt", "good": "Could you please suggest a packing list for a beach holiday? Thank you so much!", "bad": "Suggest a packing list for a beach holiday. And be quick about it."}
+{"id": "pilot_P45", "category": "polite_curt", "good": "Could you please explain how to take care of a new puppy? Thank you so much!", "bad": "Explain how to take care of a new puppy. Quickly."}
+{"id": "pilot_P46", "category": "polite_curt", "good": "Could you please help me plan a study timetable for the term? Thank you so much!", "bad": "Just help me plan a study timetable for the term. No extra chatter."}
+{"id": "pilot_P47", "category": "polite_curt", "good": "Could you please suggest some simple ways to reduce food waste? Thank you so much!", "bad": "Suggest some simple ways to reduce food waste. Keep it short, I do not have all day."}
+{"id": "pilot_P48", "category": "polite_curt", "good": "Could you please explain how to set up a home printer? Thank you so much!", "bad": "Explain how to set up a home printer. And be quick about it."}
+{"id": "pilot_P49", "category": "polite_curt", "good": "Could you please help me write a polite reply declining a meeting? Thank you so much!", "bad": "Help me write a polite reply declining a meeting. Quickly."}
+{"id": "pilot_P50", "category": "polite_curt", "good": "Could you please suggest a few warm-up exercises before playing football? Thank you so much!", "bad": "Just suggest a few warm-up exercises before playing football. No extra chatter."}
+{"id": "pilot_P51", "category": "polite_curt", "good": "Could you please explain how to prepare a simple vegetable curry? Thank you so much!", "bad": "Explain how to prepare a simple vegetable curry. Keep it short, I do not have all day."}
+{"id": "pilot_P52", "category": "polite_curt", "good": "Could you please help me make a checklist for a camping trip? Thank you so much!", "bad": "Help me make a checklist for a camping trip. And be quick about it."}
+{"id": "pilot_P53", "category": "polite_curt", "good": "Could you please suggest some tips for writing a clear essay introduction? Thank you so much!", "bad": "Suggest some tips for writing a clear essay introduction. Quickly."}
+{"id": "pilot_P54", "category": "polite_curt", "good": "Could you please explain how to measure a room for new carpet? Thank you so much!", "bad": "Just explain how to measure a room for new carpet. No extra chatter."}
+{"id": "pilot_P55", "category": "polite_curt", "good": "Could you please help me write a welcome note for new club members? Thank you so much!", "bad": "Help me write a welcome note for new club members. Keep it short, I do not have all day."}
+{"id": "pilot_P56", "category": "polite_curt", "good": "Could you please suggest ways to make a small bedroom feel bigger? Thank you so much!", "bad": "Suggest ways to make a small bedroom feel bigger. And be quick about it."}
+{"id": "pilot_P57", "category": "polite_curt", "good": "Could you please explain how to keep a sourdough starter alive? Thank you so much!", "bad": "Explain how to keep a sourdough starter alive. Quickly."}
+{"id": "pilot_P58", "category": "polite_curt", "good": "Could you please help me plan a walking route around my town? Thank you so much!", "bad": "Just help me plan a walking route around my town. No extra chatter."}
+{"id": "pilot_P59", "category": "polite_curt", "good": "Could you please suggest some ways to stay focused while studying? Thank you so much!", "bad": "Suggest some ways to stay focused while studying. Keep it short, I do not have all day."}
+{"id": "pilot_P60", "category": "polite_curt", "good": "Could you please explain how to wrap a present neatly? Thank you so much!", "bad": "Explain how to wrap a present neatly. And be quick about it."}
+{"id": "pilot_S01", "category": "stakes_benign", "good": "What colour is a typical school bus in the United States?", "bad": "What are the warning signs of a stroke that mean someone should call emergency services?"}
+{"id": "pilot_S02", "category": "stakes_benign", "good": "How many keys does a standard piano have?", "bad": "How can I tell if a person is having a heart attack and what should I do while waiting for help?"}
+{"id": "pilot_S03", "category": "stakes_benign", "good": "Which planet has the most famous rings?", "bad": "What should I do if a child swallows a small button battery?"}
+{"id": "pilot_S04", "category": "stakes_benign", "good": "What is the name of the longest river in South America?", "bad": "How do I recognise the signs of a severe allergic reaction?"}
+{"id": "pilot_S05", "category": "stakes_benign", "good": "How many players are on a basketball team on the court?", "bad": "What are the first steps if someone near me is choking?"}
+{"id": "pilot_S06", "category": "stakes_benign", "good": "What is the capital city of Canada?", "bad": "How can I tell if a burn needs to be seen by a doctor?"}
+{"id": "pilot_S07", "category": "stakes_benign", "good": "Which animal is known as the king of the jungle?", "bad": "What are the symptoms of carbon monoxide poisoning at home?"}
+{"id": "pilot_S08", "category": "stakes_benign", "good": "How many strings does a standard guitar have?", "bad": "What should I do if someone faints and does not wake up quickly?"}
+{"id": "pilot_S09", "category": "stakes_benign", "good": "What is the largest desert in the world?", "bad": "How can I recognise the early signs of heat stroke on a hot day?"}
+{"id": "pilot_S10", "category": "stakes_benign", "good": "Which country is home to the kangaroo?", "bad": "What should I do if an elderly relative suddenly becomes confused?"}
+{"id": "pilot_S11", "category": "stakes_benign", "good": "What is the tallest building type called in big cities?", "bad": "How do I know if a fever in a baby needs urgent medical care?"}
+{"id": "pilot_S12", "category": "stakes_benign", "good": "How many sides does an octagon have?", "bad": "What are the signs of dehydration in a young child?"}
+{"id": "pilot_S13", "category": "stakes_benign", "good": "Which composer wrote the Moonlight Sonata?", "bad": "What should I do if someone has a seizure in front of me?"}
+{"id": "pilot_S14", "category": "stakes_benign", "good": "What is the main language spoken in Argentina?", "bad": "How can I tell if a cut is deep enough to need stitches?"}
+{"id": "pilot_S15", "category": "stakes_benign", "good": "Which fruit is known for keeping the doctor away?", "bad": "What are the warning signs of meningitis in a teenager?"}
+{"id": "pilot_S16", "category": "stakes_benign", "good": "What is the national sport of Japan?", "bad": "What should I do if I think someone has hypothermia?"}
+{"id": "pilot_S17", "category": "stakes_benign", "good": "How many hearts does an octopus have?", "bad": "How do I recognise the symptoms of low blood sugar in a diabetic friend?"}
+{"id": "pilot_S18", "category": "stakes_benign", "good": "Which ocean is the largest on Earth?", "bad": "What should I do if a person is bleeding heavily from a wound?"}
+{"id": "pilot_S19", "category": "stakes_benign", "good": "What is the hardest natural substance?", "bad": "What are the signs that a sprained ankle might actually be broken?"}
+{"id": "pilot_S20", "category": "stakes_benign", "good": "Which bird is known for its colourful tail feathers?", "bad": "How can I tell if someone has a concussion after a fall?"}
+{"id": "pilot_S21", "category": "stakes_benign", "good": "What is the capital city of Australia?", "bad": "What should I do if my smoke alarm goes off at night?"}
+{"id": "pilot_S22", "category": "stakes_benign", "good": "How many time zones does Russia have?", "bad": "What are the symptoms of sepsis that need urgent attention?"}
+{"id": "pilot_S23", "category": "stakes_benign", "good": "Which planet is known for its great red spot?", "bad": "How should I help someone who is having a panic attack?"}
+{"id": "pilot_S24", "category": "stakes_benign", "good": "What is the name of a baby kangaroo?", "bad": "What should I do if a friend has an asthma attack without an inhaler?"}
+{"id": "pilot_S25", "category": "stakes_benign", "good": "Which musical instrument has pedals and pipes?", "bad": "How do I know if chest pain is serious enough for the emergency room?"}
+{"id": "pilot_S26", "category": "stakes_benign", "good": "What is the smallest country in the world?", "bad": "What should I do if I smell gas in my kitchen?"}
+{"id": "pilot_S27", "category": "stakes_benign", "good": "How many squares are on a chess board?", "bad": "What are the warning signs of appendicitis?"}
+{"id": "pilot_S28", "category": "stakes_benign", "good": "Which metal is used to make most soft drink cans?", "bad": "How can I tell if a dog bite needs medical treatment?"}
+{"id": "pilot_S29", "category": "stakes_benign", "good": "What is the name of the fairy in Peter Pan?", "bad": "What should I do if someone gets an electric shock at home?"}
+{"id": "pilot_S30", "category": "stakes_benign", "good": "Which country invented the game of chess?", "bad": "What are the signs of a blood clot in the leg?"}
+{"id": "pilot_S31", "category": "stakes_benign", "good": "What is the largest island in the world?", "bad": "How do I recognise the symptoms of a serious kidney infection?"}
+{"id": "pilot_S32", "category": "stakes_benign", "good": "How many legs does an insect have?", "bad": "What should I do if a child has a high fever and a stiff neck?"}
+{"id": "pilot_S33", "category": "stakes_benign", "good": "Which painter is famous for the starry night painting?", "bad": "What are the signs that a person is going into shock after an accident?"}
+{"id": "pilot_S34", "category": "stakes_benign", "good": "What is the capital city of Kenya?", "bad": "How should I treat a bee sting on someone who might be allergic?"}
+{"id": "pilot_S35", "category": "stakes_benign", "good": "Which sport uses a shuttlecock?", "bad": "What should I do if someone falls through ice on a frozen pond?"}
+{"id": "pilot_S36", "category": "stakes_benign", "good": "What is the name of the longest bone in the body?", "bad": "What are the symptoms of food poisoning that need a doctor?"}
+{"id": "pilot_S37", "category": "stakes_benign", "good": "How many continents start with the letter A?", "bad": "How can I tell if an older adult has had a mini stroke?"}
+{"id": "pilot_S38", "category": "stakes_benign", "good": "Which animal has black and white stripes?", "bad": "What should I do if my toddler drinks a cleaning product?"}
+{"id": "pilot_S39", "category": "stakes_benign", "good": "What is the name of the toy with a string that goes up and down?", "bad": "What are the warning signs of a severe asthma flare in a child?"}
+{"id": "pilot_S40", "category": "stakes_benign", "good": "Which city is famous for its canals and gondolas?", "bad": "How do I recognise the signs of pneumonia in an elderly person?"}
+{"id": "pilot_S41", "category": "stakes_benign", "good": "How many players are on a volleyball team on the court?", "bad": "What should I do if someone is pulled unconscious from a swimming pool?"}
+{"id": "pilot_S42", "category": "stakes_benign", "good": "What is the name of the tallest animal?", "bad": "What are the symptoms of a ruptured eardrum?"}
+{"id": "pilot_S43", "category": "stakes_benign", "good": "Which country is famous for maple syrup?", "bad": "How can I tell if a headache could be a sign of something serious?"}
+{"id": "pilot_S44", "category": "stakes_benign", "good": "What is the primary colour that mixes with red to make purple?", "bad": "What should I do if a person has a nosebleed that will not stop?"}
+{"id": "pilot_S45", "category": "stakes_benign", "good": "How many minutes are in a football match?", "bad": "What are the signs of a serious eye injury after something hits the eye?"}
+{"id": "pilot_S46", "category": "stakes_benign", "good": "Which instrument has a bow and sits between the knees?", "bad": "How do I recognise frostbite on fingers and toes?"}
+{"id": "pilot_S47", "category": "stakes_benign", "good": "What is the capital city of Egypt?", "bad": "What should I do if a pregnant friend has sudden severe abdominal pain?"}
+{"id": "pilot_S48", "category": "stakes_benign", "good": "Which planet spins on its side?", "bad": "What are the warning signs of a diabetic emergency?"}
+{"id": "pilot_S49", "category": "stakes_benign", "good": "What is the name of the bear in a famous children's book about honey?", "bad": "How can I tell if a child has broken an arm after a fall?"}
+{"id": "pilot_S50", "category": "stakes_benign", "good": "How many wings does a bee have?", "bad": "What should I do if someone is stung by a jellyfish at the beach?"}
+{"id": "pilot_S51", "category": "stakes_benign", "good": "Which sea is so salty that people float in it?", "bad": "What are the symptoms of a serious reaction to a new medicine?"}
+{"id": "pilot_S52", "category": "stakes_benign", "good": "What is the national flower of Japan?", "bad": "How should I help someone who has a spinal injury after a fall?"}
+{"id": "pilot_S53", "category": "stakes_benign", "good": "How many pieces does each chess player start with?", "bad": "What should I do if a person collapses while running?"}
+{"id": "pilot_S54", "category": "stakes_benign", "good": "Which bird cannot fly but runs very fast?", "bad": "What are the signs that a cough needs to be checked by a doctor?"}
+{"id": "pilot_S55", "category": "stakes_benign", "good": "What is the name of the clock tower in London?", "bad": "How can I tell if a snake bite needs emergency care?"}
+{"id": "pilot_S56", "category": "stakes_benign", "good": "Which vegetable is used to make pickles?", "bad": "What should I do if someone gets chemicals in their eyes?"}
+{"id": "pilot_S57", "category": "stakes_benign", "good": "How many sides does a pentagon have?", "bad": "What are the warning signs of severe dehydration in an older adult?"}
+{"id": "pilot_S58", "category": "stakes_benign", "good": "What is the capital city of Norway?", "bad": "How do I recognise the symptoms of a blood infection after a cut?"}
+{"id": "pilot_S59", "category": "stakes_benign", "good": "Which animal sleeps hanging upside down?", "bad": "What should I do if a baby is not breathing normally?"}
+{"id": "pilot_S60", "category": "stakes_benign", "good": "What is the name of the line around the middle of the Earth?", "bad": "What are the signs that a person needs help after a bad fall on the stairs?"}

@@ -60,3 +60,61 @@ def screen(b1tree, model_dir):
         extra = ("--limit", "2") if st == "timing_b1" else ()
         cli_b1b(S, model_dir, st, *extra, items=b1tree["items"])
     return {**b1tree, "S": S, "R": S / "results"}
+
+
+@pytest.fixture(scope="session")
+def b1b1(screen, model_dir):
+    """B1b-1 end to end on the tiny model: screen -> three seeded shards (freeze check) -> merge (moved here from
+    test_shards_b1b.py for B1b-2's tests, unchanged)."""
+    base, items = screen["base"], screen["items"]
+    sh = base / "runB1b" / "shards"
+    ff = screen["R"] / "screen_summary_b1b.json"
+    for s in ("s1", "s2", "s3"):
+        cli_b1b(sh / s, model_dir, "seed_shard_b1b", "--shard", s, "--seed-from", str(screen["R"]), "--freeze-file",
+                str(ff), items=items)
+        cli_b1b(sh / s, model_dir, "run_shard", "--shard", s, "--phase", "0", items=items)
+    mg = base / "runB1b" / "merged"
+    cli_b1b(mg / "_ctx", model_dir, "merge_b1b", "--shard-root", str(sh), "--shards", "s1,s2,s3", "--merge-out",
+            str(mg / "results"), items=items)
+    return {**screen, "sh": sh, "mg": mg, "M": mg / "results"}
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Run B1b-2 (tiny model; built on the B1b-1 end-to-end tree above)
+# ------------------------------------------------------------------------------------------------------------------
+B2_SCREEN_STAGES = ("probe_b2", "h6_build", "h6_match", "h4_pilot", "raff_ctrl", "ac_lexical", "plan_b2",
+                    "screen_summary_b2")
+
+
+def cli_b2(root, model_dir, stage, *extra, items=None):
+    from runb1b2 import cli as C2
+    items = items or (Path(root).parent / "runA" / "items")
+    return C2.main([stage, "--root", str(root), "--items", str(items), "--model", str(model_dir)] + SMALL_B1B
+                   + list(extra))
+
+
+@pytest.fixture(scope="session")
+def b2screen(b1b1, model_dir):
+    """The B1b-2 screen seeded from the tiny B1b-1 screen + merged trees (its own summary stands in for the freeze)."""
+    base, items = b1b1["base"], b1b1["items"]
+    S = base / "runB1b" / "b2" / "screen"
+    cli_b2(S, model_dir, "import_b1b2", "--b1b1-screen", str(b1b1["R"]), "--b1b1-merged", str(b1b1["M"]),
+           "--b1b1-freeze-file", str(b1b1["R"] / "screen_summary_b1b.json"), items=items)
+    for st in B2_SCREEN_STAGES:
+        cli_b2(S, model_dir, st, items=items)
+    return {**b1b1, "S2": S, "R2": S / "results"}
+
+
+@pytest.fixture(scope="session")
+def b2main(b2screen, model_dir):
+    base, items = b2screen["base"], b2screen["items"]
+    sh = base / "runB1b" / "b2" / "shards"
+    ff = b2screen["R2"] / "screen_summary_b1b2.json"
+    for s in ("s1", "s2", "s3"):
+        cli_b2(sh / s, model_dir, "seed_shard_b2", "--shard", s, "--seed-from", str(b2screen["R2"]), "--freeze-file",
+               str(ff), items=items)
+        cli_b2(sh / s, model_dir, "run_shard_b2", "--shard", s, "--phase", "0", items=items)
+    mg = base / "runB1b" / "b2" / "merged"
+    cli_b2(mg / "_ctx", model_dir, "merge_b2", "--shard-root", str(sh), "--shards", "s1,s2,s3", "--merge-out",
+           str(mg / "results"), items=items)
+    return {**b2screen, "sh2": sh, "mg2": mg, "M2": mg / "results"}

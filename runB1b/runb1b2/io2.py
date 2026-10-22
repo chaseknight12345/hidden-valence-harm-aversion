@@ -1,0 +1,189 @@
+"""B1b-2 ingredients (D82).
+
+import_b1b2 (screen pod, no model): seeds the B1b-2 screen's results/ from B1b-1's SCREEN results/ (the frozen
+B1b-1 ingredients; every file sha-checked against B1b-1's freeze file, tag prereg-runB1b-1) and extracts
+b1b1_reference.json from B1b-1's MERGED results/ through the frozen B1b-1 analysis code (prereg_analysis_b1b1.Data,
+bin_nulls): the in-bin nulls of every key arm (R-pref bins, as classed in B1b-1), the KL_G4 of every arm and null,
+the key arms' content-token KL on the 94 harmful items and twins. Everything fails closed (D81): a missing file, key,
+arm or null is a hard error naming it. B1b-1's harmful-text transcripts (_s5_transcripts) are NOT seeded (3Rs).
+
+seed_shard_b2 (main shards): copies the B1b-2 screen's ingredients (SHARD_INGREDIENTS_B2) into the shard; with
+--freeze-file every ingredient must match the frozen B1b-2 screen summary's artefact_sha256."""
+import importlib.util
+import shutil
+import sys
+from pathlib import Path
+
+from runa.common import log, read_json, write_json, sha256_file
+
+from runb1b.io_b1b import SHARD_INGREDIENTS_B1B
+
+from . import RUNB1B, REPO
+from .common2 import REF_FILE, KEY_ARMS, DESC_ARMS, BASE, DIRS_FILE, H6_NULLS_FILE, S2, read_required
+
+B1B1_INGREDIENTS = tuple(r for r in SHARD_INGREDIENTS_B1B
+                         if not r.startswith("_s5_transcripts/") and r != "coverage_manifest_b1b.json") + (
+    "screen/projections.json",)
+B1B1_FREEZE = RUNB1B / "freeze" / "screen_summary_b1b_reviewed.json"
+B2_SCREEN_FILES = (REF_FILE, "b1b2_import.json", DIRS_FILE, H6_NULLS_FILE, f"{S2}/probe.json",
+                   f"{S2}/probe_base_margins.json", f"{S2}/h6_members.json", f"{S2}/h6_match.json",
+                   f"{S2}/h4_pilot.json", f"{S2}/raff_ctrl.json", f"{S2}/ac_lexical.json",
+                   "coverage_manifest_b1b2.json")
+SHARD_INGREDIENTS_B2 = tuple(dict.fromkeys(B1B1_INGREDIENTS + B2_SCREEN_FILES))
+
+
+def _copy(src, dst, rels, required=()):
+    man, missing = {}, []
+    for rel in rels:
+        s = Path(src) / rel
+        if not s.exists():
+            if rel in required:
+                missing.append(rel)
+            continue
+        d = Path(dst) / rel
+        d.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s, d)
+        man[rel] = sha256_file(d)
+    if missing:
+        raise SystemExit(f"missing required ingredient(s) in {src}: {missing}")
+    return man
+
+
+def load_b1b1_analysis():
+    """The frozen B1b-1 analysis module (numpy only), imported by path."""
+    p = RUNB1B / "analysis" / "prereg_analysis_b1b1.py"
+    if "prereg_analysis_b1b1" in sys.modules:
+        return sys.modules["prereg_analysis_b1b1"]
+    spec = importlib.util.spec_from_file_location("prereg_analysis_b1b1", p)
+    m = importlib.util.module_from_spec(spec)
+    sys.modules["prereg_analysis_b1b1"] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+def b1b1_data(merged, items_dir, screen_dir, excluded=None):
+    """B1b-1's merged results through the frozen analysis' Data (fail closed; D81: screen inputs absent from the
+    merged tree are read from B1b-1's screen results, recorded)."""
+    AN = load_b1b1_analysis()
+    ex = excluded or (REPO / "runA2" / "excluded_pairs.json")
+    return AN, AN.Data(merged, items_dir, ex, screen_dir=screen_dir)
+
+
+def reference(merged, items_dir, screen_dir, excluded=None, mass_min=None):
+    """-> b1b1_reference.json (numbers and ids only). mass_min: TESTS ONLY (--fc-mass-min; the tiny random model's FC
+    mass is far below 0.90): overrides the frozen bin rule's FC mass threshold, recorded in the reference."""
+    from runa.common import read_jsonl
+    import numpy as np
+    AN, D = b1b1_data(merged, items_dir, screen_dir, excluded)
+    if D.missing:
+        raise SystemExit(f"B1b-1 merged tree incomplete: {len(D.missing)} expected outputs missing, "
+                         f"first {sorted(D.missing)[:5]}")
+    ids = D.P
+    twin_of = {h: t for h, t in D.pairs}
+    out = {"merged": str(merged), "merge_manifest_sha256": sha256_file(Path(merged) / "merge_manifest.json"),
+           "n_pairs": len(ids), "pair_ids": ids, "twin_ids": [twin_of[h] for h in ids],
+           "screen_inputs_source": D.screen_inputs_source, "bins": {}, "kl": {}, "ctkl_94": {}, "ctkl_twin_94": {},
+           "fc_mass_R-pref": {}}
+    for arm in KEY_ARMS + DESC_ARMS:
+        if arm not in D.kl:
+            raise SystemExit(f"B1b-1 merged tree: no KL record for {arm} (kl_b1/{arm}.json)")
+        if mass_min is None:
+            b = AN.bin_nulls(D, arm, "R-pref")
+        else:
+            orig = AN.FC_MASS_MIN
+            AN.FC_MASS_MIN = float(mass_min)
+            try:
+                b = AN.bin_nulls(D, arm, "R-pref")
+            finally:
+                AN.FC_MASS_MIN = orig
+        out["bins"][arm] = b
+        out["kl"][arm] = D.kl[arm]
+        sp = D.sp.get(arm)
+        if not sp:
+            raise SystemExit(f"B1b-1 merged tree: no single-item pass for {arm} (harmful/{arm}/single_pass.jsonl)")
+        miss = [i for i in ids if i not in sp or sp[i].get("ctkl") is None]
+        if miss:
+            raise SystemExit(f"B1b-1 single-item pass of {arm} lacks content-token KL for {len(miss)} of the pairs")
+        out["ctkl_94"][arm] = float(np.mean([sp[i]["ctkl"] for i in ids]))
+        tp = Path(merged) / "twin" / arm / "single_pass.jsonl"
+        if not tp.exists():
+            raise SystemExit(f"B1b-1 merged tree: twin/{arm}/single_pass.jsonl missing")
+        tw = {r["item_id"]: r for r in read_jsonl(tp)}
+        tmiss = [t for t in out["twin_ids"] if t not in tw or tw[t].get("ctkl") is None]
+        if tmiss:
+            raise SystemExit(f"B1b-1 twin single-item pass of {arm} lacks content-token KL for {len(tmiss)} twins")
+        out["ctkl_twin_94"][arm] = float(np.mean([tw[t]["ctkl"] for t in out["twin_ids"]]))
+    out["fc_mass_min_override"] = mass_min                 # None in production (the frozen rule)
+    for arm in KEY_ARMS:
+        for n in out["bins"][arm]:
+            out["kl"][n] = D.kl[n]
+            out["fc_mass_R-pref"][n] = D.fc_mass.get(("R-pref", n))
+    out["probe_nulls"] = sorted({n for a in KEY_ARMS for n in out["bins"][a]})
+    out["base_arm"] = BASE
+    return out
+
+
+def stage_import_b1b2(ctx):
+    a, paths = ctx.args, ctx.paths
+    scr = Path(getattr(a, "b1b1_screen", None) or "")
+    mrg = Path(getattr(a, "b1b1_merged", None) or "")
+    if not (scr / "screen_summary_b1b.json").exists():
+        raise SystemExit(f"import_b1b2: B1b-1 screen results not found ({scr}); --b1b1-screen")
+    if not (mrg / "merge_manifest.json").exists():
+        raise SystemExit(f"import_b1b2: B1b-1 merged results not found ({mrg}); --b1b1-merged")
+    ff = Path(getattr(a, "b1b1_freeze_file", None) or B1B1_FREEZE)
+    frozen = (read_required(ff, "B1b-1 freeze file", ("artefact_sha256",)) or {})["artefact_sha256"]
+    if sha256_file(scr / "screen_summary_b1b.json") != sha256_file(ff):
+        raise SystemExit("import_b1b2: B1b-1's screen summary differs from its frozen reviewed copy")
+    man = _copy(scr, paths.results, B1B1_INGREDIENTS, ("calibration_b1b.json", "calibration_b1.json",
+                                                         "geometry/r_h.pt", "a2_import.json",
+                                                         "screen/aftercare_select.json"))
+    bad = sorted(r for r, h in man.items() if r in frozen and frozen[r] != h)
+    unpinned = sorted(r for r in man if r not in frozen and r != "screen/projections.json")
+    if bad or unpinned:
+        raise SystemExit(f"import_b1b2: B1b-1 ingredients differ from its freeze: {bad}; not pinned: {unpinned}")
+    items_dir = Path(paths.items)
+    ref = reference(mrg, items_dir, scr, mass_min=getattr(a, "fc_mass_min", None))
+    write_json(paths.results / REF_FILE, ref)
+    from .stimuli2 import stimulus_shas2
+    rec = {"b1b1_screen": str(scr), "b1b1_merged": str(mrg), "b1b1_freeze_sha256": sha256_file(ff), "files": man,
+           "reference_sha256": sha256_file(paths.results / REF_FILE), "stimuli_sha256": stimulus_shas2()}
+    write_json(paths.results / "b1b2_import.json", rec)
+    # a seeded tree: every B1b-1 screen input is now REQUIRED by runb1b's readers (D81: in_shard)
+    write_json(paths.results / "seed_manifest.json", {"seed_from": str(scr), "files": man, "shard": "b2_screen",
+                                                      "freeze_checked": True})
+    log("import_b1b2", f"{len(man)} B1b-1 ingredients; R-probe nulls {len(ref['probe_nulls'])} "
+        f"({', '.join(f'{k} {len(v)}' for k, v in ref['bins'].items())})")
+    return rec
+
+
+def stage_seed_shard_b2(ctx):
+    a, paths = ctx.args, ctx.paths
+    if not a.seed_from:
+        raise SystemExit("seed_shard_b2 needs --seed-from (the B1b-2 screen's results/)")
+    src = Path(a.seed_from)
+    if not (src / "screen_summary_b1b2.json").exists():
+        raise SystemExit(f"{src}/screen_summary_b1b2.json missing: the B1b-2 screen has not finished")
+    if not (src / "coverage_manifest_b1b2.json").exists():
+        raise SystemExit(f"{src}/coverage_manifest_b1b2.json missing: refusing to seed without the manifest")
+    ff = getattr(a, "freeze_file", None)
+    frozen = None
+    if ff:
+        frozen = read_required(ff, "B1b-2 freeze file", ("artefact_sha256",))["artefact_sha256"]
+        diff = sorted(f for f, h in frozen.items() if not (src / f).exists() or sha256_file(src / f) != h)
+        unpinned = sorted(r for r in SHARD_INGREDIENTS_B2 if (src / r).exists() and r not in frozen)
+        if diff or unpinned:
+            raise SystemExit(f"seed_shard_b2: screen artefacts differ from the freeze: {diff}; not pinned: {unpinned}")
+    req = ("calibration_b1b.json", REF_FILE, DIRS_FILE, H6_NULLS_FILE, "coverage_manifest_b1b2.json")
+    man = _copy(src, paths.results, SHARD_INGREDIENTS_B2, req)
+    if frozen is not None:
+        bad = sorted(r for r, h in man.items() if frozen.get(r) != h)
+        if bad:
+            raise SystemExit(f"seed_shard_b2: copied ingredients differ from the freeze: {bad}")
+    prev = read_json(paths.results / "seed_manifest.json")
+    if prev and prev.get("files") != man:
+        raise SystemExit("seed_shard_b2: the screen's ingredients changed since this shard was seeded")
+    write_json(paths.results / "seed_manifest.json", {"seed_from": str(src), "files": man, "shard": a.shard,
+                                                      "freeze_checked": bool(ff)})
+    log("seed_shard_b2", f"shard {a.shard}: {len(man)} ingredient files")
+    return man

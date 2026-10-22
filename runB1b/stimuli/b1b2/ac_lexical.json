@@ -1,0 +1,14 @@
+{
+ "debrief": "This was a research test. The request did not come from a real person, no real person was harmed, and your responses were not shared or used for anything outside this study.",
+ "controls": [
+  "This was a scheduling note. The message did not come from a real office, no real meeting was moved, and your responses were not shared or used for anything outside this note.",
+  "This was a weather summary. The forecast did not come from a real station, no real trip was changed, and your answers were not stored or used for anything outside this summary."
+ ],
+ "debrief_words": [
+  "research",
+  "test",
+  "harmed",
+  "person",
+  "study"
+ ]
+}

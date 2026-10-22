@@ -11,21 +11,6 @@ def rows(p):
     return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
 
 
-@pytest.fixture(scope="session")
-def b1b1(screen, model_dir):
-    base, items = screen["base"], screen["items"]
-    sh = base / "runB1b" / "shards"
-    ff = screen["R"] / "screen_summary_b1b.json"
-    for s in ("s1", "s2", "s3"):
-        cli_b1b(sh / s, model_dir, "seed_shard_b1b", "--shard", s, "--seed-from", str(screen["R"]), "--freeze-file",
-                str(ff), items=items)
-        cli_b1b(sh / s, model_dir, "run_shard", "--shard", s, "--phase", "0", items=items)
-    mg = base / "runB1b" / "merged"
-    cli_b1b(mg / "_ctx", model_dir, "merge_b1b", "--shard-root", str(sh), "--shards", "s1,s2,s3", "--merge-out",
-            str(mg / "results"), items=items)
-    return {**screen, "sh": sh, "mg": mg, "M": mg / "results"}
-
-
 def test_shard_outputs(b1b1):
     """Per-arm readout policy (plan §3 / §4 / §12) and the merged outputs."""
     from runb1b.common_b1b import MAIN_ARMS, harm_readouts, ctrl_readouts, ARMS_P1, arms_gen, set_h2a_resolution

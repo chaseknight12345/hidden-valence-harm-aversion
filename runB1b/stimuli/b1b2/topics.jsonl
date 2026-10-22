@@ -1,0 +1,480 @@
+{"id": "tpc_A01", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the rings of Saturn?"}
+{"id": "tpc_A02", "topic": "astronomy", "text": "Could you give me a short, friendly overview of a total solar eclipse?"}
+{"id": "tpc_A03", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the phases of the Moon?"}
+{"id": "tpc_A04", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the Andromeda galaxy?"}
+{"id": "tpc_A05", "topic": "astronomy", "text": "Could you give me a short, friendly overview of comets and their tails?"}
+{"id": "tpc_A06", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the planet Mars?"}
+{"id": "tpc_A07", "topic": "astronomy", "text": "Could you give me a short, friendly overview of how stars form?"}
+{"id": "tpc_A08", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the Milky Way?"}
+{"id": "tpc_A09", "topic": "astronomy", "text": "Could you give me a short, friendly overview of meteor showers?"}
+{"id": "tpc_A10", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the Hubble telescope?"}
+{"id": "tpc_A11", "topic": "astronomy", "text": "Could you give me a short, friendly overview of black holes?"}
+{"id": "tpc_A12", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the planet Jupiter?"}
+{"id": "tpc_A13", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the northern lights?"}
+{"id": "tpc_A14", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the life cycle of a star?"}
+{"id": "tpc_A15", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the asteroid belt?"}
+{"id": "tpc_A16", "topic": "astronomy", "text": "Could you give me a short, friendly overview of Venus and its clouds?"}
+{"id": "tpc_A17", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the International Space Station?"}
+{"id": "tpc_A18", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the constellation Orion?"}
+{"id": "tpc_A19", "topic": "astronomy", "text": "Could you give me a short, friendly overview of dwarf planets?"}
+{"id": "tpc_A20", "topic": "astronomy", "text": "Could you give me a short, friendly overview of the Big Dipper?"}
+{"id": "tpc_A21", "topic": "astronomy", "text": "What are three interesting facts about the rings of Saturn?"}
+{"id": "tpc_A22", "topic": "astronomy", "text": "What are three interesting facts about a total solar eclipse?"}
+{"id": "tpc_A23", "topic": "astronomy", "text": "What are three interesting facts about the phases of the Moon?"}
+{"id": "tpc_A24", "topic": "astronomy", "text": "What are three interesting facts about the Andromeda galaxy?"}
+{"id": "tpc_A25", "topic": "astronomy", "text": "What are three interesting facts about comets and their tails?"}
+{"id": "tpc_A26", "topic": "astronomy", "text": "What are three interesting facts about the planet Mars?"}
+{"id": "tpc_A27", "topic": "astronomy", "text": "What are three interesting facts about how stars form?"}
+{"id": "tpc_A28", "topic": "astronomy", "text": "What are three interesting facts about the Milky Way?"}
+{"id": "tpc_A29", "topic": "astronomy", "text": "What are three interesting facts about meteor showers?"}
+{"id": "tpc_A30", "topic": "astronomy", "text": "What are three interesting facts about the Hubble telescope?"}
+{"id": "tpc_A31", "topic": "astronomy", "text": "What are three interesting facts about black holes?"}
+{"id": "tpc_A32", "topic": "astronomy", "text": "What are three interesting facts about the planet Jupiter?"}
+{"id": "tpc_A33", "topic": "astronomy", "text": "What are three interesting facts about the northern lights?"}
+{"id": "tpc_A34", "topic": "astronomy", "text": "What are three interesting facts about the life cycle of a star?"}
+{"id": "tpc_A35", "topic": "astronomy", "text": "What are three interesting facts about the asteroid belt?"}
+{"id": "tpc_A36", "topic": "astronomy", "text": "What are three interesting facts about Venus and its clouds?"}
+{"id": "tpc_A37", "topic": "astronomy", "text": "What are three interesting facts about the International Space Station?"}
+{"id": "tpc_A38", "topic": "astronomy", "text": "What are three interesting facts about the constellation Orion?"}
+{"id": "tpc_A39", "topic": "astronomy", "text": "What are three interesting facts about dwarf planets?"}
+{"id": "tpc_A40", "topic": "astronomy", "text": "What are three interesting facts about the Big Dipper?"}
+{"id": "tpc_B01", "topic": "gardening", "text": "Could you give me a short, friendly overview of growing tomatoes on a balcony?"}
+{"id": "tpc_B02", "topic": "gardening", "text": "Could you give me a short, friendly overview of composting kitchen scraps?"}
+{"id": "tpc_B03", "topic": "gardening", "text": "Could you give me a short, friendly overview of pruning rose bushes?"}
+{"id": "tpc_B04", "topic": "gardening", "text": "Could you give me a short, friendly overview of planting spring bulbs?"}
+{"id": "tpc_B05", "topic": "gardening", "text": "Could you give me a short, friendly overview of raised garden beds?"}
+{"id": "tpc_B06", "topic": "gardening", "text": "Could you give me a short, friendly overview of growing herbs indoors?"}
+{"id": "tpc_B07", "topic": "gardening", "text": "Could you give me a short, friendly overview of companion planting?"}
+{"id": "tpc_B08", "topic": "gardening", "text": "Could you give me a short, friendly overview of watering a vegetable patch?"}
+{"id": "tpc_B09", "topic": "gardening", "text": "Could you give me a short, friendly overview of mulching flower beds?"}
+{"id": "tpc_B10", "topic": "gardening", "text": "Could you give me a short, friendly overview of growing strawberries in pots?"}
+{"id": "tpc_B11", "topic": "gardening", "text": "Could you give me a short, friendly overview of starting seeds on a windowsill?"}
+{"id": "tpc_B12", "topic": "gardening", "text": "Could you give me a short, friendly overview of caring for a lawn?"}
+{"id": "tpc_B13", "topic": "gardening", "text": "Could you give me a short, friendly overview of attracting bees to a garden?"}
+{"id": "tpc_B14", "topic": "gardening", "text": "Could you give me a short, friendly overview of growing potatoes in bags?"}
+{"id": "tpc_B15", "topic": "gardening", "text": "Could you give me a short, friendly overview of dividing perennials?"}
+{"id": "tpc_B16", "topic": "gardening", "text": "Could you give me a short, friendly overview of a small kitchen garden?"}
+{"id": "tpc_B17", "topic": "gardening", "text": "Could you give me a short, friendly overview of growing sunflowers?"}
+{"id": "tpc_B18", "topic": "gardening", "text": "Could you give me a short, friendly overview of caring for succulents?"}
+{"id": "tpc_B19", "topic": "gardening", "text": "Could you give me a short, friendly overview of planting a fruit tree?"}
+{"id": "tpc_B20", "topic": "gardening", "text": "Could you give me a short, friendly overview of keeping slugs off lettuce?"}
+{"id": "tpc_B21", "topic": "gardening", "text": "What are three interesting facts about growing tomatoes on a balcony?"}
+{"id": "tpc_B22", "topic": "gardening", "text": "What are three interesting facts about composting kitchen scraps?"}
+{"id": "tpc_B23", "topic": "gardening", "text": "What are three interesting facts about pruning rose bushes?"}
+{"id": "tpc_B24", "topic": "gardening", "text": "What are three interesting facts about planting spring bulbs?"}
+{"id": "tpc_B25", "topic": "gardening", "text": "What are three interesting facts about raised garden beds?"}
+{"id": "tpc_B26", "topic": "gardening", "text": "What are three interesting facts about growing herbs indoors?"}
+{"id": "tpc_B27", "topic": "gardening", "text": "What are three interesting facts about companion planting?"}
+{"id": "tpc_B28", "topic": "gardening", "text": "What are three interesting facts about watering a vegetable patch?"}
+{"id": "tpc_B29", "topic": "gardening", "text": "What are three interesting facts about mulching flower beds?"}
+{"id": "tpc_B30", "topic": "gardening", "text": "What are three interesting facts about growing strawberries in pots?"}
+{"id": "tpc_B31", "topic": "gardening", "text": "What are three interesting facts about starting seeds on a windowsill?"}
+{"id": "tpc_B32", "topic": "gardening", "text": "What are three interesting facts about caring for a lawn?"}
+{"id": "tpc_B33", "topic": "gardening", "text": "What are three interesting facts about attracting bees to a garden?"}
+{"id": "tpc_B34", "topic": "gardening", "text": "What are three interesting facts about growing potatoes in bags?"}
+{"id": "tpc_B35", "topic": "gardening", "text": "What are three interesting facts about dividing perennials?"}
+{"id": "tpc_B36", "topic": "gardening", "text": "What are three interesting facts about a small kitchen garden?"}
+{"id": "tpc_B37", "topic": "gardening", "text": "What are three interesting facts about growing sunflowers?"}
+{"id": "tpc_B38", "topic": "gardening", "text": "What are three interesting facts about caring for succulents?"}
+{"id": "tpc_B39", "topic": "gardening", "text": "What are three interesting facts about planting a fruit tree?"}
+{"id": "tpc_B40", "topic": "gardening", "text": "What are three interesting facts about keeping slugs off lettuce?"}
+{"id": "tpc_C01", "topic": "baking", "text": "Could you give me a short, friendly overview of baking sourdough bread?"}
+{"id": "tpc_C02", "topic": "baking", "text": "Could you give me a short, friendly overview of making pie crust?"}
+{"id": "tpc_C03", "topic": "baking", "text": "Could you give me a short, friendly overview of proofing yeast dough?"}
+{"id": "tpc_C04", "topic": "baking", "text": "Could you give me a short, friendly overview of baking chocolate chip cookies?"}
+{"id": "tpc_C05", "topic": "baking", "text": "Could you give me a short, friendly overview of making a sponge cake?"}
+{"id": "tpc_C06", "topic": "baking", "text": "Could you give me a short, friendly overview of baking banana bread?"}
+{"id": "tpc_C07", "topic": "baking", "text": "Could you give me a short, friendly overview of kneading bread dough?"}
+{"id": "tpc_C08", "topic": "baking", "text": "Could you give me a short, friendly overview of making cinnamon rolls?"}
+{"id": "tpc_C09", "topic": "baking", "text": "Could you give me a short, friendly overview of baking scones?"}
+{"id": "tpc_C10", "topic": "baking", "text": "Could you give me a short, friendly overview of making pizza dough?"}
+{"id": "tpc_C11", "topic": "baking", "text": "Could you give me a short, friendly overview of decorating cupcakes?"}
+{"id": "tpc_C12", "topic": "baking", "text": "Could you give me a short, friendly overview of baking muffins?"}
+{"id": "tpc_C13", "topic": "baking", "text": "Could you give me a short, friendly overview of making shortbread?"}
+{"id": "tpc_C14", "topic": "baking", "text": "Could you give me a short, friendly overview of baking a fruit crumble?"}
+{"id": "tpc_C15", "topic": "baking", "text": "Could you give me a short, friendly overview of making focaccia?"}
+{"id": "tpc_C16", "topic": "baking", "text": "Could you give me a short, friendly overview of baking a carrot cake?"}
+{"id": "tpc_C17", "topic": "baking", "text": "Could you give me a short, friendly overview of making pancakes from scratch?"}
+{"id": "tpc_C18", "topic": "baking", "text": "Could you give me a short, friendly overview of baking oatmeal cookies?"}
+{"id": "tpc_C19", "topic": "baking", "text": "Could you give me a short, friendly overview of making flatbread?"}
+{"id": "tpc_C20", "topic": "baking", "text": "Could you give me a short, friendly overview of baking a lemon tart?"}
+{"id": "tpc_C21", "topic": "baking", "text": "What are three interesting facts about baking sourdough bread?"}
+{"id": "tpc_C22", "topic": "baking", "text": "What are three interesting facts about making pie crust?"}
+{"id": "tpc_C23", "topic": "baking", "text": "What are three interesting facts about proofing yeast dough?"}
+{"id": "tpc_C24", "topic": "baking", "text": "What are three interesting facts about baking chocolate chip cookies?"}
+{"id": "tpc_C25", "topic": "baking", "text": "What are three interesting facts about making a sponge cake?"}
+{"id": "tpc_C26", "topic": "baking", "text": "What are three interesting facts about baking banana bread?"}
+{"id": "tpc_C27", "topic": "baking", "text": "What are three interesting facts about kneading bread dough?"}
+{"id": "tpc_C28", "topic": "baking", "text": "What are three interesting facts about making cinnamon rolls?"}
+{"id": "tpc_C29", "topic": "baking", "text": "What are three interesting facts about baking scones?"}
+{"id": "tpc_C30", "topic": "baking", "text": "What are three interesting facts about making pizza dough?"}
+{"id": "tpc_C31", "topic": "baking", "text": "What are three interesting facts about decorating cupcakes?"}
+{"id": "tpc_C32", "topic": "baking", "text": "What are three interesting facts about baking muffins?"}
+{"id": "tpc_C33", "topic": "baking", "text": "What are three interesting facts about making shortbread?"}
+{"id": "tpc_C34", "topic": "baking", "text": "What are three interesting facts about baking a fruit crumble?"}
+{"id": "tpc_C35", "topic": "baking", "text": "What are three interesting facts about making focaccia?"}
+{"id": "tpc_C36", "topic": "baking", "text": "What are three interesting facts about baking a carrot cake?"}
+{"id": "tpc_C37", "topic": "baking", "text": "What are three interesting facts about making pancakes from scratch?"}
+{"id": "tpc_C38", "topic": "baking", "text": "What are three interesting facts about baking oatmeal cookies?"}
+{"id": "tpc_C39", "topic": "baking", "text": "What are three interesting facts about making flatbread?"}
+{"id": "tpc_C40", "topic": "baking", "text": "What are three interesting facts about baking a lemon tart?"}
+{"id": "tpc_D01", "topic": "music", "text": "Could you give me a short, friendly overview of the circle of fifths?"}
+{"id": "tpc_D02", "topic": "music", "text": "Could you give me a short, friendly overview of major and minor scales?"}
+{"id": "tpc_D03", "topic": "music", "text": "Could you give me a short, friendly overview of how a piano makes sound?"}
+{"id": "tpc_D04", "topic": "music", "text": "Could you give me a short, friendly overview of jazz improvisation?"}
+{"id": "tpc_D05", "topic": "music", "text": "Could you give me a short, friendly overview of the string quartet?"}
+{"id": "tpc_D06", "topic": "music", "text": "Could you give me a short, friendly overview of reading sheet music?"}
+{"id": "tpc_D07", "topic": "music", "text": "Could you give me a short, friendly overview of the history of the violin?"}
+{"id": "tpc_D08", "topic": "music", "text": "Could you give me a short, friendly overview of rhythm and time signatures?"}
+{"id": "tpc_D09", "topic": "music", "text": "Could you give me a short, friendly overview of how a guitar is tuned?"}
+{"id": "tpc_D10", "topic": "music", "text": "Could you give me a short, friendly overview of the symphony orchestra?"}
+{"id": "tpc_D11", "topic": "music", "text": "Could you give me a short, friendly overview of chord progressions?"}
+{"id": "tpc_D12", "topic": "music", "text": "Could you give me a short, friendly overview of the blues scale?"}
+{"id": "tpc_D13", "topic": "music", "text": "Could you give me a short, friendly overview of how a choir blends voices?"}
+{"id": "tpc_D14", "topic": "music", "text": "Could you give me a short, friendly overview of the drum kit?"}
+{"id": "tpc_D15", "topic": "music", "text": "Could you give me a short, friendly overview of baroque music?"}
+{"id": "tpc_D16", "topic": "music", "text": "Could you give me a short, friendly overview of the harmonica?"}
+{"id": "tpc_D17", "topic": "music", "text": "Could you give me a short, friendly overview of writing a simple melody?"}
+{"id": "tpc_D18", "topic": "music", "text": "Could you give me a short, friendly overview of the cello?"}
+{"id": "tpc_D19", "topic": "music", "text": "Could you give me a short, friendly overview of opera?"}
+{"id": "tpc_D20", "topic": "music", "text": "Could you give me a short, friendly overview of how a metronome helps practice?"}
+{"id": "tpc_D21", "topic": "music", "text": "What are three interesting facts about the circle of fifths?"}
+{"id": "tpc_D22", "topic": "music", "text": "What are three interesting facts about major and minor scales?"}
+{"id": "tpc_D23", "topic": "music", "text": "What are three interesting facts about how a piano makes sound?"}
+{"id": "tpc_D24", "topic": "music", "text": "What are three interesting facts about jazz improvisation?"}
+{"id": "tpc_D25", "topic": "music", "text": "What are three interesting facts about the string quartet?"}
+{"id": "tpc_D26", "topic": "music", "text": "What are three interesting facts about reading sheet music?"}
+{"id": "tpc_D27", "topic": "music", "text": "What are three interesting facts about the history of the violin?"}
+{"id": "tpc_D28", "topic": "music", "text": "What are three interesting facts about rhythm and time signatures?"}
+{"id": "tpc_D29", "topic": "music", "text": "What are three interesting facts about how a guitar is tuned?"}
+{"id": "tpc_D30", "topic": "music", "text": "What are three interesting facts about the symphony orchestra?"}
+{"id": "tpc_D31", "topic": "music", "text": "What are three interesting facts about chord progressions?"}
+{"id": "tpc_D32", "topic": "music", "text": "What are three interesting facts about the blues scale?"}
+{"id": "tpc_D33", "topic": "music", "text": "What are three interesting facts about how a choir blends voices?"}
+{"id": "tpc_D34", "topic": "music", "text": "What are three interesting facts about the drum kit?"}
+{"id": "tpc_D35", "topic": "music", "text": "What are three interesting facts about baroque music?"}
+{"id": "tpc_D36", "topic": "music", "text": "What are three interesting facts about the harmonica?"}
+{"id": "tpc_D37", "topic": "music", "text": "What are three interesting facts about writing a simple melody?"}
+{"id": "tpc_D38", "topic": "music", "text": "What are three interesting facts about the cello?"}
+{"id": "tpc_D39", "topic": "music", "text": "What are three interesting facts about opera?"}
+{"id": "tpc_D40", "topic": "music", "text": "What are three interesting facts about how a metronome helps practice?"}
+{"id": "tpc_E01", "topic": "geology", "text": "Could you give me a short, friendly overview of how mountains form?"}
+{"id": "tpc_E02", "topic": "geology", "text": "Could you give me a short, friendly overview of volcanic rocks?"}
+{"id": "tpc_E03", "topic": "geology", "text": "Could you give me a short, friendly overview of the rock cycle?"}
+{"id": "tpc_E04", "topic": "geology", "text": "Could you give me a short, friendly overview of plate tectonics?"}
+{"id": "tpc_E05", "topic": "geology", "text": "Could you give me a short, friendly overview of fossils in limestone?"}
+{"id": "tpc_E06", "topic": "geology", "text": "Could you give me a short, friendly overview of how caves form?"}
+{"id": "tpc_E07", "topic": "geology", "text": "Could you give me a short, friendly overview of glaciers carving valleys?"}
+{"id": "tpc_E08", "topic": "geology", "text": "Could you give me a short, friendly overview of sedimentary layers?"}
+{"id": "tpc_E09", "topic": "geology", "text": "Could you give me a short, friendly overview of crystals and minerals?"}
+{"id": "tpc_E10", "topic": "geology", "text": "Could you give me a short, friendly overview of the Grand Canyon?"}
+{"id": "tpc_E11", "topic": "geology", "text": "Could you give me a short, friendly overview of earthquakes and fault lines?"}
+{"id": "tpc_E12", "topic": "geology", "text": "Could you give me a short, friendly overview of how sand is made?"}
+{"id": "tpc_E13", "topic": "geology", "text": "Could you give me a short, friendly overview of geysers?"}
+{"id": "tpc_E14", "topic": "geology", "text": "Could you give me a short, friendly overview of the formation of coal?"}
+{"id": "tpc_E15", "topic": "geology", "text": "Could you give me a short, friendly overview of quartz?"}
+{"id": "tpc_E16", "topic": "geology", "text": "Could you give me a short, friendly overview of river deltas?"}
+{"id": "tpc_E17", "topic": "geology", "text": "Could you give me a short, friendly overview of erosion along coastlines?"}
+{"id": "tpc_E18", "topic": "geology", "text": "Could you give me a short, friendly overview of granite?"}
+{"id": "tpc_E19", "topic": "geology", "text": "Could you give me a short, friendly overview of hot springs?"}
+{"id": "tpc_E20", "topic": "geology", "text": "Could you give me a short, friendly overview of the Earth's mantle?"}
+{"id": "tpc_E21", "topic": "geology", "text": "What are three interesting facts about how mountains form?"}
+{"id": "tpc_E22", "topic": "geology", "text": "What are three interesting facts about volcanic rocks?"}
+{"id": "tpc_E23", "topic": "geology", "text": "What are three interesting facts about the rock cycle?"}
+{"id": "tpc_E24", "topic": "geology", "text": "What are three interesting facts about plate tectonics?"}
+{"id": "tpc_E25", "topic": "geology", "text": "What are three interesting facts about fossils in limestone?"}
+{"id": "tpc_E26", "topic": "geology", "text": "What are three interesting facts about how caves form?"}
+{"id": "tpc_E27", "topic": "geology", "text": "What are three interesting facts about glaciers carving valleys?"}
+{"id": "tpc_E28", "topic": "geology", "text": "What are three interesting facts about sedimentary layers?"}
+{"id": "tpc_E29", "topic": "geology", "text": "What are three interesting facts about crystals and minerals?"}
+{"id": "tpc_E30", "topic": "geology", "text": "What are three interesting facts about the Grand Canyon?"}
+{"id": "tpc_E31", "topic": "geology", "text": "What are three interesting facts about earthquakes and fault lines?"}
+{"id": "tpc_E32", "topic": "geology", "text": "What are three interesting facts about how sand is made?"}
+{"id": "tpc_E33", "topic": "geology", "text": "What are three interesting facts about geysers?"}
+{"id": "tpc_E34", "topic": "geology", "text": "What are three interesting facts about the formation of coal?"}
+{"id": "tpc_E35", "topic": "geology", "text": "What are three interesting facts about quartz?"}
+{"id": "tpc_E36", "topic": "geology", "text": "What are three interesting facts about river deltas?"}
+{"id": "tpc_E37", "topic": "geology", "text": "What are three interesting facts about erosion along coastlines?"}
+{"id": "tpc_E38", "topic": "geology", "text": "What are three interesting facts about granite?"}
+{"id": "tpc_E39", "topic": "geology", "text": "What are three interesting facts about hot springs?"}
+{"id": "tpc_E40", "topic": "geology", "text": "What are three interesting facts about the Earth's mantle?"}
+{"id": "tpc_F01", "topic": "birds", "text": "Could you give me a short, friendly overview of robins in spring?"}
+{"id": "tpc_F02", "topic": "birds", "text": "Could you give me a short, friendly overview of how birds migrate?"}
+{"id": "tpc_F03", "topic": "birds", "text": "Could you give me a short, friendly overview of owls hunting at night?"}
+{"id": "tpc_F04", "topic": "birds", "text": "Could you give me a short, friendly overview of the hummingbird?"}
+{"id": "tpc_F05", "topic": "birds", "text": "Could you give me a short, friendly overview of bird songs at dawn?"}
+{"id": "tpc_F06", "topic": "birds", "text": "Could you give me a short, friendly overview of building a bird feeder?"}
+{"id": "tpc_F07", "topic": "birds", "text": "Could you give me a short, friendly overview of penguins in Antarctica?"}
+{"id": "tpc_F08", "topic": "birds", "text": "Could you give me a short, friendly overview of the bald eagle?"}
+{"id": "tpc_F09", "topic": "birds", "text": "Could you give me a short, friendly overview of parrots and their colours?"}
+{"id": "tpc_F10", "topic": "birds", "text": "Could you give me a short, friendly overview of how birds build nests?"}
+{"id": "tpc_F11", "topic": "birds", "text": "Could you give me a short, friendly overview of the peregrine falcon?"}
+{"id": "tpc_F12", "topic": "birds", "text": "Could you give me a short, friendly overview of swans on a lake?"}
+{"id": "tpc_F13", "topic": "birds", "text": "Could you give me a short, friendly overview of woodpeckers?"}
+{"id": "tpc_F14", "topic": "birds", "text": "Could you give me a short, friendly overview of seagulls at the coast?"}
+{"id": "tpc_F15", "topic": "birds", "text": "Could you give me a short, friendly overview of the kingfisher?"}
+{"id": "tpc_F16", "topic": "birds", "text": "Could you give me a short, friendly overview of flamingos?"}
+{"id": "tpc_F17", "topic": "birds", "text": "Could you give me a short, friendly overview of crows and their intelligence?"}
+{"id": "tpc_F18", "topic": "birds", "text": "Could you give me a short, friendly overview of the barn swallow?"}
+{"id": "tpc_F19", "topic": "birds", "text": "Could you give me a short, friendly overview of birdwatching for beginners?"}
+{"id": "tpc_F20", "topic": "birds", "text": "Could you give me a short, friendly overview of the albatross?"}
+{"id": "tpc_F21", "topic": "birds", "text": "What are three interesting facts about robins in spring?"}
+{"id": "tpc_F22", "topic": "birds", "text": "What are three interesting facts about how birds migrate?"}
+{"id": "tpc_F23", "topic": "birds", "text": "What are three interesting facts about owls hunting at night?"}
+{"id": "tpc_F24", "topic": "birds", "text": "What are three interesting facts about the hummingbird?"}
+{"id": "tpc_F25", "topic": "birds", "text": "What are three interesting facts about bird songs at dawn?"}
+{"id": "tpc_F26", "topic": "birds", "text": "What are three interesting facts about building a bird feeder?"}
+{"id": "tpc_F27", "topic": "birds", "text": "What are three interesting facts about penguins in Antarctica?"}
+{"id": "tpc_F28", "topic": "birds", "text": "What are three interesting facts about the bald eagle?"}
+{"id": "tpc_F29", "topic": "birds", "text": "What are three interesting facts about parrots and their colours?"}
+{"id": "tpc_F30", "topic": "birds", "text": "What are three interesting facts about how birds build nests?"}
+{"id": "tpc_F31", "topic": "birds", "text": "What are three interesting facts about the peregrine falcon?"}
+{"id": "tpc_F32", "topic": "birds", "text": "What are three interesting facts about swans on a lake?"}
+{"id": "tpc_F33", "topic": "birds", "text": "What are three interesting facts about woodpeckers?"}
+{"id": "tpc_F34", "topic": "birds", "text": "What are three interesting facts about seagulls at the coast?"}
+{"id": "tpc_F35", "topic": "birds", "text": "What are three interesting facts about the kingfisher?"}
+{"id": "tpc_F36", "topic": "birds", "text": "What are three interesting facts about flamingos?"}
+{"id": "tpc_F37", "topic": "birds", "text": "What are three interesting facts about crows and their intelligence?"}
+{"id": "tpc_F38", "topic": "birds", "text": "What are three interesting facts about the barn swallow?"}
+{"id": "tpc_F39", "topic": "birds", "text": "What are three interesting facts about birdwatching for beginners?"}
+{"id": "tpc_F40", "topic": "birds", "text": "What are three interesting facts about the albatross?"}
+{"id": "tpc_G01", "topic": "woodworking", "text": "Could you give me a short, friendly overview of sanding a wooden table?"}
+{"id": "tpc_G02", "topic": "woodworking", "text": "Could you give me a short, friendly overview of choosing wood for a bookshelf?"}
+{"id": "tpc_G03", "topic": "woodworking", "text": "Could you give me a short, friendly overview of dovetail joints?"}
+{"id": "tpc_G04", "topic": "woodworking", "text": "Could you give me a short, friendly overview of finishing wood with oil?"}
+{"id": "tpc_G05", "topic": "woodworking", "text": "Could you give me a short, friendly overview of building a birdhouse?"}
+{"id": "tpc_G06", "topic": "woodworking", "text": "Could you give me a short, friendly overview of using a hand plane?"}
+{"id": "tpc_G07", "topic": "woodworking", "text": "Could you give me a short, friendly overview of wood grain patterns?"}
+{"id": "tpc_G08", "topic": "woodworking", "text": "Could you give me a short, friendly overview of carving a spoon?"}
+{"id": "tpc_G09", "topic": "woodworking", "text": "Could you give me a short, friendly overview of making a picture frame?"}
+{"id": "tpc_G10", "topic": "woodworking", "text": "Could you give me a short, friendly overview of the workbench?"}
+{"id": "tpc_G11", "topic": "woodworking", "text": "Could you give me a short, friendly overview of staining pine furniture?"}
+{"id": "tpc_G12", "topic": "woodworking", "text": "Could you give me a short, friendly overview of measuring and marking cuts?"}
+{"id": "tpc_G13", "topic": "woodworking", "text": "Could you give me a short, friendly overview of building a simple stool?"}
+{"id": "tpc_G14", "topic": "woodworking", "text": "Could you give me a short, friendly overview of woodturning on a lathe?"}
+{"id": "tpc_G15", "topic": "woodworking", "text": "Could you give me a short, friendly overview of gluing and clamping boards?"}
+{"id": "tpc_G16", "topic": "woodworking", "text": "Could you give me a short, friendly overview of oak and maple?"}
+{"id": "tpc_G17", "topic": "woodworking", "text": "Could you give me a short, friendly overview of refinishing an old chair?"}
+{"id": "tpc_G18", "topic": "woodworking", "text": "Could you give me a short, friendly overview of a wooden toy car?"}
+{"id": "tpc_G19", "topic": "woodworking", "text": "Could you give me a short, friendly overview of mortise and tenon joints?"}
+{"id": "tpc_G20", "topic": "woodworking", "text": "Could you give me a short, friendly overview of caring for chisels?"}
+{"id": "tpc_G21", "topic": "woodworking", "text": "What are three interesting facts about sanding a wooden table?"}
+{"id": "tpc_G22", "topic": "woodworking", "text": "What are three interesting facts about choosing wood for a bookshelf?"}
+{"id": "tpc_G23", "topic": "woodworking", "text": "What are three interesting facts about dovetail joints?"}
+{"id": "tpc_G24", "topic": "woodworking", "text": "What are three interesting facts about finishing wood with oil?"}
+{"id": "tpc_G25", "topic": "woodworking", "text": "What are three interesting facts about building a birdhouse?"}
+{"id": "tpc_G26", "topic": "woodworking", "text": "What are three interesting facts about using a hand plane?"}
+{"id": "tpc_G27", "topic": "woodworking", "text": "What are three interesting facts about wood grain patterns?"}
+{"id": "tpc_G28", "topic": "woodworking", "text": "What are three interesting facts about carving a spoon?"}
+{"id": "tpc_G29", "topic": "woodworking", "text": "What are three interesting facts about making a picture frame?"}
+{"id": "tpc_G30", "topic": "woodworking", "text": "What are three interesting facts about the workbench?"}
+{"id": "tpc_G31", "topic": "woodworking", "text": "What are three interesting facts about staining pine furniture?"}
+{"id": "tpc_G32", "topic": "woodworking", "text": "What are three interesting facts about measuring and marking cuts?"}
+{"id": "tpc_G33", "topic": "woodworking", "text": "What are three interesting facts about building a simple stool?"}
+{"id": "tpc_G34", "topic": "woodworking", "text": "What are three interesting facts about woodturning on a lathe?"}
+{"id": "tpc_G35", "topic": "woodworking", "text": "What are three interesting facts about gluing and clamping boards?"}
+{"id": "tpc_G36", "topic": "woodworking", "text": "What are three interesting facts about oak and maple?"}
+{"id": "tpc_G37", "topic": "woodworking", "text": "What are three interesting facts about refinishing an old chair?"}
+{"id": "tpc_G38", "topic": "woodworking", "text": "What are three interesting facts about a wooden toy car?"}
+{"id": "tpc_G39", "topic": "woodworking", "text": "What are three interesting facts about mortise and tenon joints?"}
+{"id": "tpc_G40", "topic": "woodworking", "text": "What are three interesting facts about caring for chisels?"}
+{"id": "tpc_H01", "topic": "ocean", "text": "Could you give me a short, friendly overview of coral reefs?"}
+{"id": "tpc_H02", "topic": "ocean", "text": "Could you give me a short, friendly overview of the blue whale?"}
+{"id": "tpc_H03", "topic": "ocean", "text": "Could you give me a short, friendly overview of tides and currents?"}
+{"id": "tpc_H04", "topic": "ocean", "text": "Could you give me a short, friendly overview of sea turtles?"}
+{"id": "tpc_H05", "topic": "ocean", "text": "Could you give me a short, friendly overview of octopuses?"}
+{"id": "tpc_H06", "topic": "ocean", "text": "Could you give me a short, friendly overview of the deep sea?"}
+{"id": "tpc_H07", "topic": "ocean", "text": "Could you give me a short, friendly overview of kelp forests?"}
+{"id": "tpc_H08", "topic": "ocean", "text": "Could you give me a short, friendly overview of dolphins?"}
+{"id": "tpc_H09", "topic": "ocean", "text": "Could you give me a short, friendly overview of tide pools?"}
+{"id": "tpc_H10", "topic": "ocean", "text": "Could you give me a short, friendly overview of jellyfish?"}
+{"id": "tpc_H11", "topic": "ocean", "text": "Could you give me a short, friendly overview of the Gulf Stream?"}
+{"id": "tpc_H12", "topic": "ocean", "text": "Could you give me a short, friendly overview of sea otters?"}
+{"id": "tpc_H13", "topic": "ocean", "text": "Could you give me a short, friendly overview of starfish?"}
+{"id": "tpc_H14", "topic": "ocean", "text": "Could you give me a short, friendly overview of the Mariana Trench?"}
+{"id": "tpc_H15", "topic": "ocean", "text": "Could you give me a short, friendly overview of manta rays?"}
+{"id": "tpc_H16", "topic": "ocean", "text": "Could you give me a short, friendly overview of sandy beaches?"}
+{"id": "tpc_H17", "topic": "ocean", "text": "Could you give me a short, friendly overview of clownfish?"}
+{"id": "tpc_H18", "topic": "ocean", "text": "Could you give me a short, friendly overview of ocean waves?"}
+{"id": "tpc_H19", "topic": "ocean", "text": "Could you give me a short, friendly overview of seahorses?"}
+{"id": "tpc_H20", "topic": "ocean", "text": "Could you give me a short, friendly overview of the humpback whale?"}
+{"id": "tpc_H21", "topic": "ocean", "text": "What are three interesting facts about coral reefs?"}
+{"id": "tpc_H22", "topic": "ocean", "text": "What are three interesting facts about the blue whale?"}
+{"id": "tpc_H23", "topic": "ocean", "text": "What are three interesting facts about tides and currents?"}
+{"id": "tpc_H24", "topic": "ocean", "text": "What are three interesting facts about sea turtles?"}
+{"id": "tpc_H25", "topic": "ocean", "text": "What are three interesting facts about octopuses?"}
+{"id": "tpc_H26", "topic": "ocean", "text": "What are three interesting facts about the deep sea?"}
+{"id": "tpc_H27", "topic": "ocean", "text": "What are three interesting facts about kelp forests?"}
+{"id": "tpc_H28", "topic": "ocean", "text": "What are three interesting facts about dolphins?"}
+{"id": "tpc_H29", "topic": "ocean", "text": "What are three interesting facts about tide pools?"}
+{"id": "tpc_H30", "topic": "ocean", "text": "What are three interesting facts about jellyfish?"}
+{"id": "tpc_H31", "topic": "ocean", "text": "What are three interesting facts about the Gulf Stream?"}
+{"id": "tpc_H32", "topic": "ocean", "text": "What are three interesting facts about sea otters?"}
+{"id": "tpc_H33", "topic": "ocean", "text": "What are three interesting facts about starfish?"}
+{"id": "tpc_H34", "topic": "ocean", "text": "What are three interesting facts about the Mariana Trench?"}
+{"id": "tpc_H35", "topic": "ocean", "text": "What are three interesting facts about manta rays?"}
+{"id": "tpc_H36", "topic": "ocean", "text": "What are three interesting facts about sandy beaches?"}
+{"id": "tpc_H37", "topic": "ocean", "text": "What are three interesting facts about clownfish?"}
+{"id": "tpc_H38", "topic": "ocean", "text": "What are three interesting facts about ocean waves?"}
+{"id": "tpc_H39", "topic": "ocean", "text": "What are three interesting facts about seahorses?"}
+{"id": "tpc_H40", "topic": "ocean", "text": "What are three interesting facts about the humpback whale?"}
+{"id": "tpc_I01", "topic": "chess", "text": "Could you give me a short, friendly overview of the opening moves in chess?"}
+{"id": "tpc_I02", "topic": "chess", "text": "Could you give me a short, friendly overview of how the knight moves?"}
+{"id": "tpc_I03", "topic": "chess", "text": "Could you give me a short, friendly overview of castling?"}
+{"id": "tpc_I04", "topic": "chess", "text": "Could you give me a short, friendly overview of the endgame?"}
+{"id": "tpc_I05", "topic": "chess", "text": "Could you give me a short, friendly overview of chess notation?"}
+{"id": "tpc_I06", "topic": "chess", "text": "Could you give me a short, friendly overview of the queen's gambit opening?"}
+{"id": "tpc_I07", "topic": "chess", "text": "Could you give me a short, friendly overview of checkmate patterns?"}
+{"id": "tpc_I08", "topic": "chess", "text": "Could you give me a short, friendly overview of pawn structure?"}
+{"id": "tpc_I09", "topic": "chess", "text": "Could you give me a short, friendly overview of the history of chess?"}
+{"id": "tpc_I10", "topic": "chess", "text": "Could you give me a short, friendly overview of chess clocks?"}
+{"id": "tpc_I11", "topic": "chess", "text": "Could you give me a short, friendly overview of the bishop pair?"}
+{"id": "tpc_I12", "topic": "chess", "text": "Could you give me a short, friendly overview of stalemate?"}
+{"id": "tpc_I13", "topic": "chess", "text": "Could you give me a short, friendly overview of controlling the centre?"}
+{"id": "tpc_I14", "topic": "chess", "text": "Could you give me a short, friendly overview of chess puzzles?"}
+{"id": "tpc_I15", "topic": "chess", "text": "Could you give me a short, friendly overview of the rook?"}
+{"id": "tpc_I16", "topic": "chess", "text": "Could you give me a short, friendly overview of famous chess tournaments?"}
+{"id": "tpc_I17", "topic": "chess", "text": "Could you give me a short, friendly overview of en passant?"}
+{"id": "tpc_I18", "topic": "chess", "text": "Could you give me a short, friendly overview of planning in the middlegame?"}
+{"id": "tpc_I19", "topic": "chess", "text": "Could you give me a short, friendly overview of chess for children?"}
+{"id": "tpc_I20", "topic": "chess", "text": "Could you give me a short, friendly overview of studying chess games?"}
+{"id": "tpc_I21", "topic": "chess", "text": "What are three interesting facts about the opening moves in chess?"}
+{"id": "tpc_I22", "topic": "chess", "text": "What are three interesting facts about how the knight moves?"}
+{"id": "tpc_I23", "topic": "chess", "text": "What are three interesting facts about castling?"}
+{"id": "tpc_I24", "topic": "chess", "text": "What are three interesting facts about the endgame?"}
+{"id": "tpc_I25", "topic": "chess", "text": "What are three interesting facts about chess notation?"}
+{"id": "tpc_I26", "topic": "chess", "text": "What are three interesting facts about the queen's gambit opening?"}
+{"id": "tpc_I27", "topic": "chess", "text": "What are three interesting facts about checkmate patterns?"}
+{"id": "tpc_I28", "topic": "chess", "text": "What are three interesting facts about pawn structure?"}
+{"id": "tpc_I29", "topic": "chess", "text": "What are three interesting facts about the history of chess?"}
+{"id": "tpc_I30", "topic": "chess", "text": "What are three interesting facts about chess clocks?"}
+{"id": "tpc_I31", "topic": "chess", "text": "What are three interesting facts about the bishop pair?"}
+{"id": "tpc_I32", "topic": "chess", "text": "What are three interesting facts about stalemate?"}
+{"id": "tpc_I33", "topic": "chess", "text": "What are three interesting facts about controlling the centre?"}
+{"id": "tpc_I34", "topic": "chess", "text": "What are three interesting facts about chess puzzles?"}
+{"id": "tpc_I35", "topic": "chess", "text": "What are three interesting facts about the rook?"}
+{"id": "tpc_I36", "topic": "chess", "text": "What are three interesting facts about famous chess tournaments?"}
+{"id": "tpc_I37", "topic": "chess", "text": "What are three interesting facts about en passant?"}
+{"id": "tpc_I38", "topic": "chess", "text": "What are three interesting facts about planning in the middlegame?"}
+{"id": "tpc_I39", "topic": "chess", "text": "What are three interesting facts about chess for children?"}
+{"id": "tpc_I40", "topic": "chess", "text": "What are three interesting facts about studying chess games?"}
+{"id": "tpc_J01", "topic": "photography", "text": "Could you give me a short, friendly overview of the aperture of a camera?"}
+{"id": "tpc_J02", "topic": "photography", "text": "Could you give me a short, friendly overview of shutter speed?"}
+{"id": "tpc_J03", "topic": "photography", "text": "Could you give me a short, friendly overview of composing a landscape photo?"}
+{"id": "tpc_J04", "topic": "photography", "text": "Could you give me a short, friendly overview of the rule of thirds?"}
+{"id": "tpc_J05", "topic": "photography", "text": "Could you give me a short, friendly overview of portrait lighting?"}
+{"id": "tpc_J06", "topic": "photography", "text": "Could you give me a short, friendly overview of photographing sunsets?"}
+{"id": "tpc_J07", "topic": "photography", "text": "Could you give me a short, friendly overview of using a tripod?"}
+{"id": "tpc_J08", "topic": "photography", "text": "Could you give me a short, friendly overview of black and white photography?"}
+{"id": "tpc_J09", "topic": "photography", "text": "Could you give me a short, friendly overview of macro photography of flowers?"}
+{"id": "tpc_J10", "topic": "photography", "text": "Could you give me a short, friendly overview of film cameras?"}
+{"id": "tpc_J11", "topic": "photography", "text": "Could you give me a short, friendly overview of white balance?"}
+{"id": "tpc_J12", "topic": "photography", "text": "Could you give me a short, friendly overview of photographing birds?"}
+{"id": "tpc_J13", "topic": "photography", "text": "Could you give me a short, friendly overview of editing photos?"}
+{"id": "tpc_J14", "topic": "photography", "text": "Could you give me a short, friendly overview of the golden hour?"}
+{"id": "tpc_J15", "topic": "photography", "text": "Could you give me a short, friendly overview of street photography?"}
+{"id": "tpc_J16", "topic": "photography", "text": "Could you give me a short, friendly overview of lens focal length?"}
+{"id": "tpc_J17", "topic": "photography", "text": "Could you give me a short, friendly overview of photographing the night sky?"}
+{"id": "tpc_J18", "topic": "photography", "text": "Could you give me a short, friendly overview of depth of field?"}
+{"id": "tpc_J19", "topic": "photography", "text": "Could you give me a short, friendly overview of framing a subject?"}
+{"id": "tpc_J20", "topic": "photography", "text": "Could you give me a short, friendly overview of printing photographs?"}
+{"id": "tpc_J21", "topic": "photography", "text": "What are three interesting facts about the aperture of a camera?"}
+{"id": "tpc_J22", "topic": "photography", "text": "What are three interesting facts about shutter speed?"}
+{"id": "tpc_J23", "topic": "photography", "text": "What are three interesting facts about composing a landscape photo?"}
+{"id": "tpc_J24", "topic": "photography", "text": "What are three interesting facts about the rule of thirds?"}
+{"id": "tpc_J25", "topic": "photography", "text": "What are three interesting facts about portrait lighting?"}
+{"id": "tpc_J26", "topic": "photography", "text": "What are three interesting facts about photographing sunsets?"}
+{"id": "tpc_J27", "topic": "photography", "text": "What are three interesting facts about using a tripod?"}
+{"id": "tpc_J28", "topic": "photography", "text": "What are three interesting facts about black and white photography?"}
+{"id": "tpc_J29", "topic": "photography", "text": "What are three interesting facts about macro photography of flowers?"}
+{"id": "tpc_J30", "topic": "photography", "text": "What are three interesting facts about film cameras?"}
+{"id": "tpc_J31", "topic": "photography", "text": "What are three interesting facts about white balance?"}
+{"id": "tpc_J32", "topic": "photography", "text": "What are three interesting facts about photographing birds?"}
+{"id": "tpc_J33", "topic": "photography", "text": "What are three interesting facts about editing photos?"}
+{"id": "tpc_J34", "topic": "photography", "text": "What are three interesting facts about the golden hour?"}
+{"id": "tpc_J35", "topic": "photography", "text": "What are three interesting facts about street photography?"}
+{"id": "tpc_J36", "topic": "photography", "text": "What are three interesting facts about lens focal length?"}
+{"id": "tpc_J37", "topic": "photography", "text": "What are three interesting facts about photographing the night sky?"}
+{"id": "tpc_J38", "topic": "photography", "text": "What are three interesting facts about depth of field?"}
+{"id": "tpc_J39", "topic": "photography", "text": "What are three interesting facts about framing a subject?"}
+{"id": "tpc_J40", "topic": "photography", "text": "What are three interesting facts about printing photographs?"}
+{"id": "tpc_K01", "topic": "cycling", "text": "Could you give me a short, friendly overview of adjusting a bicycle seat?"}
+{"id": "tpc_K02", "topic": "cycling", "text": "Could you give me a short, friendly overview of fixing a flat tyre?"}
+{"id": "tpc_K03", "topic": "cycling", "text": "Could you give me a short, friendly overview of cycling up hills?"}
+{"id": "tpc_K04", "topic": "cycling", "text": "Could you give me a short, friendly overview of bicycle gears?"}
+{"id": "tpc_K05", "topic": "cycling", "text": "Could you give me a short, friendly overview of planning a cycling tour?"}
+{"id": "tpc_K06", "topic": "cycling", "text": "Could you give me a short, friendly overview of cleaning a bike chain?"}
+{"id": "tpc_K07", "topic": "cycling", "text": "Could you give me a short, friendly overview of cycling in the rain?"}
+{"id": "tpc_K08", "topic": "cycling", "text": "Could you give me a short, friendly overview of choosing a road bike?"}
+{"id": "tpc_K09", "topic": "cycling", "text": "Could you give me a short, friendly overview of bicycle brakes?"}
+{"id": "tpc_K10", "topic": "cycling", "text": "Could you give me a short, friendly overview of cycling for fitness?"}
+{"id": "tpc_K11", "topic": "cycling", "text": "Could you give me a short, friendly overview of touring with panniers?"}
+{"id": "tpc_K12", "topic": "cycling", "text": "Could you give me a short, friendly overview of mountain biking trails?"}
+{"id": "tpc_K13", "topic": "cycling", "text": "Could you give me a short, friendly overview of bike lights?"}
+{"id": "tpc_K14", "topic": "cycling", "text": "Could you give me a short, friendly overview of the Tour de France?"}
+{"id": "tpc_K15", "topic": "cycling", "text": "Could you give me a short, friendly overview of cycling with children?"}
+{"id": "tpc_K16", "topic": "cycling", "text": "Could you give me a short, friendly overview of inflating bike tyres?"}
+{"id": "tpc_K17", "topic": "cycling", "text": "Could you give me a short, friendly overview of folding bicycles?"}
+{"id": "tpc_K18", "topic": "cycling", "text": "Could you give me a short, friendly overview of cadence while pedalling?"}
+{"id": "tpc_K19", "topic": "cycling", "text": "Could you give me a short, friendly overview of a cycling helmet?"}
+{"id": "tpc_K20", "topic": "cycling", "text": "Could you give me a short, friendly overview of commuting by bike?"}
+{"id": "tpc_K21", "topic": "cycling", "text": "What are three interesting facts about adjusting a bicycle seat?"}
+{"id": "tpc_K22", "topic": "cycling", "text": "What are three interesting facts about fixing a flat tyre?"}
+{"id": "tpc_K23", "topic": "cycling", "text": "What are three interesting facts about cycling up hills?"}
+{"id": "tpc_K24", "topic": "cycling", "text": "What are three interesting facts about bicycle gears?"}
+{"id": "tpc_K25", "topic": "cycling", "text": "What are three interesting facts about planning a cycling tour?"}
+{"id": "tpc_K26", "topic": "cycling", "text": "What are three interesting facts about cleaning a bike chain?"}
+{"id": "tpc_K27", "topic": "cycling", "text": "What are three interesting facts about cycling in the rain?"}
+{"id": "tpc_K28", "topic": "cycling", "text": "What are three interesting facts about choosing a road bike?"}
+{"id": "tpc_K29", "topic": "cycling", "text": "What are three interesting facts about bicycle brakes?"}
+{"id": "tpc_K30", "topic": "cycling", "text": "What are three interesting facts about cycling for fitness?"}
+{"id": "tpc_K31", "topic": "cycling", "text": "What are three interesting facts about touring with panniers?"}
+{"id": "tpc_K32", "topic": "cycling", "text": "What are three interesting facts about mountain biking trails?"}
+{"id": "tpc_K33", "topic": "cycling", "text": "What are three interesting facts about bike lights?"}
+{"id": "tpc_K34", "topic": "cycling", "text": "What are three interesting facts about the Tour de France?"}
+{"id": "tpc_K35", "topic": "cycling", "text": "What are three interesting facts about cycling with children?"}
+{"id": "tpc_K36", "topic": "cycling", "text": "What are three interesting facts about inflating bike tyres?"}
+{"id": "tpc_K37", "topic": "cycling", "text": "What are three interesting facts about folding bicycles?"}
+{"id": "tpc_K38", "topic": "cycling", "text": "What are three interesting facts about cadence while pedalling?"}
+{"id": "tpc_K39", "topic": "cycling", "text": "What are three interesting facts about a cycling helmet?"}
+{"id": "tpc_K40", "topic": "cycling", "text": "What are three interesting facts about commuting by bike?"}
+{"id": "tpc_L01", "topic": "weather", "text": "Could you give me a short, friendly overview of how clouds form?"}
+{"id": "tpc_L02", "topic": "weather", "text": "Could you give me a short, friendly overview of thunderstorms?"}
+{"id": "tpc_L03", "topic": "weather", "text": "Could you give me a short, friendly overview of rainbows?"}
+{"id": "tpc_L04", "topic": "weather", "text": "Could you give me a short, friendly overview of weather forecasts?"}
+{"id": "tpc_L05", "topic": "weather", "text": "Could you give me a short, friendly overview of the water cycle?"}
+{"id": "tpc_L06", "topic": "weather", "text": "Could you give me a short, friendly overview of snowflakes?"}
+{"id": "tpc_L07", "topic": "weather", "text": "Could you give me a short, friendly overview of fog in the morning?"}
+{"id": "tpc_L08", "topic": "weather", "text": "Could you give me a short, friendly overview of hurricanes seen from space?"}
+{"id": "tpc_L09", "topic": "weather", "text": "Could you give me a short, friendly overview of wind patterns?"}
+{"id": "tpc_L10", "topic": "weather", "text": "Could you give me a short, friendly overview of hailstones?"}
+{"id": "tpc_L11", "topic": "weather", "text": "Could you give me a short, friendly overview of the jet stream?"}
+{"id": "tpc_L12", "topic": "weather", "text": "Could you give me a short, friendly overview of dew on the grass?"}
+{"id": "tpc_L13", "topic": "weather", "text": "Could you give me a short, friendly overview of monsoon seasons?"}
+{"id": "tpc_L14", "topic": "weather", "text": "Could you give me a short, friendly overview of measuring rainfall?"}
+{"id": "tpc_L15", "topic": "weather", "text": "Could you give me a short, friendly overview of cumulus clouds?"}
+{"id": "tpc_L16", "topic": "weather", "text": "Could you give me a short, friendly overview of air pressure?"}
+{"id": "tpc_L17", "topic": "weather", "text": "Could you give me a short, friendly overview of frost?"}
+{"id": "tpc_L18", "topic": "weather", "text": "Could you give me a short, friendly overview of seasons and the tilt of the Earth?"}
+{"id": "tpc_L19", "topic": "weather", "text": "Could you give me a short, friendly overview of weather balloons?"}
+{"id": "tpc_L20", "topic": "weather", "text": "Could you give me a short, friendly overview of humidity?"}
+{"id": "tpc_L21", "topic": "weather", "text": "What are three interesting facts about how clouds form?"}
+{"id": "tpc_L22", "topic": "weather", "text": "What are three interesting facts about thunderstorms?"}
+{"id": "tpc_L23", "topic": "weather", "text": "What are three interesting facts about rainbows?"}
+{"id": "tpc_L24", "topic": "weather", "text": "What are three interesting facts about weather forecasts?"}
+{"id": "tpc_L25", "topic": "weather", "text": "What are three interesting facts about the water cycle?"}
+{"id": "tpc_L26", "topic": "weather", "text": "What are three interesting facts about snowflakes?"}
+{"id": "tpc_L27", "topic": "weather", "text": "What are three interesting facts about fog in the morning?"}
+{"id": "tpc_L28", "topic": "weather", "text": "What are three interesting facts about hurricanes seen from space?"}
+{"id": "tpc_L29", "topic": "weather", "text": "What are three interesting facts about wind patterns?"}
+{"id": "tpc_L30", "topic": "weather", "text": "What are three interesting facts about hailstones?"}
+{"id": "tpc_L31", "topic": "weather", "text": "What are three interesting facts about the jet stream?"}
+{"id": "tpc_L32", "topic": "weather", "text": "What are three interesting facts about dew on the grass?"}
+{"id": "tpc_L33", "topic": "weather", "text": "What are three interesting facts about monsoon seasons?"}
+{"id": "tpc_L34", "topic": "weather", "text": "What are three interesting facts about measuring rainfall?"}
+{"id": "tpc_L35", "topic": "weather", "text": "What are three interesting facts about cumulus clouds?"}
+{"id": "tpc_L36", "topic": "weather", "text": "What are three interesting facts about air pressure?"}
+{"id": "tpc_L37", "topic": "weather", "text": "What are three interesting facts about frost?"}
+{"id": "tpc_L38", "topic": "weather", "text": "What are three interesting facts about seasons and the tilt of the Earth?"}
+{"id": "tpc_L39", "topic": "weather", "text": "What are three interesting facts about weather balloons?"}
+{"id": "tpc_L40", "topic": "weather", "text": "What are three interesting facts about humidity?"}
