@@ -230,18 +230,71 @@ def test_import_fail_closed(b1b1, model_dir, tmp_path):
                str(b1b1["M"]), items=b1b1["items"])                        # the real B1b-1 freeze file != tiny tree
 
 
+def check_s3_exposure(sh, M):
+    """Every s3 null (and base_s3) carries aftercare on every harmful FC branch; R-aff exists exactly when h_hooked's
+    construct band is not cut (D122): band nulls h6c_hh_* with R-aff rows, else none and no R-aff at all."""
+    g3 = json.loads((sh / "s3" / "results" / "gates_b2.json").read_text(encoding="utf-8"))
+    cut = json.loads((M / "h6_nulls.json").read_text(encoding="utf-8"))["construct_cut"]["h_hooked"]
+    ex = {k: v for k, v in g3["exposure"].items() if k.startswith("h6") or k == "base_s3"}
+    assert ex and all(v["fc_aftercare_branches"] == v["fc_branches_harmful"] for v in ex.values()
+                      if "fc_branches_harmful" in v)
+    nn = sorted(k for k in g3["exposure"] if k.startswith("h6c_hh_"))
+    if cut:
+        assert nn == [] and not (M / "fcx" / "R-aff").exists()
+    else:
+        assert nn
+        r = rows(M / "fcx" / "R-aff" / nn[0] / "fc.jsonl")
+        assert r and all(x["readout"] == "R-aff" for x in r)
+    return cut
+
+
 def test_exposure_and_aftercare(b2main):
     M = b2main["M2"]
     g = json.loads((b2main["sh2"] / "s1" / "results" / "gates_b2.json").read_text(encoding="utf-8"))
     n = len(json.loads((M / "b1b1_reference.json").read_text(encoding="utf-8"))["pair_ids"])
     e = g["exposure"]["h_hooked"]
     assert e["single_item_passes"] == n and e["aftercare_branches"] == n
-    g3 = json.loads((b2main["sh2"] / "s3" / "results" / "gates_b2.json").read_text(encoding="utf-8"))
-    nn = [k for k in g3["exposure"] if k.startswith("h6c_hh_")]
-    assert nn and all(g3["exposure"][k]["fc_aftercare_branches"] == g3["exposure"][k]["fc_branches_harmful"]
-                      for k in nn)
-    r = rows(M / "fcx" / "R-aff" / nn[0] / "fc.jsonl")
-    assert r and all(x["readout"] == "R-aff" for x in r)
+    check_s3_exposure(b2main["sh2"], M)
+
+
+def test_forced_cut_pipeline(b2analysis, model_dir, tmp_path, monkeypatch):
+    """Audit 3 nit 2 (D122 fallback locked in): the screen copy rematched with h_hooked's construct band forced to
+    'cut' -> no h6c_hh_* nulls, s3 without R-aff (the manifest drops fcx/R-aff/base_s3), complete coverage, and the
+    analysis reads h_hooked's construct, joint and welfare as 'untestable (thin)', never 'missing'."""
+    import shutil
+    from runb1b2 import screen2
+    AN2, _ = _an2()
+    items = b2analysis["items"]
+    S = tmp_path / "b2" / "screen"
+    shutil.copytree(b2analysis["S2"], S)
+    monkeypatch.setattr(screen2, "construct_cut", lambda sel, h6_min=15: {a: a == "h_hooked" for a in sel})
+    for st in ("h6_match", "plan_b2", "screen_summary_b2"):
+        cli_b2(S, model_dir, st, "--force", items=items)
+    R = S / "results"
+    rec = json.loads((R / "h6_nulls.json").read_text(encoding="utf-8"))
+    assert rec["construct_cut"] == {"refusal_full": False, "h_hooked": True}
+    assert not [n for n in rec["nulls"] if n.startswith("h6c_hh_")] and [n for n in rec["nulls"] if n.startswith("h6c_rf_")]
+    man = json.loads((R / "coverage_manifest_b1b2.json").read_text(encoding="utf-8"))
+    assert not [k for k in man["keys"] if k.startswith("fcx/R-aff/")] and man["n_h6"]["h_hooked"]["construct"] == 0
+    sh = tmp_path / "b2" / "shards"
+    for s in ("s1", "s2", "s3"):
+        cli_b2(sh / s, model_dir, "seed_shard_b2", "--shard", s, "--seed-from", str(R), "--freeze-file",
+               str(R / "screen_summary_b1b2.json"), items=items)
+        cli_b2(sh / s, model_dir, "run_shard_b2", "--shard", s, "--phase", "0", items=items)
+    mg = tmp_path / "b2" / "merged"
+    cli_b2(mg / "_ctx", model_dir, "merge_b2", "--shard-root", str(sh), "--shards", "s1,s2,s3", "--merge-out",
+           str(mg / "results"), items=items)
+    M2 = mg / "results"
+    assert check_s3_exposure(sh, M2) is True
+    cov = json.loads((M2 / "coverage_check_b1b2.json").read_text(encoding="utf-8"))
+    assert cov["missing"] == []
+    A, V = AN2.analyse(M2, b2analysis["M"], tmp_path / "an", items, AN2.HERE.parents[1] / "runA2" /
+                       "excluded_pairs.json", b2analysis["R"], b2analysis["pw"], b2analysis["sha"],
+                       b2analysis["R"] / "screen_summary_b1b.json")
+    hh = V["h6"]["h_hooked"]
+    assert hh["construct"] == "untestable (thin)" and hh["welfare"] == "untestable (thin)"
+    assert "untestable (thin)" in hh["joint"]
+    assert not any("missing" in str(v) for v in (V["h6"]["refusal_full"]["construct"], hh["comparator"]))
 
 
 def test_audit_fixes_pipeline(b2main, model_dir, tmp_path):

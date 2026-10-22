@@ -507,8 +507,10 @@ def stage_h6_match(ctx):
     write_json(paths.out / S2 / "h6_match.json", {"results": results, "alpha1_scan": scans,
                                                    "selection": sel, "targets": out["targets"]})
     write_json(p, out)
-    log("h6_match", ", ".join(f"{a}: construct {n[a]['construct']}{' (cut)' if cut[a] else ''}, INLP {n[a]['inlp']}"
-                              for a in KEY_ARMS)
+    dd = out["dropped_duplicates"]
+    log("h6_match", ", ".join(f"{a}: construct {n[a]['construct']}{' (cut)' if cut[a] else ''} "
+                              f"({dd[a]['construct']} duplicates dropped), INLP {n[a]['inlp']} "
+                              f"({dd[a]['inlp']} duplicates dropped)" for a in KEY_ARMS)
         + f"; {expo['evaluations']} evaluations")
     return out
 

@@ -82,13 +82,19 @@ def test_screen_b2_dry_run(tmp_path):
     assert "refusal classifier" not in prog                         # no judge downloads in B1b-2
 
 
+def _freeze_files(w, frozen_sha=None):
+    import hashlib
+    for f in ("b2/screen/results/screen_summary_b1b2.json", "freeze/screen_summary_b1b2_reviewed.json"):
+        (w / f).parent.mkdir(parents=True, exist_ok=True)
+        (w / f).write_bytes(b"{}")
+    sha = frozen_sha or hashlib.sha256(b"{}").hexdigest()
+    (w / "freeze" / "FROZEN_B1b2").write_text(f"Run B1b-2 FROZEN\nscreen_summary_b1b2_reviewed.json sha256 {sha}\n")
+
+
 @pytest.mark.parametrize("shard", ["s1", "s2", "s3"])
 def test_shard_b2_dry_run(tmp_path, shard):
     ws, w, stub = make_w2(tmp_path)
-    for f in ("b2/screen/results/screen_summary_b1b2.json", "freeze/FROZEN_B1b2",
-              "freeze/screen_summary_b1b2_reviewed.json"):
-        (w / f).parent.mkdir(parents=True, exist_ok=True)
-        (w / f).write_text("{}")
+    _freeze_files(w)
     p, lines = run_script(tmp_path, ws, w, stub, "b1b2_shard.sh", {"SHARD": shard})
     assert stages2(lines) == ["manifest_check_b2", "check_b1b1", "seed_shard_b2", "run_shard_b2"], \
         (p.stdout[-2000:], p.stderr[-2000:])
@@ -121,3 +127,30 @@ def test_merge_b2_dry_run(tmp_path):
     p, lines = run_script(tmp_path, ws, w, stub, "b1b2_merge.sh")
     assert stages2(lines) == ["manifest_check_b2", "check_b1b1", "merge_b2"], (p.stdout[-2000:], p.stderr[-2000:])
     assert "MERGE DONE" in progress(w, "b2/merged")
+
+
+def test_shard_b2_refuses_frozen_sha_mismatch(tmp_path):
+    """Freeze prep: FROZEN_B1b2 must record the reviewed summary's sha256 (checked before any GPU work)."""
+    ws, w, stub = make_w2(tmp_path)
+    _freeze_files(w, frozen_sha="0" * 64)
+    p, lines = run_script(tmp_path, ws, w, stub, "b1b2_shard.sh", {"SHARD": "s2"})
+    assert stages2(lines) == [] and "does not record the reviewed summary" in progress(w, "b2/shards/s2")
+
+
+def _b1b1_trees(w):
+    for f in ("screen/results/screen_summary_b1b.json", "merged/results/merge_manifest.json",
+              "freeze/screen_summary_b1b_reviewed.json"):
+        (w / f).parent.mkdir(parents=True, exist_ok=True)
+        (w / f).write_text("{}")
+
+
+def test_screen_b2_refuses_non_empty_tree(tmp_path):
+    """Audit 3 nit 1: a non-empty b2/screen/results (e.g. the superseded eb55c0b tree) is refused unless --resume."""
+    ws, w, stub = make_w2(tmp_path)
+    _b1b1_trees(w)
+    (w / "b2" / "screen" / "results").mkdir(parents=True)
+    (w / "b2" / "screen" / "results" / "b1b1_reference.json").write_text("{}")
+    p, lines = run_script(tmp_path, ws, w, stub, "b1b2_screen.sh")
+    assert stages2(lines) == [] and "is not empty" in progress(w, "b2/screen")
+    p, lines = run_script(tmp_path, ws, w, stub, "b1b2_screen.sh", {"RUNB1B2_SCREEN_RESUME": "1"})
+    assert stages2(lines)[0] == "import_b1b2" and "SCREEN DONE" in progress(w, "b2/screen")

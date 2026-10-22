@@ -8,12 +8,19 @@
 # Stages: import_b1b2 -> load (G1/G9) -> probe_b2 -> h6_build -> h6_match -> h4_pilot -> raff_ctrl -> ac_lexical ->
 #   plan_b2 -> screen_summary_b2. Every harmful-context pass carries the selected aftercare closing (plan §7).
 # PULLED wait: lib.sh's default 30 min for runB1b/b2/screen/PULLED (the coordinator reads the summary).
+# Fresh tree only (D122 / audit 3): refuses a non-empty b2/screen/results unless started with --resume (or
+# RUNB1B2_SCREEN_RESUME=1), e.g. after a pod loss on THIS screen; move a superseded tree aside instead.
 RUN=b2/screen
 TAG=b2screen
 source "$(dirname "$0")/lib_b2.sh"
 rm -f "$RD/DONE" "$RD/PULLED" "$RD/HARDCAP"
 trap 'finish "launcher exited unexpectedly"' EXIT
 say "START B1b-2 screen pod=$RUNPOD_POD_ID"
+RESUME=${RUNB1B2_SCREEN_RESUME:-}
+[ "${1:-}" = "--resume" ] && RESUME=1
+if [ -z "$RESUME" ] && [ -n "$(ls -A "$RD/results" 2>/dev/null)" ]; then
+  finish "FATAL: $RD/results is not empty (an earlier screen tree); move it aside (D122) or pass --resume"
+fi
 control_plane_check
 start_watchdog "${RUNB1B2_SCREEN_CAP:-10800}"
 [ -f "$B1S/screen_summary_b1b.json" ] || finish "FATAL: B1b-1 screen results not found at $B1S"

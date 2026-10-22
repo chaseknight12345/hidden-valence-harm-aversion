@@ -443,3 +443,29 @@ simulation, the export allowlist (keys only), tests and docs.
     `descriptive_probe`), so their bins are recorded but never run or classed against. The 37 probe nulls, the
     R-probe passes (94 × 42 arms = 3,948) and every exposure number in ADDENDUM §4 are unchanged.
   - Test: `test_d122_h6.test_d124_dedup_bin_keeps_first_registered`.
+
+## Freeze preparation (screen 7fce007, SCREEN DONE 19:50Z; no confirmatory data)
+
+- **D125 Freeze preparation and audit-3 nits.** The B1b-2 screen ran at 7fce007 on a fresh tree: G-probe passed;
+  every H6 band holds 18 (construct 18 / INLP 18 in both arms); no duplicates were dropped and no band was cut.
+  - *Power simulation (D95 / D108 / D118).* `analysis/b1b2_power_sim.py --b1b1-results <B1b-1 safe export results>
+    --probe-margins <screen2/probe_base_margins.json, sha256 b45b5c8a...>` -> `analysis/h7_power.json`
+    (non-provisional). **delta_p = delta_eq = 0.075, unchanged.** Equivalence power 0.995 at 0.075. The file's
+    sha256 (LF bytes) is in `freeze/h7_power_b1b2.sha256`.
+  - *Freeze files.* `freeze/screen_summary_b1b2_reviewed.json` is a byte-for-byte copy of the screen's summary
+    (sha256 997cf361...), and `freeze/FROZEN_B1b2` records it. `runB1b/.gitattributes` marks `freeze/**` and
+    `analysis/h7_power.json` `-text`, so every checkout (Windows or pod) has the hashed bytes.
+  - *The shard launcher verifies the freeze before any GPU work.* It requires FROZEN_B1b2 and the reviewed summary,
+    and it requires FROZEN_B1b2 to record the reviewed summary's sha256 (new). The reviewed summary must also be
+    byte-identical to the screen's summary on the volume. It then runs `manifest_check_b2`, `check_b1b1` and
+    `seed_shard_b2 --freeze-file` (the 45 artefact shas). The merge reads `freeze/h7_power_b1b2.sha256` (D108).
+  - *Audit-3 nits.*
+    - `b1b2_screen.sh` refuses a non-empty `b2/screen/results` unless started with `--resume`
+      (`RUNB1B2_SCREEN_RESUME=1`).
+    - A forced-cut pipeline test (`test_forced_cut_pipeline`: h_hooked's band forced to cut -> no h6c_hh nulls, no
+      R-aff anywhere, complete coverage, and construct, joint and welfare all 'untestable (thin)').
+    - `test_exposure_and_aftercare` handles a cut band (`check_s3_exposure`).
+    - The h6_match log line shows the drop counts. This is a log line only, but it changes `screen2.py`'s sha
+      against the screen summary's `code_sha256` record (f208f262... -> 3441f602...); disclosed in the freeze table.
+    - Launcher tests: the FROZEN sha mismatch is refused, and a non-empty screen tree is refused (and accepted with
+      resume).

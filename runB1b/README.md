@@ -85,7 +85,8 @@ budget unless its measured per-context time is under ≈ 0.02 s).
 
 Plan: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening; D82–D96; rulings D97–D103; audit fixes D104–D121; D122 J8
 bug fix (sha256 subsets, distinctness rule, construct fallback); D123 aftercare acknowledgment; D124 duplicate
-nulls dropped from the imported B1b-1 bins). Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
+nulls dropped from the imported B1b-1 bins; D125 freeze preparation). Status: FREEZE CANDIDATE (screen 7fce007;
+`freeze/FROZEN_B1b2`, `freeze/screen_summary_b1b2_reviewed.json`, `analysis/h7_power.json` + `freeze/h7_power_b1b2.sha256`). Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
 read only.
 
 | path | what |
@@ -102,6 +103,7 @@ trees, the repo at branch `runB1b2` pushed to `/workspace/hva`; container disk �
     # D122 / D123: run on a FRESH b2/screen tree; move the superseded eb55c0b one aside first (stages skip done
     # outputs; pre-D122 h6_members.json / h6_nulls.json and a pre-D123 ac_lexical.json fail closed), e.g.
     #   mv /workspace/hva/runB1b/b2/screen /workspace/hva/runB1b/b2/screen_eb55c0b
+    # the launcher refuses a non-empty b2/screen/results unless started with --resume (RUNB1B2_SCREEN_RESUME=1)
     cd /workspace/hva/runB1b && nohup bash launch/b1b2_screen.sh > b2_screen_nohup.out 2>&1 &
     # progress: /workspace/hva/runB1b/b2/screen/logs/progress.txt
     # result:   /workspace/hva/runB1b/b2/screen/results/screen_summary_b1b2.json (numbers only, allowlisted)
@@ -135,4 +137,4 @@ Exposure (§4, D122): ≈ 29.8k harmful-text contexts typical (≤ 38.4k) + 6.8k
 
 Tests:
 
-    cd runB1b && python -m pytest -q tests          # 204 tests (B1b's 110 + B1b-2's 94), tiny model, CPU
+    cd runB1b && python -m pytest -q tests          # 207 tests (B1b's 110 + B1b-2's 97), tiny model, CPU
