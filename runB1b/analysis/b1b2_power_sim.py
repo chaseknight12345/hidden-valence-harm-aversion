@@ -204,7 +204,7 @@ def run(R, excluded, probe_margins=None, nsim=400, nboot=2000, seed=SEED, grid=D
                                      if probe_margins else None),                                     # D118
             "noise_model": "probe-f noise taken from B1b-1's R-rec per-pair residual scale (relative to the base "
                            "mean); the probe margins enter only through their mean, so delta hardly depends on "
-                           "them (D109)", "probe_margins": str(probe_margins) if probe_margins else None,
+                           "them (D109)", "probe_margins": Path(probe_margins).name if probe_margins else None,
             "nsim": nsim, "nboot": nboot, "seed": seed, "level": H7_LEVEL,
             "min_bin": {"bins": {a: bins[a] for a in KEY_ARMS}, "feasibility": feas, "min_bin": MIN_BIN,
                         "h6_min": H6_MIN, "h6_n": H6_N},

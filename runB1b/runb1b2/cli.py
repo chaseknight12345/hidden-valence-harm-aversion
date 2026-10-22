@@ -18,7 +18,7 @@ from runb1b import cli as B1B
 B2_MODEL_STAGES = {"probe_b2", "h6_build", "h6_match", "h4_pilot", "raff_ctrl", "ac_lexical", "probe_pass",
                    "h6_single", "fcx_b2", "kl_b1"}
 NO_MODEL = {"import_b1b2", "check_b1b1", "plan_b2", "screen_summary_b2", "seed_shard_b2", "gates_b2", "merge_b2",
-            "manifest_check_b2", "decod_b2"}
+            "manifest_check_b2", "decod_b2", "check_code_b2"}
 
 
 def parser():
@@ -51,7 +51,8 @@ def stage_fn(name):
           "screen_summary_b2": summary2.stage_screen_summary_b2, "probe_pass": passes.stage_probe_pass,
           "decod_b2": passes.stage_decod_b2, "h6_single": passes.stage_h6_single, "fcx_b2": passes.stage_fcx_b2,
           "gates_b2": shards2.stage_gates_b2, "run_shard_b2": shards2.run_shard_b2, "merge_b2": shards2.stage_merge_b2,
-          "manifest_check_b2": plan2.stage_manifest_check_b2, "check_b1b1": io2.stage_check_b1b1}
+          "manifest_check_b2": plan2.stage_manifest_check_b2, "check_b1b1": io2.stage_check_b1b1,
+          "check_code_b2": summary2.stage_check_code_b2}
     if name in b2:
         return b2[name]
     return B1B.stage_fn(name)

@@ -22,18 +22,38 @@ def export_module():
     return m
 
 
-def code_shas():
-    files = sorted((RUNB1B / "runb1b2").glob("*.py")) + [RUNB1B / "analysis" / f for f in
-                                                          ("decisions_b1b2.py", "prereg_analysis_b1b2.py",
-                                                           "b1b2_power_sim.py")]
-    return {p.relative_to(RUNB1B).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files if p.exists()}
+def code_shas(root=None):
+    """sha256 of the B1b-2 code files (LF-normalised bytes, so a Windows checkout hashes like the pod's)."""
+    base = Path(root) if root else RUNB1B
+    files = sorted((base / "runb1b2").glob("*.py")) + [base / "analysis" / f for f in
+                                                        ("decisions_b1b2.py", "prereg_analysis_b1b2.py",
+                                                         "b1b2_power_sim.py")]
+    return {p.relative_to(base).as_posix(): hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+            for p in files if p.exists()}
+
+
+def code_diff(frozen, now):
+    """Pure: the B1b-2 code files whose sha256 differs from the frozen summary's code_sha256 (or are missing)."""
+    return sorted(k for k in set(frozen) | set(now) if frozen.get(k) != now.get(k))
+
+
+def stage_check_code_b2(ctx):
+    """D126 (freeze review, optional item 6): before any GPU work, the B1b-2 code on the pod must equal the code that
+    ran the frozen screen (the reviewed summary's code_sha256; --freeze-file). Fail closed."""
+    ff = Path(getattr(ctx.args, "freeze_file", None) or "")
+    fr = read_required(ff, "the reviewed B1b-2 screen summary", ("code_sha256",))["code_sha256"]
+    bad = code_diff(fr, code_shas())
+    if bad:
+        raise SystemExit(f"check_code_b2: B1b-2 code differs from the frozen screen's: {bad}")
+    log("check_code_b2", f"{len(fr)} B1b-2 code files equal the frozen screen's")
+    return True
 
 
 def build(R):
     R = Path(R)
     ref = read_required(R / REF_FILE, REF_FILE, ("bins", "probe_nulls"))
     pr = read_required(R / S2 / "probe.json", "screen2/probe.json", ("G-probe", "per_layer"))
-    h6 = read_required(R / H6_NULLS_FILE, H6_NULLS_FILE, ("nulls", "n", "targets", "construct_cut"))
+    h6 = read_required(R / H6_NULLS_FILE, H6_NULLS_FILE, ("nulls", "n", "targets", "construct_cut", "d126"))
     pil = read_required(R / S2 / "h4_pilot.json", "screen2/h4_pilot.json", ("families", "reached"))
     raff = read_required(R / S2 / "raff_ctrl.json", "screen2/raff_ctrl.json", ("arms",))
     acl = read_required(R / S2 / "ac_lexical.json", "screen2/ac_lexical.json", ("contrasts",))
@@ -59,6 +79,9 @@ def build(R):
         "h6_match_evaluations": (h6.get("exposure") or {}).get("evaluations"),
         "h6_construct_cut": h6.get("construct_cut"), "h6_dropped_duplicates": h6.get("dropped_duplicates"),   # D122
         "h6_distinct_cos_min": h6.get("distinct_cos_min"),
+        "h6_d126": {k: h6["d126"].get(k) for k in ("r_generic", "n_generic_values", "r_key", "S_key", "S_pool_median",
+                                                  "S_key_mean", "r_key_mean", "fit", "S_inlp_median", "clamp",
+                                                  "r_inlp_pred")},                                       # D126
         "h4_pilot": {"reached": pil["reached"], "n_in_range_and_ok": pil.get("n_in_range_and_ok"),
                      "families": {f: {k: v.get(k) for k in ("n", "n_in_range", "n_projection_ok", "n_in_range_and_ok",
                                                              "margin")} for f, v in pil["families"].items()}},

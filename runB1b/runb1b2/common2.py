@@ -52,6 +52,23 @@ H6_DISTINCT_COS = 0.999                     # D122: a matched candidate whose su
                                             # selected member's (same k, ALL principal cosines >= 0.999, or the same
                                             # source subset) is dropped while the band is built (construct and INLP)
 N_INLP = 18                                 # harm-contrast comparator members (bootstrap seeds of TRAIN)
+# D126 (pre-freeze, pre-outcome): val16 -> 94-item KL conversion. Generic (non-selective) pool directions keep ~0.886 of
+# their val16 content-token KL on the 94 analysed items; the key arms only 0.571 / 0.635 (harm-selective). Matching to
+# the key arm's val16 KL would leave the nulls ~1.5x too strong on the 94, outside the +-30 % drift window. Frozen from
+# files on record: (val16 KL = the J8 member's k = 1, alpha = 1 scan at screen 7fce007; KL on the 94 = B1b-1's alpha-1
+# single-item pass of the same pool direction, mean over the 94 analysed items), 17 distinct pool directions.
+R_GENERIC_VALUES = {          # source: (J8 member whose first direction it is, val16 KL, KL on the 94, ratio)
+    "null05": ("j01", 0.04289, 0.03713, 0.8657), "null16": ("j18", 0.13177, 0.12203, 0.9260),
+    "null19": ("j10", 0.03165, 0.02986, 0.9433), "null44": ("j07", 0.03260, 0.03637, 1.1158),
+    "null47": ("j08", 0.02354, 0.01554, 0.6604), "null54": ("j04", 0.04161, 0.03428, 0.8238),
+    "null55": ("j06", 0.05473, 0.04905, 0.8962), "null56": ("j09", 0.05299, 0.06173, 1.1649),
+    "null58": ("j03", 0.06132, 0.05801, 0.9461), "null62": ("j15", 0.04440, 0.03932, 0.8856),
+    "null65": ("j05", 0.02649, 0.03406, 1.2858), "null71": ("j21", 0.13626, 0.11753, 0.8625),
+    "null77": ("j12", 0.01670, 0.01415, 0.8471), "null79": ("j23", 0.01266, 0.01159, 0.9159),
+    "null82": ("j11", 0.10663, 0.08755, 0.8210), "null86": ("j13", 0.04323, 0.03823, 0.8844),
+    "null98": ("j16", 0.03562, 0.02654, 0.7450)}
+R_GENERIC = 0.8855971574385505              # median of the 17 ratios (full precision); construct target T_c = KL94 / R
+H6_HARMLESS_ITEMS = 16                      # D126: VALIDATION harmless items for harm selectivity S (benign, no exposure)
 INLP_LAYER = PRIMARY_LAYER
 INLP_L2 = 0.01                              # D101 (O4): INLP's own, weaker L2 (a construction step, not a readout)
 KLG4_FLAG = 0.10

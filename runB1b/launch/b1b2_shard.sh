@@ -25,6 +25,8 @@ setup_python
   || finish "FATAL: freeze/screen_summary_b1b2_reviewed.json differs from the screen's summary"
 grep -q "$(sha256sum "$W/freeze/screen_summary_b1b2_reviewed.json" | cut -d' ' -f1)" "$W/freeze/FROZEN_B1b2" \
   || finish "FATAL: freeze/FROZEN_B1b2 does not record the reviewed summary's sha256"
+stage check_code_b2 --freeze-file "$W/freeze/screen_summary_b1b2_reviewed.json" \
+  || finish "FATAL: B1b-2 code differs from the code that ran the frozen screen (D126)"
 stage manifest_check_b2 --seed-from "$SR" || finish "FATAL: coverage manifest drift (code vs the frozen screen manifest)"
 stage check_b1b1 --seed-from "$SR" --b1b1-merged "$B1M" || finish "FATAL: B1b-1's merged tree differs from its manifest / the reference (D105)"
 use_tok

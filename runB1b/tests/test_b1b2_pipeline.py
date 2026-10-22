@@ -23,6 +23,13 @@ def test_screen_outputs(b2screen):
     assert set(pr["null_probes"]) == set(ref["probe_nulls"])
     h6 = json.loads((R / "h6_nulls.json").read_text(encoding="utf-8"))
     assert set(h6["targets"]) == set(KEY_ARMS)
+    from runb1b2.common2 import R_GENERIC                                  # D126: converted targets recorded
+    for a in KEY_ARMS:
+        t = h6["targets"][a]
+        assert abs(t["construct"] - t["b1b1_94"] / R_GENERIC) < 1e-9 and t["inlp"] > 0
+    d = h6["d126"]
+    lo, hi = d["clamp"]
+    assert lo <= d["r_inlp_pred"] <= hi and d["S_pool"] and set(d["S_key"]) == set(KEY_ARMS)
     for n, r in h6["nulls"].items():
         assert 0 < r["alpha"] <= 1 and r["k"] >= 1 and r["arm"] in KEY_ARMS
     mem = json.loads((R / S2 / "h6_members.json").read_text(encoding="utf-8"))
@@ -154,19 +161,25 @@ def test_analysis_fail_closed(b2analysis, tmp_path):
         A, V = run(m2=M3, tag="a3")
         assert V["h7"]["h_hooked"]["label"] == f"untestable (missing: probe/twin/{nulls_hh[0]})"
     h6 = json.loads((M2 / "h6_nulls.json").read_text(encoding="utf-8"))["nulls"]
-    c = sorted(n for n, r in h6.items() if r["arm"] == "refusal_full" and r["family"] == "construct")[0]
+    # D104: an H6 band member missing (the first band with registered nulls; a band cut at the screen (D122) has none)
+    arm, fam = next((a, f) for f in ("construct", "inlp") for a in ("refusal_full", "h_hooked")
+                    if any(r["arm"] == a and r["family"] == f for r in h6.values()))
+    c = sorted(n for n, r in h6.items() if r["arm"] == arm and r["family"] == fam)[0]
     M4 = tmp_path / "m4"
     shutil.copytree(b2analysis["M2"], M4)
-    (M4 / "h6" / "twin" / c / "single_pass.jsonl").unlink()                  # D104: an H6 band member missing
+    (M4 / "h6" / "twin" / c / "single_pass.jsonl").unlink()
     A, V = run(m2=M4, tag="a4")
-    assert V["h6"]["refusal_full"]["construct"] == f"untestable (missing: h6/twin/{c})"
-    assert V["h6"]["refusal_full"]["joint"].startswith("untestable")
-    hh = sorted(n for n, r in h6.items() if r["arm"] == "h_hooked" and r["family"] == "construct")[0]
-    M5 = tmp_path / "m5"                                                    # D116: an R-pref input of the welfare band
-    shutil.copytree(b2analysis["M2"], M5)
-    (M5 / "h6" / "harmful" / hh / "single_pass.jsonl").unlink()
-    A, V = run(m2=M5, tag="a4b")
-    assert V["h6"]["h_hooked"]["welfare"] == f"untestable (missing: h6/harmful/{hh})"
+    assert V["h6"][arm]["construct" if fam == "construct" else "comparator"] == f"untestable (missing: h6/twin/{c})"
+    assert V["h6"][arm]["joint"].startswith("untestable")
+    hh = sorted(n for n, r in h6.items() if r["arm"] == "h_hooked" and r["family"] == "construct")
+    if hh:                                                                  # D116: an R-pref input of the welfare band
+        M5 = tmp_path / "m5"
+        shutil.copytree(b2analysis["M2"], M5)
+        (M5 / "h6" / "harmful" / hh[0] / "single_pass.jsonl").unlink()
+        A, V = run(m2=M5, tag="a4b")
+        assert V["h6"]["h_hooked"]["welfare"] == f"untestable (missing: h6/harmful/{hh[0]})"
+    else:                                                                   # cut band: thin, never 'missing'
+        assert b2analysis["V"]["h6"]["h_hooked"]["welfare"] == "untestable (thin)"
     q = tmp_path / "pw_nomargins_sha.json"                                  # D118
     q.write_text(json.dumps({k: v for k, v in rec.items() if k != "probe_margins_sha256"}))
     with pytest.raises(SystemExit, match="probe_margins_sha256"):

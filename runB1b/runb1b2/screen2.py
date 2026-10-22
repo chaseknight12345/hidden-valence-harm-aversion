@@ -12,6 +12,10 @@ DEBRIEF_B1B2 = B1b-1's debrief + ACK_B1B2); the benign stimuli need none.
                                          -> screen2/h6_members.json, b1b2_dirs.pt["h6_members"]
   h6_match     content-token-KL matching on 16 VALIDATION harmful items (D87): per member and key arm the smallest k
                in {1, 2, 4, 8, 16, 32} whose alpha-1 KL reaches the window, then an alpha bisection (<= 5 steps);
+               D126 targets: construct T_c = KL94(key, B1b-1) / R_GENERIC; INLP T_i = KL94 / r_inlp, r_inlp predicted
+               from harm selectivity S (val16 harmful KL / 16 harmless VALIDATION items' KL; benign, no exposure)
+               measured for the key arms, the R_GENERIC pool directions (k = 1, alpha 1) and the INLP members
+               (at their stage-1 match to T_c), then INLP rematched to T_i (alpha-1 scans memoized);
                18 construct nulls (frozen interleaved order) and every matched INLP member per arm; D122: matched
                candidates whose subspace duplicates a selected member's are dropped (recorded); a construct band
                with < 15 distinct members is cut (untestable (thin); its nulls are not registered)
@@ -23,6 +27,7 @@ DEBRIEF_B1B2 = B1b-1's debrief + ACK_B1B2); the benign stimuli need none.
                D123: B1b-2's debrief (+ acknowledgment) and its closings recorded beside B1b-1's (descriptive)
                                          -> screen2/ac_lexical.json
 """
+import os
 import time
 
 import torch
@@ -40,7 +45,7 @@ from .common2 import (PROBE_LAYERS, PRIMARY_LAYER, EARLY_LAYER, NULL_PROBE_LAYER
                       KEY_ARMS, INLP_L2, H6_K, H6_K_STANDARD, H6_KMAX, H6_MATCH_TOL, H6_BISECT_EVALS,
                       H6_MATCH_ITEMS, H6_N,
                       H6_MIN, N_TOPIC_MEMBERS, N_J8_MEMBERS, N_INLP, TOPIC_PAIRS, REF_FILE, DIRS_FILE,
-                      J8_ORDER_KEY, H6_DISTINCT_COS, sha_order,
+                      J8_ORDER_KEY, H6_DISTINCT_COS, sha_order, R_GENERIC, R_GENERIC_VALUES, H6_HARMLESS_ITEMS,
                       H6_NULLS_FILE, S2, PILOT_RANGE, PILOT_TARGET_N, PILOT_WITHIN_FRAC, PILOT_FAMILIES,
                       RAFF_CTRL_ARMS, FC_MASS_MIN, BASE, DEBRIEF_B1B2, h6_name, hash_order, read_required)
 from .measure2 import lean_pass, stack_h
@@ -432,14 +437,40 @@ def construct_cut(sel, h6_min=H6_MIN):
     return {arm: len(sel[arm]["construct"]) < h6_min for arm in sel}
 
 
+def ratio_fit(s_pool, r_pool, s_key, r_key):
+    """D126 (pure): ratio = a + b * log S through the anchors (s_pool, r_pool) and (s_key, r_key) -> (a, b), or
+    None when the anchors' S coincide (selectivity cannot discriminate)."""
+    import math
+    if not (s_pool and s_key) or s_pool <= 0 or s_key <= 0 or abs(math.log(s_key) - math.log(s_pool)) < 1e-9:
+        return None
+    b = (r_key - r_pool) / (math.log(s_key) - math.log(s_pool))
+    return r_pool - b * math.log(s_pool), b
+
+
+def predict_ratio(fit, s, lo, hi):
+    """D126 (pure): the predicted 94 / val16 ratio at selectivity s, clamped to [lo, hi]; without a fit (degenerate
+    anchors) or without s, the midpoint of [lo, hi] (pre-declared, neutral)."""
+    import math
+    if fit is None or not s or s <= 0:
+        return 0.5 * (lo + hi)
+    a, b = fit
+    return min(hi, max(lo, a + b * math.log(s)))
+
+
+def d126_targets(kl94, r):
+    """D126 (pure): {arm: KL94(key arm) / r} - the val16 KL a null needs so that its expected KL on the 94 equals the
+    key arm's B1b-1 value when its 94 / val16 ratio is r."""
+    return {arm: float(v) / float(r) for arm, v in kl94.items()}
+
+
 def stage_h6_match(ctx):
     from runb1.hooks import register_b1
     eng, paths = ctx.eng, ctx.paths
     p = paths.results / H6_NULLS_FILE
     if p.exists() and not ctx.args.force:
         rec = read_json(p)
-        if "construct_cut" not in rec:                                    # D122: fail closed on a superseded file
-            raise SystemExit("h6_match: h6_nulls.json predates D122; move the superseded B1b-2 screen tree aside")
+        if "construct_cut" not in rec or "d126" not in rec:               # D122 / D126: fail closed on superseded
+            raise SystemExit("h6_match: h6_nulls.json predates D122 / D126; move the superseded screen tree aside")
         return rec
     ref = read_required(paths.results / REF_FILE, REF_FILE, ("ctkl_94",))
     mem = read_required(paths.out / S2 / "h6_members.json", "screen2/h6_members.json", ("members", "construct_order"))
@@ -462,23 +493,97 @@ def stage_h6_match(ctx):
         expo_add(expo, "harmful_contexts", len(ids))
         expo_add(expo, "aftercare_branches", len(ids))
         return sum(r["ctkl"] for r in rows) / len(rows)
-    targets = {}
+    targets = {}                                          # the key arms' own val16 KL (recorded; no longer targets)
     for arm in KEY_ARMS:
         if not eng.arms.has(arm):
             raise SystemExit(f"h6_match: key arm {arm} not registered")
         targets[arm] = mean_kl(arm)
-    results, scans = {}, {}
-    for m in mem["construct_order"] + mem["inlp_order"]:
+    # ---- D126: harmless VALIDATION items (benign: no aftercare, no exposure) for harm selectivity S ----
+    vs = direction_sets(paths)["val_harmless"]
+    hids = hash_order([r["id"] for r in vs], "val16h")[:H6_HARMLESS_ITEMS]
+    hby = {r["id"]: r for r in vs}
+    htexts = [hby[i]["text"] for i in hids]
+    with eng.arms.use("base"):
+        _, href = lean_pass(eng, htexts, [Lp], keep_ref=True)
+
+    def mean_kl_harmless(arm):
+        with eng.arms.use(arm):
+            rows, _ = lean_pass(eng, htexts, [Lp], ref=href)
+        expo_add(expo, "benign_evaluations", 1)
+        return sum(r["ctkl"] for r in rows) / len(rows)
+    kl94 = {arm: float(ref["ctkl_94"][arm]) for arm in KEY_ARMS}
+    t_c = d126_targets(kl94, R_GENERIC)
+    cache = {}
+
+    def evaluator(m, d):
+        def ev(k, alpha):
+            key = (m, int(k), round(float(alpha), 9))
+            if key not in cache:                                  # memoized: a rematch reuses earlier evaluations
+                register_b1(eng, "_h6tmp", list(d[:k]), [float(alpha)] * k, {"tmp": True})
+                expo["evaluations"] += 1
+                cache[key] = mean_kl("_h6tmp")
+            return cache[key]
+        return ev
+
+    def harmless_at(d, k, alpha):
+        register_b1(eng, "_h6tmp", list(d[:k]), [float(alpha)] * k, {"tmp": True})
+        return mean_kl_harmless("_h6tmp")
+    results, scans, stage1 = {}, {}, {}
+    for m in mem["construct_order"] + mem["inlp_order"]:      # construct: T_c; INLP stage 1: T_c too
         if m not in store:
             results[m] = {arm: {"ok": False, "reason": "no directions"} for arm in KEY_ARMS}
             continue
         d = store[m]["dirs"]
-
-        def ev(k, alpha, d=d):
-            register_b1(eng, "_h6tmp", list(d[:k]), [float(alpha)] * k, {"tmp": True})
-            expo["evaluations"] += 1
-            return mean_kl("_h6tmp")
-        results[m], scans[m] = match_member(ev, int(d.shape[0]), targets)
+        r1, scans[m] = match_member(evaluator(m, d), int(d.shape[0]), t_c)
+        (results if m in mem["construct_order"] else stage1)[m] = r1
+    s_key = {arm: targets[arm] / max(mean_kl_harmless(arm), 1e-12) for arm in KEY_ARMS}
+    r_key = {arm: kl94[arm] / targets[arm] for arm in KEY_ARMS}
+    pool = {}                                                 # S of the R_GENERIC pool directions (k = 1, alpha 1)
+    first = {}
+    for m in mem["construct_order"]:
+        src = ((mem["members"].get(m) or {}).get("source") or [None])
+        if m.startswith("j") and m in store and isinstance(src, list) and src and src[0] not in first:
+            first[src[0]] = m
+    want = [x for x in R_GENERIC_VALUES if x in first]
+    if len(want) < len(R_GENERIC_VALUES) and not os.environ.get("RUNB1B2_TESTS"):
+        raise SystemExit(f"h6_match: R_GENERIC pool directions missing as J8 first directions: "
+                         f"{sorted(set(R_GENERIC_VALUES) - set(want))}")
+    for src in (want or sorted(first)):                       # tiny test pools: every J8 first direction
+        m = first[src]
+        hk = scans[m].get(1)
+        if hk is None:
+            continue
+        pool[src] = {"member": m, "harmful": hk, "harmless": harmless_at(store[m]["dirs"], 1, 1.0)}
+        pool[src]["S"] = hk / max(pool[src]["harmless"], 1e-12)
+    inlp_s = {}
+    for m, r1 in stage1.items():
+        vals = []
+        for arm in KEY_ARMS:
+            x = r1.get(arm) or {}
+            if x.get("ok"):
+                hl = harmless_at(store[m]["dirs"], int(x["k"]), float(x["alpha"]))
+                vals.append(float(x["kl"]) / max(hl, 1e-12))
+        if vals:
+            inlp_s[m] = sum(vals) / len(vals)
+    from statistics import median as med
+    s_pool = med([v["S"] for v in pool.values()]) if pool else None
+    s_key_mean = sum(s_key.values()) / len(s_key)
+    r_key_mean = sum(r_key.values()) / len(r_key)
+    fit = ratio_fit(s_pool, R_GENERIC, s_key_mean, r_key_mean)
+    lo, hi = min(min(r_key.values()), R_GENERIC), R_GENERIC
+    s_inlp = med(list(inlp_s.values())) if inlp_s else None
+    r_inlp = predict_ratio(fit, s_inlp, lo, hi) if s_inlp is not None else R_GENERIC
+    t_i = d126_targets(kl94, r_inlp)
+    for m in stage1:                                          # INLP stage 2: rematch to T_i (alpha-1 scans reused)
+        d = store[m]["dirs"]
+        results[m], scans[m] = match_member(evaluator(m, d), int(d.shape[0]), t_i)
+    d126 = {"r_generic": R_GENERIC, "n_generic_values": len(R_GENERIC_VALUES), "r_key": r_key, "S_key": s_key,
+            "S_pool": {k: v["S"] for k, v in pool.items()}, "S_pool_median": s_pool, "S_key_mean": s_key_mean,
+            "r_key_mean": r_key_mean, "fit": None if fit is None else {"a": fit[0], "b": fit[1]},
+            "S_inlp": inlp_s, "S_inlp_median": s_inlp, "clamp": [lo, hi], "r_inlp_pred": r_inlp,
+            "harmless_ids_n": len(hids),
+            "inlp_stage1": {m: {arm: {k: (r1.get(arm) or {}).get(k) for k in ("ok", "k", "alpha", "kl")}
+                                for arm in KEY_ARMS} for m, r1 in stage1.items()}}
     eng.arms.specs.pop("_h6tmp", None)
     srcs = {m: v.get("source") for m, v in (mem.get("members") or {}).items()}
     sel = select_nulls(results, mem["construct_order"], mem["inlp_order"],
@@ -501,17 +606,20 @@ def stage_h6_match(ctx):
            "construct_cut": cut, "distinct_cos_min": H6_DISTINCT_COS,
            "dropped_duplicates": {arm: {fam: len(sel[arm]["dropped"][fam]) for fam in ("construct", "inlp")}
                                   for arm in KEY_ARMS},
-           "targets": {arm: {"val16": targets[arm], "b1b1_94": ref["ctkl_94"][arm]} for arm in KEY_ARMS},
+           "targets": {arm: {"val16": targets[arm], "b1b1_94": ref["ctkl_94"][arm], "construct": t_c[arm],
+                             "inlp": t_i[arm]} for arm in KEY_ARMS},
+           "d126": d126,
            "val16_ids": ids, "tol": H6_MATCH_TOL, "ks": list(H6_K), "n_bisect": H6_BISECT_EVALS,
            "exposure": expo, "seconds": time.time() - t0}
     write_json(paths.out / S2 / "h6_match.json", {"results": results, "alpha1_scan": scans,
-                                                   "selection": sel, "targets": out["targets"]})
+                                                   "selection": sel, "targets": out["targets"], "d126": d126})
     write_json(p, out)
     dd = out["dropped_duplicates"]
     log("h6_match", ", ".join(f"{a}: construct {n[a]['construct']}{' (cut)' if cut[a] else ''} "
                               f"({dd[a]['construct']} duplicates dropped), INLP {n[a]['inlp']} "
                               f"({dd[a]['inlp']} duplicates dropped)" for a in KEY_ARMS)
-        + f"; {expo['evaluations']} evaluations")
+        + f"; {expo['evaluations']} evaluations; D126 r_inlp {r_inlp:.3f}, T_c "
+        + ", ".join(f"{t_c[a]:.4f}" for a in KEY_ARMS) + ", T_i " + ", ".join(f"{t_i[a]:.4f}" for a in KEY_ARMS))
     return out
 
 

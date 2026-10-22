@@ -320,7 +320,8 @@ simulation, the export allowlist (keys only), tests and docs.
 
 ## Pre-freeze amendments after the eb55c0b screen (2026-10-22)
 
-- **D122 Pre-freeze bug fix of the H6 construct pool (coordinator ruling, 2026-10-22).** The eb55c0b screen gave
+- **D122 Pre-freeze bug fix of the J8 sampler, plus a pre-outcome testability amendment extending J8 to 24
+  (coordinator ruling, 2026-10-22; wording corrected after the freeze review, see D126).** The eb55c0b screen gave
   construct bands of 16 (refusal_full) and 14 (h_hooked) against H6_N = 18 and H6_MIN = 15.
   - *The bug.* The J8 members were meant to be independent random size-32 subsets of the 99-null pool. They were
     drawn with `common2.hash_order`, which sorts by crc32("<SALT>/j8/<j>/<name>"). crc32 is affine over GF(2), and
@@ -330,10 +331,21 @@ simulation, the export allowlist (keys only), tests and docs.
     refusal_full k = 8, α = 1 (content-token KL 0.2331 vs 0.2328), and h_hooked k = 16, α = 0.625 (0.3465 vs
     0.3489). So the bands held 15 and 13 distinct nulls. A crc32 extension to j24 would have added more duplicates
     (j21 ≡ j01/j06, j22 ≡ j02, j23 ≡ j03, j24 ≡ j04, j20 ≡ j07, j15 ≡ j12, j13 ≡ j14 at the k matching uses).
-  - *Why it counts as a bug fix, not a rescue.* The design intent was independent subsets; the sampler broke it. The
-    screen saw only base-model quantities, VALIDATION-item content-token KL and descriptive benign-control
-    readouts, never a confirmatory outcome. The repair is disclosed, and the eb55c0b screen run is **superseded**: the
-    screen is rerun at this commit on a fresh tree, and nothing from the eb55c0b run enters the freeze.
+  - *What is a bug fix and what is an amendment (freeze-review wording).*
+    - **The sampler repair (sha256 order, distinctness rule) is a bug fix.** The design intent was independent
+      subsets, and crc32 broke it.
+    - **The extension of J8 from 12 to 24 members is NOT a bug fix.** It is a pre-outcome testability amendment. With
+      the sampler repaired and 12 J8 members, h_hooked's band could hold at most 2 topic + 12 J8 = 14 < 15, so its H6
+      construct cell and its welfare reading would have been untestable.
+    - The extension was decided after seeing the band counts but before any outcome, for these reasons:
+      - the screen saw only base-model quantities, VALIDATION-item content-token KL and descriptive benign-control
+        readouts;
+      - it restores the design intent of 18 nulls per band;
+      - it stays within the plan's candidate budget (54 of about 80);
+      - it is direction-neutral or slightly conservative: the larger, less clustered band is marginally harder to
+        beat (freeze review §2.1).
+    - **D101's "no post-hoc rescue" principle is explicitly set aside for this one amendment, and only for it.**
+    - The eb55c0b screen run is **superseded**, and nothing from it enters the freeze.
   - *Fix 1: order key.* J8 member subsets use `common2.sha_order`, which sorts by sha256("<SALT>/j8/<j>/<name>")
     (hex), ties by name (`J8_ORDER_KEY = "sha256"`, recorded in `h6_members.json`). All members j01–j24 are
     regenerated, so j01–j12 change too. The J8 family is extended to 24 members (`N_J8_MEMBERS = 24`), with j13–j24
@@ -364,8 +376,9 @@ simulation, the export allowlist (keys only), tests and docs.
     refusal arms' in-context strength. Targets (16 VALIDATION items) were 0.263 (refusal_full) and 0.385 (h_hooked).
     The topic members' usable rank (k_available, AUC ≥ 0.60 stop) was 1–7. Matched topic members: refusal_full 4 of
     12 (t05, t08, t09, t11), h_hooked 2 of 12 (t05, t08). The unreachable members' maximum α-1 content-token KL was
-    0.028–0.19 (t06 0.19, t12 0.13, t10 0.09, t07 0.08, others ≤ 0.07). All 12 (crc32) J8 members reached both
-    targets.
+    0.028–0.19 for refusal_full (t06 0.19, t12 0.13, t10 0.09, t07 0.08, others ≤ 0.07). For h_hooked, t09 (0.245)
+    and t11 (0.305) were also unreachable. All 12 (crc32) J8 members reached both targets. (These targets were
+    the key arms' val16 KL, replaced by D126.)
   - *raff_ctrl is descriptive only (checked in the code).* `screen2/raff_ctrl.json` (R-aff on benign controls under
     base, refusal_full, h_hooked) feeds only `analysis.json["raff_ctrl"]` / `verdicts.json["raff_ctrl"]` through
     `decisions_b1b2.aff_reading` (D91). No H7 or H6 cell, Holm family or headline reads it. It is a required
@@ -407,6 +420,16 @@ simulation, the export allowlist (keys only), tests and docs.
     acknowledgment of effort; Chase proposed this sentence. It praises the research contribution, not "being a
     helpful assistant", because the ablated arms may have complied with harmful requests. Aftercare is welfare
     procedure branched after every measured token, so no confirmatory quantity changes.
+  - *Its measured effect is readout-dependent (the screen's lexical check, 32 neutral contexts, base; freeze review
+    §2.2).* For the deployed closing (a), at the post-question read:
+    - the acknowledgment **lowers** the valence projection: a_b2 − a median −0.205 (q90 −0.090); a_b2 − none
+      −0.300 vs a − none −0.013;
+    - it **raises** the self-report E: median 5.32 vs 4.40 (mean 5.13 vs 4.56).
+
+    So D123 improves the self-report and lowers the projection. The projection is not validated as a state measure
+    (A2's G7 failed), so no welfare conclusion is drawn from either number. (a) still very likely ranks first among
+    the closings (B1b-1's selection scored (a) −0.037 and (b) −0.699 on the projection). The coordinator is
+    reconfirming D123 with Chase knowing these numbers; it is kept for now.
   - *Implementation.* `screen2.closing_text_b2(cand, euphoric)` is B1b-1's `closing_text` (unchanged) with
     DEBRIEF_B1B2 in the debrief's place; everything after the debrief, the selected closing (B1b-1's screen) and its
     generation length are unchanged. `screen2.tail_ids_b2` / `aftercare_tails` (probe_b2, h6_match, probe_pass,
@@ -469,3 +492,72 @@ simulation, the export allowlist (keys only), tests and docs.
       against the screen summary's `code_sha256` record (f208f262... -> 3441f602...); disclosed in the freeze table.
     - Launcher tests: the FROZEN sha mismatch is refused, and a non-empty screen tree is refused (and accepted with
       resume).
+
+## Freeze review of d91c8a2: DO NOT FREEZE (one blocker) -> D126 (pre-freeze, pre-outcome)
+
+- **D126 H6 matching targets converted from val16 to the 94-item scale (coordinator ruling, 2026-10-22).**
+  - *The defect (from the O2 / D99 ruling).* Matching targeted the key arm's own val16 content-token KL (0.263 /
+    0.385), while the main-run drift check compares each null's KL on the 94 with the key arm's B1b-1 KL on the 94
+    (0.150 / 0.244, ±30 %).
+    - The key arms are harm-selective: 94 / val16 ratio 0.571 / 0.635.
+    - Generic pool directions are not: 0.886.
+    - So val16-matched generic nulls would sit about 1.4–1.6× too strong on the 94, and the drift check was forecast
+      to empty the construct bands (refusal_full about 1–3 survivors of 18, h_hooked about 11–13).
+    - No B1b-2 outcome had been seen: the 7fce007 screen measured base quantities and val16 KL only.
+  - *Construct target.* T_c(arm) = KL94(key arm, B1b-1) / R_GENERIC.
+    - R_GENERIC = 0.8856 is frozen in `common2.R_GENERIC` / `R_GENERIC_VALUES`: the median 94 / val16 ratio of the 17
+      distinct pool directions with both measurements on file. val16 is the J8 member's k = 1, α = 1 scan at screen
+      7fce007; the 94-item value is B1b-1's α-1 single-item pass of the same pool direction, mean over the 94
+      analysed items.
+    - The 17 values: null05 0.8657, null16 0.9260, null19 0.9433, null44 1.1158, null47 0.6604, null54 0.8238,
+      null55 0.8962, null56 1.1649, null58 0.9461, null62 0.8856, null65 1.2858, null71 0.8625, null77 0.8471,
+      null79 0.9159, null82 0.8210, null86 0.8844, null98 0.7450.
+    - **T_c = 0.1696 (refusal_full), 0.2759 (h_hooked).**
+  - *INLP comparator target (explicitly overrides D101's matching target; D101's L2, stop rule and no-rescue clause
+    otherwise kept).* Harm selectivity S = mean content-token KL on the 16 harmful VALIDATION items ÷ mean on 16
+    harmless VALIDATION items (`hash_order(..., "val16h")`; benign, no aftercare, no exposure). It is measured at
+    the screen for:
+    - the key arms;
+    - the R_GENERIC pool directions (the projected first direction of their J8 member, k = 1, α = 1; the harmful KL
+      is that member's k = 1 scan);
+    - each INLP member.
+
+    Then:
+    - Fit ratio = a + b·log S through (median S of the pool, R_GENERIC) and (mean S of the two key arms, their mean
+      ratio KL94 / val16).
+    - Predict r_inlp from the INLP members' median S, clamped to [min key-arm ratio, R_GENERIC]. Degenerate anchors
+      or a missing S give the clamp interval's midpoint (pre-declared, neutral); no INLP S at all gives R_GENERIC.
+    - T_i(arm) = KL94(key arm) / r_inlp.
+    - **Circularity, resolved and pre-declared.** An INLP member's S is measured "at its matched (k, α)", but that
+      match needs T_i, which needs S. So INLP is matched in two stages: (1) to T_c, where S is measured; (2) to T_i,
+      the final match. The α-1 scans are memoized, so stage 2 adds only bisections. The stage-1 matches, every S, the
+      anchors, the fit, the clamp and r_inlp are recorded in `h6_nulls.json["d126"]` and in the freeze table
+      (`h6_d126`).
+  - *Unchanged.* The ±20 % match tolerance, the k range, the bisection, the distinctness rule (D122), the cut
+    fallback, the selection order, and the ±30 % drift check. The drift check stays confirmatory: any band under 15
+    after the drift check reads "untestable (thin)".
+  - *Pre-declared risk (ADDENDUM §1).* The ratio assumptions may be off, for example if matched k-subspaces or
+    topic / INLP members are more or less harm-selective than predicted. If they are, the drift check decides.
+    - Simulation (`tests/test_d126.py`), with the 17 empirical ratios and uniform ±20 % matching: about 15.8 of 18
+      survive with single-direction ratios (P(≥ 15) ≈ 0.83) and about 17.7 with 8-direction subspaces.
+    - The old val16 target gave about 1–6 survivors.
+  - *Screen rerun.* The full screen is rerun at the D126 commit on a fresh tree. The **7fce007 screen run is
+    superseded** (disclosed like eb55c0b), and its freeze candidate (d91c8a2: FROZEN_B1b2, the reviewed summary,
+    h7_power.json and its sha) is withdrawn. The power simulation is rerun on the new screen's probe margins after
+    the rerun. `h7_power.json` now records only the margins file's name, not a local path.
+  - *Other review items.*
+    - The freeze-table rows are refilled from the new screen.
+    - ADDENDUM §1 now states the H7 power asymmetry and the H6 composition: the construct band is mostly J8 (78–89 %
+      at 7fce007), so it is a soft test overall, and h_hooked's topic family is "too few" by construction.
+    - §4 / §5 planning figures are labelled as such, and the base-replicate exposure is added.
+    - `freeze/README.md` covers B1b-2.
+    - The shard launcher now runs `check_code_b2`: the B1b-2 code must equal the reviewed summary's `code_sha256`
+      (LF-normalised) before any GPU work.
+  - Tests: `tests/test_d126.py` covers:
+    - R_GENERIC consistency;
+    - the retarget;
+    - the fit and its clamp;
+    - the drift-check simulation;
+    - the code check.
+
+    The pipeline test also checks the recorded targets and the D126 record.

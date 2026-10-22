@@ -96,7 +96,7 @@ def test_shard_b2_dry_run(tmp_path, shard):
     ws, w, stub = make_w2(tmp_path)
     _freeze_files(w)
     p, lines = run_script(tmp_path, ws, w, stub, "b1b2_shard.sh", {"SHARD": shard})
-    assert stages2(lines) == ["manifest_check_b2", "check_b1b1", "seed_shard_b2", "run_shard_b2"], \
+    assert stages2(lines) == ["check_code_b2", "manifest_check_b2", "check_b1b1", "seed_shard_b2", "run_shard_b2"], \
         (p.stdout[-2000:], p.stderr[-2000:])
     assert any("--freeze-file" in ln for ln in lines if " seed_shard_b2 " in ln)
     assert f"SHARD {shard} DONE" in progress(w, f"b2/shards/{shard}")
