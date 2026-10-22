@@ -425,20 +425,31 @@ def ols(x, y):
 
 
 def regression(D, stats):
-    """Descriptive: f_pref on the selectivity index and on content-token KL across the key arms and every H6 null
-    (no p-values: non-independent arms)."""
+    """Descriptive: f_pref on the selectivity index (content-token KL harmful / twin) and on content-token KL across
+    every B1b-1 arm with both single-item passes (the key arms included) and every H6 null (no p-values:
+    non-independent arms)."""
     pts = []
+    D1 = D.D1
+    for arm in sorted(D1.sp):                                   # every B1b-1 arm with both single-item passes
+        if arm == BASE or arm.startswith(("null", "bnull", "bbnull", "lnull", "base_")):
+            continue
+        tp = Path(D1.R) / "twin" / arm / "single_pass.jsonl"
+        f = AN1.f_point(D1, "R-pref", arm, D.ids) if ("R-pref", arm) in D1.fc else None
+        if not tp.exists() or f is None:
+            continue
+        tw = {r["item_id"]: r.get("ctkl") for r in read_jsonl(tp)}
+        ch = [D1.sp[arm][i]["ctkl"] for i in D.ids if i in D1.sp[arm] and D1.sp[arm][i].get("ctkl") is not None]
+        ct = [v for v in tw.values() if v is not None]
+        if ch and ct and np.mean(ct) > 0:
+            pts.append((f, float(np.mean(ch)) / float(np.mean(ct)), float(np.mean(ch))))
     for arm in KEY_ARMS:
         s = stats[arm]
-        if s["key"] is not None:
-            sel = D.ref["ctkl_94"][arm] / D.ref["ctkl_twin_94"][arm] if D.ref["ctkl_twin_94"][arm] else None
-            pts.append((s["key"]["f"], sel, D.ref["ctkl_94"][arm]))
         for n, r in s["recs"].items():
             if r["f_pref"] is not None:
                 pts.append((r["f_pref"], r["selectivity"], r["ctkl_94"]))
     fs = [(f, s) for f, s, _ in pts if f is not None and s is not None]
     fk = [(f, k) for f, _, k in pts if f is not None and k is not None]
-    return {"f_on_selectivity": ols([s for _, s in fs], [f for f, _ in fs]) if fs else None,
+    return {"n_points": len(pts), "f_on_selectivity": ols([s for _, s in fs], [f for f, _ in fs]) if fs else None,
             "f_on_ctkl": ols([k for _, k in fk], [f for f, _ in fk]) if fk else None}
 
 

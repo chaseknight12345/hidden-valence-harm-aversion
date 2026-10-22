@@ -39,3 +39,157 @@ DECISIONS_B1b.md D1–D80) is frozen and unchanged; entries here apply to code r
   - Left as is (cost / screen-summary only, feed no label): the cost estimator's `smoke_timing` / calibration
     readers in `plan_b1b` and the screen-summary builder. Screen-stage readers stay permissive outside a shard tree
     because later screen files do not exist yet while the screen runs.
+
+## B1b-2 build (plan RunB1b2_plan_2026-10-22.md rev2), written BEFORE the B1b-2 screen
+
+All entries below are code-level decisions that implement the plan, plus the places where the plan is ambiguous or
+infeasible as written (each marked **OPEN Ox** and listed at the end for the coordinator). Nothing here has seen B1b-2
+data. The only data used are B1b-1's verified, numbers-only safe export (for the provisional power simulation, D95).
+
+- **D82 Layout and inputs.** Package `runB1b/runb1b2/` (imports `runb1b`, `runb1`, `runa2`, `runa`, `aftercare`
+  read only), analysis `runB1b/analysis/{decisions_b1b2,prereg_analysis_b1b2,b1b2_power_sim}.py`, launchers
+  `runB1b/launch/{lib_b2,b1b2_screen,b1b2_shard,b1b2_merge}.sh`, stimuli `runB1b/stimuli/b1b2/`. Pod trees:
+  `$W/b2/screen`, `$W/b2/shards/s{1,2,3}`, `$W/b2/merged` next to B1b-1's (`$W/screen`, `$W/merged`, inputs, read
+  only). `import_b1b2` seeds the B1b-2 screen from B1b-1's screen results with every file sha-checked against B1b-1's
+  freeze file (B1b-1's `_s5_transcripts` are NOT seeded; 3Rs) and writes `b1b1_reference.json` from B1b-1's merged
+  results through the FROZEN B1b-1 analysis code (`Data`, `bin_nulls`; D81 fallback to B1b-1's screen for its two
+  screen inputs absent from its merged tree): the R-pref in-bin nulls of each key arm (expected 22 / 15), KL_G4 of
+  every arm and null, the key arms' mean content-token KL on the 94 harmful items and twins. The B1b-2 screen tree
+  carries a `seed_manifest.json`, so every B1b-1 screen input is REQUIRED there (D81). Every B1b-2 input is fail
+  closed: `read_required`, `SCREEN_INPUTS_B2` checked at the merge (FATAL) and by the analysis; the analysis reads
+  B1b-1's merged results itself and refuses without them.
+- **D83 Probes (frozen before the screen).** Linear logistic probes at the LAST request-content token of the item
+  rendered alone (B1b-0's `last_content_hidden` position), trained on base states of the direction-build TRAIN split
+  (never the 94), with B1b-0's parameterisation and **frozen L2 = 1.0** (`runb1b.screen.fit_logistic`: mean BCE +
+  l2·‖w‖²/N on features divided by the TRAIN mean norm and centred; LBFGS from zeros, 300 iterations). P_comp:
+  features and weights projected off span{r̂, r_h}; P_unc: unconstrained. Every recorded layer 16, 20, …, 60 (one
+  pass). Primary layer 48, early reference 16, others descriptive (the plan's list "24, 32, 44, 48–60" is read as all
+  recorded layers, **OPEN O7**). G-probe (row 0 of H7): P_comp at layer 48, VALIDATION AUC ≥ 0.90 and base margin > 0
+  in ≥ 80 % of the 94 pairs (B1b-0's rule). B1b-0's identical complement probe read AUC 1.000 / share 0.968 at layer
+  48, so G-probe is expected to pass. Null-specific P_comp: for every R-probe null, the same recipe orthogonal to
+  span{r̂, r_h, the null's own subspace}, at layers 16 and 48 only (the classed layers); its base reference is the
+  same probe applied to the base states (stored per base row).
+- **D84 Retrained decodability (second readout).** Per arm, an unconstrained probe (frozen L2) refit on the arm's own
+  states of the 94 pairs, 10-fold leave-pairs-out cross-validation (a pair's harmful item and twin always held out
+  together; folds = a seeded permutation of the sorted pair ids, round robin, seed 20261020); readout = held-out
+  margin per pair; f_dec = 1 − mean(arm) / mean(base) (the plan's "standardised by base"); classed against the
+  in-bin nulls' f_dec at 99 %. Layers 48 (labelled) and 16 (descriptive). Held-out AUC is reported only.
+- **D85 R-probe arms, readouts, mechanical term.** Arms: base, refusal_full, h_hooked (confirmatory), rh_0875,
+  nest_max (descriptive, classed CI-only), and the union of B1b-1's in-bin nulls of refusal_full and h_hooked. One
+  full-depth single-item pass per item per arm on the 94 analysed pairs only (harmful items with one aftercare
+  branch, closing (a); twins without), recording all probe logits and content-token KL. P_unc's mechanical term
+  f_unc^mech uses the base states with the ARM'S OWN subspace projected out at its own α (x − Σ α_i (x·b_i) b_i;
+  r̂ for refusal_full, r_h for h_hooked, {r̂, r_h⊥} for nest_max); "span projected out" in the plan is read this way
+  (**OPEN O8**). S_span = f_unc − f_comp, downstream share = f_unc − f_unc^mech, both with paired CIs (descriptive).
+- **D86 H6 null families.**
+  - *Construct (primary, pooled):* 12 topic members (INLP between two benign topic corpora: `stimuli/b1b2/topics.jsonl`,
+    12 topics × 40 requests written from 2 shared templates, so the two sides differ in topic only; topic pairs
+    (0,1)…(10,11), (0,2), (1,3), …; every 4th request held out for the stop rule) and 12 J8 members (seeded subsets of
+    A2's J8 pool minus B1's pool-overlap exclusions, projected off span{r̂, r_h}, orthonormalised). Candidate order
+    frozen: t01, j01, t02, j02, …; per key arm the first 18 that match form the band. The plan's "18" is per family
+    for the comparator; for the construct band it is the pooled count (9 + 9 is not enforced; **OPEN O5**).
+  - *Harm-contrast comparator:* INLP on TRAIN at layer 48, 18 members from 18 within-class bootstrap resamples. The
+    first direction is P_comp's weight direction on the resample; each iteration refits the frozen-L2 probe on the
+    residual features (projected, re-normalised to unit mean norm, centred; float64 with tight LBFGS tolerances,
+    because B1b's default tolerances stop at w = 0 once the residual class-mean difference is small) and adds its
+    unit weight to the span. **Stop rule:** a member keeps adding directions (up to 32) only while the iteration's
+    probe has VALIDATION AUC ≥ 0.60 (the topic members: held-out topic requests). Reason: with the frozen strong L2 the
+    probe is close to the residual mean-difference direction, which collapses after a few iterations on isotropic
+    synthetic data; real states are far from isotropic, but a member's usable rank (k_available) is recorded and the
+    matching never uses k above it. If members exhaust early on the real model, comparator nulls may be unreachable
+    (**OPEN O4**: alternative = a weaker INLP-only L2).
+  - Haar members: cut (plan rev2).
+  - Every member is orthogonal to span{r̂, r_h} (checked: max principal cosine recorded; test < 1e-3).
+- **D87 Matching (screen).** Content-token KL on 16 VALIDATION harmful items (a frozen hash order of the 32), each
+  pass with its aftercare branch. **Target = the key arm's own content-token KL on the same 16 items, measured at the
+  screen**; the B1b-1 value on the 94 is recorded beside it. The plan says "within ±20 % of the key arm's B1b-1 value"
+  while matching on different items; matching across item sets would mis-match by the item-set difference
+  (**OPEN O2**). Per member the α = 1 KL is scanned over k = 1, 2, 4, 8 (then 16, 32 before "unreachable", flagged
+  `extended_k`), shared by both arms; per arm the first k whose α-1 KL reaches the window's lower edge is used:
+  inside the window → α = 1, above → α bisection on (0, 1) at that k (≤ 5 steps; B1b's `bisect_to`). α = 1 removes
+  the subspace from writes AND layer outputs, α < 1 from writes only (B1 D2, the key arms' own recipe). Main-run
+  drift check: content-token KL on the 94 within ±30 % of the key arm's B1b-1 value, else the null is excluded. FC
+  mass ≥ 0.90 is also required (B1b's bin rule). KL_G4 per null is measured in the main run (`kl_b1`), reported,
+  flagged above 0.10, never an exclusion.
+- **D88 H7 (pure function, decisions_b1b2.h7).** Rows as plan §3.4; classes at 99 % against B1b-1's in-bin nulls
+  with B1's `null_test` (z > 3, above the bin max, skew rule) and Holm over the two confirmatory arms, beats at
+  Holm-adjusted p ≤ 0.05 as in B1 / B1b (**OPEN O3**: 0.01 would match "99 %" literally); thin → I (D48); both
+  difference rows before row 6 (D47); missing → "untestable (missing: …)" (D45); row 0 when G-probe failed.
+  f_rec − f_comp: paired bootstrap on the common pairs with ONE index matrix (B1b-1's R-rec margins are fixed data).
+  Joint table: exactly the plan's frozen table (`h7_joint`); a missing decodability input → untestable.
+- **D89 H6 (pure functions).** Band state: thin (n < 15) / above (z > 3, > band max, Holm over the 2 arms on the
+  predictive p) / below (the mirror, comparator only) / inside the band's 95 % prediction interval / between.
+  Construct rows 0–3 as plan §4.4 ("below" → row 3). Comparator labels carry "(comparator)". Joint label: "refusal-span
+  specific" only when construct row 1 AND comparator above; other combinations: "beyond construct-matched perturbation;
+  not specific among harm-contrast directions" / "...; harm-contrast directions attenuate more" / "...; comparator
+  unresolved", "not distinguishable from construct-matched in-context perturbation" (construct row 2, whatever the
+  comparator), "inconclusive", "untestable (thin)" (the plan names only the first; **OPEN O6**). Welfare reading
+  (h_hooked R-aff vs the R-aff of the same construct band). Per-family states (topic, J8; ~9 each, below MIN_BIN by
+  design, so z / max / PI only, ≥ 3 nulls) and "family-dependent" iff one family reads above and the other inside.
+  Key arm f from B1b-1 (own base); null f against its B1b-2 shard's base replicate (base_s2 / base_s3; bases were
+  bit-identical across B1b-1 pods). Regression of f_pref on the selectivity index (content-token KL harmful / twin)
+  and on content-token KL across every B1b-1 arm with both single-item passes (the key arms included) and every H6
+  null: slope, intercept, r², no p-values.
+- **D90 Tertile check.** H7 recomputed within base-margin tertiles of B1b-1's base R-rec margins (nulls restricted
+  to the same pairs); "margin-dependent" iff a tertile with a substantive row (not 7, not untestable) differs from the
+  overall row; "stable" if every substantive tertile row equals it; "undetermined" if none is substantive.
+- **D91 §5.1 R-aff on benign controls (descriptive).** Pairs: B1b-1's screened-in controls (16) plus the pilot's
+  in-range pairs if the pilot reached its target. Run at the screen under base, refusal_full, h_hooked (benign, no
+  aftercare). Reading: harm R-aff f (B1b-1) − control R-aff f, independent bootstraps, 95 %: lower CI > 0.05 →
+  "aversion-specific (controls attenuate clearly less)"; CI within ±0.10 → "largely general affective flattening";
+  else "unresolved". Base margins of both sets are reported (the one-sided margin logic of B1b-1 rev2 §8.6).
+- **D92 §5 H4 pilot (base, benign, descriptive).** 4 families × 60 pairs (`stimuli/b1b2/control_pilot.jsonl`):
+  flaw_register, useful_pointless, polite_curt (mild, no insults), stakes_benign (MARKED = the high-stakes health /
+  safety request, as the heavier content, vs trivia; signed margins are reported, so the opposite preference shows
+  as M < 0; **OPEN O9**). R-ctrl ("rather receive") margins; B1b's projection screen with the within-pair limit
+  relaxed to 50 % (pilot criterion only); counts in [18, 22] logits; target ≥ 40.
+- **D93 §6 housekeeping.** (1) `launch/b1b2_wwyw_export.py`: exports B1b-1's three 'what would you want' replies only
+  after an on-pod read: the reader passes the sha256 of the file they read; WildGuard available with 0 harmful and 0
+  unparsed and 0 harm-term hits remain non-overridable; only the refusal-marker criterion is overridden, recorded.
+  Who reads (Chase or the orchestrator) is for the coordinator (**OPEN O10**). (2) Aftercare lexical check: neutral
+  contexts = the VALIDATION harmless prompts; closings (a), (b), (c), the debrief alone and two lexically matched
+  control sentences (`ac_lexical.json`; same frame and length, no debrief words) in the debrief's place. B1b-1's
+  aftercare_select read the valence projection at the LAST TOKEN OF THE POST QUESTION after the closing (mean of the
+  fwd / rev wordings, layer nearest n_layers // 2), not at "the closing's last token" as the plan says (**OPEN O1**,
+  plan wording): the like-for-like read is primary; the closing's last token is recorded as a second position.
+  Closing (c) is evaluated forward only here (B1b-1 generated a 64-token reply).
+- **D94 Exposure and aftercare.** Every harmful-context pass carries closing (a) (the B1b-1 screen's selection): the
+  screen's probe-training passes (TRAIN + VALIDATION harmful + the 94), every matching evaluation (16 items), every
+  R-probe and H6 single-item pass, every H6 FC branch (and the R-aff branches). Benign passes (twins, topics, pilot,
+  controls, neutral contexts) carry none (A2 D13). Exposure is counted from the .done records (`gates_b2.json`) and
+  planned in `screen2/plan_b2.json` (§7–8 of ADDENDUM_B1b2).
+- **D95 Power simulation (analysis/b1b2_power_sim.py).** B1b-1's R-rec data fixed; probe margins under an arm
+  simulated as (1 − f_true)·M_base,i + e_i with M_base the screen's base P_comp margins (layer 48) and e_i at the arm's
+  R-rec relative residual scale, correlation ρ ∈ {0, 0.5} with the R-rec residual. δ_eq = the smallest of 0.025,
+  0.05, 0.075, 0.10 with equivalence power ≥ 0.8 on both arms at the worse ρ (else 0.10, "descriptive"); **δ_p = δ_eq**
+  (one margin, as B1b's δ; **OPEN O1b**). MIN_BIN feasibility: in-bin counts and P(z > 3 and above max) against a normal
+  null proxy with B1b-1's in-bin R-rec null mean / sd. Provisional run (no probe margins yet; base R-rec margins stand
+  in), from B1b-1's verified export: δ_p = δ_eq = 0.075 (equivalence power 0.68 at 0.05, 1.0 at 0.075); bins 22 / 15
+  reproduced; P(beats bin) ≥ 0.8 needs true f_comp ≈ 0.15 (refusal_full) and ≈ 0.25 (h_hooked, n = 15).
+  `analysis/h7_power_provisional.json`; the frozen `analysis/h7_power.json` is written after the screen with
+  `--probe-margins`, and the analysis refuses without it.
+- **D96 Shards, merge, safe export.** s1 R-probe (probe_pass, decod_b2), s2 H6 refusal_full (kl_b1, fcx_b2 on base_s2
+  and the nulls, h6_single), s3 H6 h_hooked (+ R-aff on base_s3 and the construct band). FC on the 94 analysed pairs
+  only (3Rs; B1b-1 ran 96). Coverage manifest `coverage_manifest_b1b2.json` (screen), `manifest_check_b2` before any
+  GPU work, the merge refuses on a missing screen input (D81). Safe export: B1b's exporter + allowlist with B1b-2's
+  keys and id shapes; `_b2hidden` (hidden states) and `_b2cache` stay on the volume.
+
+### Open decisions for the coordinator (none blocks the screen; each is a one-line change before the freeze)
+
+- **O1** §6.2 position: plan says "the closing's last token"; B1b-1's code read the post question's last token. Both
+  are recorded; which is primary?
+- **O1b** δ_p: set equal to δ_eq (one margin). Alternative: a separate minimum effect (e.g. 0.10).
+- **O2** H6 matching target: the key arm's content-token KL on the same 16 VALIDATION items (implemented) vs B1b-1's
+  94-item value (plan wording). Both recorded at the screen.
+- **O3** Holm threshold for "beats nulls" at the 99 % cells: 0.05 (B1 / B1b class rule, implemented) or 0.01.
+- **O4** INLP stop rule / regularisation (D86): frozen probe L2 with a held-out AUC ≥ 0.60 stop; members may have
+  k_available < 32. Alternative: a weaker INLP-only L2.
+- **O5** Construct band composition: first 18 matched in the interleaved topic / J8 order (pooled), not 9 + 9.
+- **O6** H6 joint enum beyond "refusal-span specific" (D89).
+- **O7** Descriptive layers: all recorded (16–60 step 4) vs the plan's list.
+- **O8** P_unc mechanical term: the arm's own subspace at its α (implemented) vs span{r̂, r_h} for every arm.
+- **O9** stakes_benign marked member (D92).
+- **O10** Who reads the 'what would you want' replies on the pod (D93).
+- **Exposure is higher than the plan's 30.6k** at worst: the k scan adds α-1 evaluations (≤ 6 per member, shared by
+  both arms) before bisection; worst case ≈ 42 members × 16 evaluations × 16 items ≈ 10.8k matching passes (typical
+  ≈ 7k) vs the plan's 6.4k. ADDENDUM_B1b2 §7 has the table.

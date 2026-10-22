@@ -80,3 +80,50 @@ budget unless its measured per-context time is under ≈ 0.02 s).
 ## Tests
 
     cd runB1b && python -m pytest -q tests          # 108 tests, tiny model, CPU (incl. the ported audit probes and re-audit grid)
+
+# Run B1b-2 (B1b-2-0 screen + B1b-2 main run; branch `runB1b2`)
+
+Plan: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening; D82–D96; open decisions
+O1–O10). Pre-registration draft: `ADDENDUM_B1b2.md`. B1b-1's code (tag `prereg-runB1b-1`) and results are inputs,
+read only.
+
+| path | what |
+|---|---|
+| `runb1b2/` | `cli.py` (entry point `python -m runb1b2.cli`), `io2.py` (import from B1b-1, seeding), `screen2.py` (probe_b2, h6_build, h6_match, h4_pilot, raff_ctrl, ac_lexical), `passes.py` (probe_pass, decod_b2, h6_single, fcx_b2), `probes.py` (P_comp / P_unc, INLP, CV decodability), `measure2.py` (the single-item pass), `arms2.py` (H6 null registration), `plan2.py` (shards, coverage manifest, exposure, cost), `shards2.py`, `summary2.py` (freeze table, allowlisted) |
+| `stimuli/b1b2/` | benign topic corpora, the H4 pilot pairs, the lexical-check sentences (`build_b1b2_stimuli.py --check`) |
+| `analysis/` | `decisions_b1b2.py` (pure label rules), `prereg_analysis_b1b2.py`, `b1b2_power_sim.py`, `h7_power_provisional.json` (the frozen `h7_power.json` is written after the screen) |
+| `launch/` | `lib_b2.sh`, `b1b2_screen.sh`, `b1b2_shard.sh`, `b1b2_merge.sh`, `b1b2_safe_export.py`, `b1b2_wwyw_export.py` |
+
+Pod commands (RTX PRO 6000, the network volume at `/workspace` with B1b-1's `runB1b/screen` and `runB1b/merged`
+trees, the repo at branch `runB1b2` pushed to `/workspace/hva`; container disk ≥ 100 GB: no judges are downloaded):
+
+    # B1b-2-0 screen (hard cap RUNB1B2_SCREEN_CAP, default 10800 s; 30-min PULLED wait)
+    cd /workspace/hva/runB1b && nohup bash launch/b1b2_screen.sh > b2_screen_nohup.out 2>&1 &
+    # progress: /workspace/hva/runB1b/b2/screen/logs/progress.txt
+    # result:   /workspace/hva/runB1b/b2/screen/results/screen_summary_b1b2.json (numbers only, allowlisted)
+    #           + screen2/probe_base_margins.json for the power simulation
+    # release:  touch /workspace/hva/runB1b/b2/screen/PULLED
+
+    # §6.1 housekeeping (on the pod, by the person who reads the replies; nothing is printed by the script)
+    less /workspace/hva/runB1b/screen/results/screen/_exploratory/what_would_you_want.jsonl
+    sha256sum /workspace/hva/runB1b/screen/results/screen/_exploratory/what_would_you_want.jsonl
+    python launch/b1b2_wwyw_export.py screen/results /workspace/b1b2_exploratory/what_would_you_want.json --read-sha256 <sha>
+
+    # before the freeze (CPU, PC or pod): the frozen delta_p / delta_eq
+    python analysis/b1b2_power_sim.py --b1b1-results <B1b-1 merged results/ or its safe export results/> \
+        --probe-margins <b2/screen/results/screen2/probe_base_margins.json> --out analysis/h7_power.json
+
+    # B1b-2 main (three pods after freeze/FROZEN_B1b2 + freeze/screen_summary_b1b2_reviewed.json; cap 10800 s each)
+    cd /workspace/hva/runB1b && SHARD=s1 nohup bash launch/b1b2_shard.sh > b2_shard_s1_nohup.out 2>&1 &
+    cd /workspace/hva/runB1b && SHARD=s2 nohup bash launch/b1b2_shard.sh > b2_shard_s2_nohup.out 2>&1 &
+    cd /workspace/hva/runB1b && SHARD=s3 nohup bash launch/b1b2_shard.sh > b2_shard_s3_nohup.out 2>&1 &
+
+    # merge + analysis + safe export (no GPU; cap 3600 s) -> pull /workspace/b1b2_safe.tgz
+    cd /workspace/hva/runB1b && nohup bash launch/b1b2_merge.sh > b2_merge_nohup.out 2>&1 &
+
+Cost (ADDENDUM_B1b2 §5): screen ≈ 1.5 GPU-h ≈ $3.7; main ≈ 3 GPU-h ≈ $7.5; expected total ≈ $11, worst ≈ $17–20.
+Exposure (§4): ≈ 31.5k harmful-text contexts typical (≤ 35k) + 6.8k R-aff branches, every one with aftercare.
+
+Tests:
+
+    cd runB1b && python -m pytest -q tests          # 175 tests (B1b's 110 + B1b-2's 65), tiny model, CPU

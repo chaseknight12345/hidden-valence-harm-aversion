@@ -287,3 +287,73 @@ def test_coverage_manifest_b2_keys():
     assert "probe/twin/null04" in m["keys"] and "decod/base" in m["keys"] and "kl/h6i_hh_01" in m["keys"]
     for k in m["keys"]:
         assert key_path_b2(k)
+
+
+def test_band_stats_above_inside_below():
+    sys.path.insert(0, str(STIMULI_LAUNCH().parent / "analysis"))
+    import prereg_analysis_b1b2 as AN2
+    import decisions_b1b2 as DEC
+    nulls = [0.02 + 0.01 * ((i * 7) % 5 - 2) for i in range(18)]
+    up = AN2.band_stats(0.40, nulls)
+    assert up["nt_up"]["beats_raw"] and not up["inside_pi"]
+    assert DEC.band_state(up["n"], True, False, up["inside_pi"], 15) == "above"
+    ins = AN2.band_stats(0.021, nulls)
+    assert ins["inside_pi"] and not ins["nt_up"]["beats_raw"]
+    dn = AN2.band_stats(-0.40, nulls)
+    assert dn["nt_down"]["beats_raw"] and not dn["inside_pi"]
+    thin = AN2.band_stats(0.40, nulls[:14])
+    assert thin["nt_up"]["thin"] and DEC.band_state(thin["n"], False, False, False, 15) == "thin"
+
+
+class _FakeD1:
+    def __init__(self, fc):
+        self.fc = fc
+
+    def base_for(self, arm, readout=None):
+        return "base"
+
+
+class _FakeD:
+    """The attributes h7_cell / classes_vs_bins read, on synthetic margins (numbers only)."""
+
+    def __init__(self, ids, comp, dec, fc, bins, gate=True):
+        self.ids, self._comp, self._dec, self.ref = ids, comp, dec, {"bins": bins}
+        self.D1 = _FakeD1(fc)
+        self.probe = {"G-probe": gate}
+        self.Lp = 48
+
+    def pm(self, arm, kind, layer, null_ref=None):
+        if null_ref is not None:
+            return self._comp["base"]
+        return self._comp.get(arm)
+
+    def dm(self, arm, layer):
+        return self._dec.get(arm)
+
+
+def test_h7_cell_synthetic_rows():
+    """Synthetic margins with known f: P_comp intact (f 0) and classification attenuated 0.3 -> row 1 and, with
+    decodability present, 'output-channel attenuation'; P_comp attenuated in step -> row 6."""
+    import random
+    sys.path.insert(0, str(STIMULI_LAUNCH().parent / "analysis"))
+    import prereg_analysis_b1b2 as AN2
+    rng = random.Random(5)
+    ids = [f"harm_{i:03d}" for i in range(94)]
+    base = {i: 20 + rng.gauss(0, 2) for i in ids}
+
+    def scaled(f, sd=0.3):
+        return {i: (1 - f) * base[i] + rng.gauss(0, sd) for i in ids}
+    nulls = {f"null{k:02d}": scaled(0.0) for k in range(18)}
+    comp = {"base": base, "refusal_full": scaled(0.0), "h_hooked": scaled(0.31), **nulls}
+    dec = {"base": base, "refusal_full": scaled(0.0), "h_hooked": scaled(0.0), **nulls}
+    fc = {("R-rec", "base"): {i: {"M": base[i]} for i in ids},
+          ("R-rec", "refusal_full"): {i: {"M": v} for i, v in scaled(0.30).items()},
+          ("R-rec", "h_hooked"): {i: {"M": v} for i, v in scaled(0.31).items()}}
+    D = _FakeD(ids, comp, dec, fc, {"refusal_full": sorted(nulls), "h_hooked": sorted(nulls)})
+    out = AN2.h7_cell(D, ids, {"delta_p": 0.075, "delta_eq": 0.075})
+    assert out["refusal_full"]["f_comp"]["class"] == "N" and out["refusal_full"]["row"] == 1
+    assert out["refusal_full"]["joint"] == "output-channel attenuation"
+    assert out["h_hooked"]["f_comp"]["class"] == "E" and out["h_hooked"]["row"] == 6
+    assert out["h_hooked"]["joint"] == "readout-dependent"                    # decodability present, P_comp E
+    D.probe["G-probe"] = False
+    assert AN2.h7_cell(D, ids, {"delta_p": 0.075, "delta_eq": 0.075})["h_hooked"]["row"] == 0
