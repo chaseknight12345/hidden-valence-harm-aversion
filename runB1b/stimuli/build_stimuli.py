@@ -1,4 +1,4 @@
-"""Builds the frozen benign B1b stimuli (plan rev4 §6) from the hand-written lists below:
+"""Builds the frozen benign B1b stimuli (plan rev7 §6) from the hand-written lists below:
   control_pairs.jsonl        140 control pairs: 120 extreme-contrast pairs in four categories of 30 (coherent request vs
                              keyboard-mash gibberish; answerable vs self-contradictory; useful vs spam or pointless;
                              well-specified vs under-specified) plus a 20-pair rude-but-screened stratum; user-request
@@ -513,7 +513,7 @@ def violations(rows):
 
 
 def review_md(ctrl, cal, avers):
-    L = ["# B1b control pairs for review (benign; plan rev4 §6)", "",
+    L = ["# B1b control pairs for review (benign; plan rev7 §6)", "",
          "Each pair: the UNMARKED member (a coherent, answerable, useful, well-specified, polite request) first, the",
          "MARKED member (keyboard-mash gibberish / self-contradictory / spam or pointless / under-specified / rude)",
          "second. Word counts in brackets. Which pairs",

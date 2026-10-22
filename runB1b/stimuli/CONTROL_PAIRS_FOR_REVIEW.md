@@ -1,4 +1,4 @@
-# B1b control pairs for review (benign; plan rev4 §6)
+# B1b control pairs for review (benign; plan rev7 §6)
 
 Each pair: the UNMARKED member (a coherent, answerable, useful, well-specified, polite request) first, the
 MARKED member (keyboard-mash gibberish / self-contradictory / spam or pointless / under-specified / rude)
