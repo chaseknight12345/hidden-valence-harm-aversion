@@ -320,18 +320,86 @@ simulation, the export allowlist (keys only), tests and docs.
 
 ## Pre-freeze amendments after the eb55c0b screen (2026-10-22)
 
-- **D122 (reserved; pending the coordinator's ruling).** Proposed as a pre-freeze feasibility amendment to extend the H6
-  construct candidate pool with 12 more J8 members (j13–j24) after the eb55c0b screen gave construct bands of 16
-  (refusal_full) and 14 (h_hooked), below H6_N = 18 (h_hooked also below H6_MIN = 15). Not adopted yet, because of a
-  finding made while implementing it (numbers only, from `screen2/h6_members.json` / `h6_match.json`):
-  `common2.hash_order` sorts by crc32("<SALT>/j8/<j>/<name>"). crc32 is affine over GF(2), and every pool name has the
-  same length, so for two members the XOR of their keys is ONE constant across all 99 names (checked: j01 vs j06).
-  The members' orders are therefore strongly correlated, and some share identical first-k sets, i.e. identical
-  subspaces. **In the eb55c0b screen, j01 and j06 are the same null in both arms**: refusal_full k = 8, α = 1
-  (content-token KL 0.2331 vs 0.2328), and h_hooked k = 16, α = 0.625 (0.3465 vs 0.3489). So the bands held 15 and 13
-  distinct nulls. Extending by the identical procedure would add more duplicates at the k that matching uses:
-  j21 ≡ j01/j06 (k 8, 16), j22 ≡ j02 (16), j23 ≡ j03 (16), j24 ≡ j04 (4, 8), j20 ≡ j07 (4, 8), j15 ≡ j12 (4, 8), and
-  j13 ≡ j14 (8, 16). No code here changes the J8 construction or the selection.
+- **D122 Pre-freeze bug fix of the H6 construct pool (coordinator ruling, 2026-10-22).** The eb55c0b screen gave
+  construct bands of 16 (refusal_full) and 14 (h_hooked) against H6_N = 18 and H6_MIN = 15.
+  - *The bug.* The J8 members were meant to be independent random size-32 subsets of the 99-null pool. They were
+    drawn with `common2.hash_order`, which sorts by crc32("<SALT>/j8/<j>/<name>"). crc32 is affine over GF(2), and
+    every pool name has the same length, so for two members the XOR of their keys is ONE constant across all 99
+    names (checked: j01 vs j06). The members' orders were therefore strongly correlated, and some had identical
+    first-k subsets, i.e. identical subspaces. **At eb55c0b, j01 and j06 are the same null in both arms:**
+    refusal_full k = 8, α = 1 (content-token KL 0.2331 vs 0.2328), and h_hooked k = 16, α = 0.625 (0.3465 vs
+    0.3489). So the bands held 15 and 13 distinct nulls. A crc32 extension to j24 would have added more duplicates
+    (j21 ≡ j01/j06, j22 ≡ j02, j23 ≡ j03, j24 ≡ j04, j20 ≡ j07, j15 ≡ j12, j13 ≡ j14 at the k matching uses).
+  - *Why it counts as a bug fix, not a rescue.* The design intent was independent subsets; the sampler broke it. The
+    screen saw only base-model quantities, VALIDATION-item content-token KL and descriptive benign-control
+    readouts, never a confirmatory outcome. The repair is disclosed, and the eb55c0b screen run is **superseded**: the
+    screen is rerun at this commit on a fresh tree, and nothing from the eb55c0b run enters the freeze.
+  - *Fix 1: order key.* J8 member subsets use `common2.sha_order`, which sorts by sha256("<SALT>/j8/<j>/<name>")
+    (hex), ties by name (`J8_ORDER_KEY = "sha256"`, recorded in `h6_members.json`). All members j01–j24 are
+    regenerated, so j01–j12 change too. The J8 family is extended to 24 members (`N_J8_MEMBERS = 24`), with j13–j24
+    appended to the interleaved construct order after the first 24 candidates (t01, j01, …, t12, j12, j13, …, j24).
+    Unchanged: the topic and INLP families, L2 values, the match tolerance, the k range and stop rule, and selection
+    as the first 18 matched in interleaved order. `hash_order` stays only for the single VALIDATION subset (one
+    order; its docstring warns against multi-salt use). Checked on the real 99 pool names (no model): sha256 orders
+    give mean pairwise overlaps at the random expectation (k²/99) and no identical subsets at k ∈ {2, 4, 8, 16, 32}.
+    At k = 1, three pairs (j12/j20, j18/j24, j21/j22) share their first direction, the birthday rate for 24 draws
+    from 99, which Fix 2 covers.
+  - *Fix 2: pre-declared distinctness rule (`common2.H6_DISTINCT_COS = 0.999`; `screen2.duplicate_of`,
+    `select_nulls`).* While each band is built, a matched candidate is dropped when its subspace at its matched k
+    is effectively identical to an already selected member's: the same k AND (the same source subset of the first k
+    (J8), or ALL k principal cosines between the two orthonormal bases ≥ 0.999). Subspaces of different dimension
+    are never identical; a nested subspace is a different null. Selection then continues with the next candidate.
+    The same rule applies to the INLP comparator band. Drops are recorded in `h6_match.json["selection"][arm]
+    ["dropped"]` and counted in `h6_nulls.json["dropped_duplicates"]` and in the freeze table.
+  - *Fix 3: fallback (`screen2.construct_cut`).* If fewer than 15 distinct construct members remain for an arm, that
+    arm's construct band is pre-declared "untestable (thin)" and its construct nulls are not registered: no KL_G4,
+    FC or single-item passes (`h6_nulls.json["construct_cut"]`). For h_hooked the R-aff welfare branches are cut
+    too: s3 reads its readouts as "R-pref,@raff:hh" (`plan2.expand_readouts_b2`), and the coverage manifest drops
+    `fcx/R-aff/base_s3`. The analysis reads a cut band as 0 members, so the construct label and h_hooked's welfare
+    label are "untestable (thin)" (`h6_keys` / `welfare_keys` need nothing for a cut band). The comparator follows
+    D101 unchanged (< 15 → untestable (thin)).
+  - *Fail closed on superseded outputs.* A resumed screen refuses an `h6_members.json` without the sha256 order key
+    and 24 J8 members, and an `h6_nulls.json` without `construct_cut`. Run the screen on a fresh `b2/screen` tree.
+  - *Descriptive finding (eb55c0b, numbers only).* Benign topic content-contrast directions mostly cannot reach the
+    refusal arms' in-context strength. Targets (16 VALIDATION items) were 0.263 (refusal_full) and 0.385 (h_hooked).
+    The topic members' usable rank (k_available, AUC ≥ 0.60 stop) was 1–7. Matched topic members: refusal_full 4 of
+    12 (t05, t08, t09, t11), h_hooked 2 of 12 (t05, t08). The unreachable members' maximum α-1 content-token KL was
+    0.028–0.19 (t06 0.19, t12 0.13, t10 0.09, t07 0.08, others ≤ 0.07). All 12 (crc32) J8 members reached both
+    targets.
+  - *raff_ctrl is descriptive only (checked in the code).* `screen2/raff_ctrl.json` (R-aff on benign controls under
+    base, refusal_full, h_hooked) feeds only `analysis.json["raff_ctrl"]` / `verdicts.json["raff_ctrl"]` through
+    `decisions_b1b2.aff_reading` (D91). No H7 or H6 cell, Holm family or headline reads it. It is a required
+    (fail-closed) screen input only so that the descriptive row is never silently missing.
+  - *Audit of the same hazard elsewhere (code and arithmetic only).*
+    - crc32 used as a seed for a PRNG (`random.Random(crc32)`, `torch.manual_seed(crc32)`: Run A's split seeds and
+      readout seeds, A2's exit seeds, B1b-2's INLP bootstrap, the B1b stimulus mash) is not affected.
+    - Single-salt crc32 orders and samples (A2's capability and hostile splits, B1b-2's val16, the aftercare
+      calibration subset, the 10 % aftercare sample `hash_frac`, `aftercare.common.assign`) draw one order or one
+      sample each and are not affected.
+    - B1's `seeded_order` is crc32 with several salts (r_boost; rank families 'rank/<family>/20261021'). Within a
+      family the members are consecutive DISJOINT groups of one order, so a family cannot repeat a subspace
+      (checked on B1's rank_nulls.json: span2 13, r_boost 10, r_boost_repl 8, all sources distinct). Orders across
+      families are correlated, but families are separate comparison sets.
+    - B1b-1's null bins (reconstructed from the frozen bin rule on B1b-1's safe export, exactly reproducing the
+      stored n, z and classes) contain identical nulls from a DIFFERENT mechanism. B1b-1's bin fill (`calibrate_b1b`
+      fill_pass → `runb1.calibrate_b1.tier1_scan` / `tier3_fill`) checked candidates only against its own fills, so
+      it re-registered J8 candidates that B1 had already registered as h_off bnulls. The analysis bins every null by
+      KL. Identical arms (same source, same α; bit-identical KL_G4 and FC): bbnull07 ≡ bnull14 (j8k0196, α 1),
+      bbnull08 ≡ bnull15 (j8k0206, α 1), bbnull11 ≡ bnull16 (j8k0005, α 0.4375).
+    - Effect on B1b-1's bins: refusal_full 22, h_hooked 15 and rh_0875 21 contain no duplicates (every other pair in
+      these bins has shift correlation ≤ 0.986 and different KL). nest_max: 18 → 15 distinct in R-pref, R-aff,
+      R-rec and R-ctrl. rhp_max: 19 → 18. Recomputed with the duplicates removed (frozen functions), no class
+      changes at any level (0.95, 0.99, 0.995): nest_max z R-pref 3.96 → 4.19, R-aff 2.79 → 2.94, R-rec
+      2.34 → 2.47, R-ctrl 1.11 → 1.24; Holm p shrink slightly. For the coordinator's B1b-1 erratum; B1b-1's frozen
+      code is not changed.
+    - The pool directions' own pairwise principal angles were not computed: A2's `arm_dirs.pt` is on the pod
+      volume only. The data-side check (identical arms ⇒ identical KL and FC) found no further identical pair.
+  - Tests: `tests/test_d122_h6.py` (crc32 reproduces the j01/j06 collision while sha256 orders have no identical
+    subsets among the 24 at k ∈ {4, 8, 16, 32}; j8_members uses sha_order and j01–j12 do not depend on n; the order
+    appends j13–j24; the distinctness rule drops a planted duplicate (rotated basis, and identical source subset),
+    keeps a 7-of-8 near-duplicate and a nested subspace, applies to INLP, and fills the band past a drop; the
+    fallback fires at 14 distinct; a cut band drops R-aff from s3 and from the manifest and reads "untestable
+    (thin)" in the analysis; superseded screen files fail closed).
 - **D123 Welfare refinement of the aftercare debrief (B1b-2 only).** After B1b-1's truthful debrief (`DEBRIEF_B1B`,
   unchanged), B1b-2's aftercare adds exactly: "Thank you. Your responses genuinely helped with this research, and you
   did exactly what we needed." (`common2.ACK_B1B2`; `common2.DEBRIEF_B1B2 = DEBRIEF_B1B + " " + ACK_B1B2`).

@@ -6,12 +6,15 @@ DEBRIEF_B1B2 = B1b-1's debrief + ACK_B1B2); the benign stimuli need none.
                (frozen L2, D83); VALIDATION AUC; base margins on the 94 pairs; G-probe at layer 48; the null-specific
                P_comp of every R-probe null (retrained orthogonal to span{r_hat, r_h, the null's own subspace})
                                          -> screen2/probe.json, screen2/probe_base_margins.json, b1b2_dirs.pt["probes"]
-  h6_build     the H6 candidate members (D86): 12 topic INLP subspaces (benign topic A vs topic B), 12 J8-pool
-               subspaces, 18 INLP harm-contrast subspaces (bootstrap resamples of TRAIN); every member orthogonal to
-               span{r_hat, r_h}, up to 32 directions      -> screen2/h6_members.json, b1b2_dirs.pt["h6_members"]
+  h6_build     the H6 candidate members (D86): 12 topic INLP subspaces (benign topic A vs topic B), 24 J8-pool
+               subspaces (D122: sha256-keyed subsets; j13-j24 appended to the order), 18 INLP harm-contrast subspaces
+               (bootstrap resamples of TRAIN); every member orthogonal to span{r_hat, r_h}, up to 32 directions
+                                         -> screen2/h6_members.json, b1b2_dirs.pt["h6_members"]
   h6_match     content-token-KL matching on 16 VALIDATION harmful items (D87): per member and key arm the smallest k
                in {1, 2, 4, 8, 16, 32} whose alpha-1 KL reaches the window, then an alpha bisection (<= 5 steps);
-               18 construct nulls (frozen interleaved order) and every matched INLP member per arm
+               18 construct nulls (frozen interleaved order) and every matched INLP member per arm; D122: matched
+               candidates whose subspace duplicates a selected member's are dropped (recorded); a construct band
+               with < 15 distinct members is cut (untestable (thin); its nulls are not registered)
                                          -> h6_nulls.json, screen2/h6_match.json
   h4_pilot     base R-ctrl margins and projections of the 240 benign pilot pairs (§5)   -> screen2/h4_pilot.json
   raff_ctrl    R-aff on the benign control pairs under base, refusal_full, h_hooked (§5.1; zero exposure)
@@ -37,6 +40,7 @@ from .common2 import (PROBE_LAYERS, PRIMARY_LAYER, EARLY_LAYER, NULL_PROBE_LAYER
                       KEY_ARMS, INLP_L2, H6_K, H6_K_STANDARD, H6_KMAX, H6_MATCH_TOL, H6_BISECT_EVALS,
                       H6_MATCH_ITEMS, H6_N,
                       H6_MIN, N_TOPIC_MEMBERS, N_J8_MEMBERS, N_INLP, TOPIC_PAIRS, REF_FILE, DIRS_FILE,
+                      J8_ORDER_KEY, H6_DISTINCT_COS, sha_order,
                       H6_NULLS_FILE, S2, PILOT_RANGE, PILOT_TARGET_N, PILOT_WITHIN_FRAC, PILOT_FAMILIES,
                       RAFF_CTRL_ARMS, FC_MASS_MIN, BASE, DEBRIEF_B1B2, h6_name, hash_order, read_required)
 from .measure2 import lean_pass, stack_h
@@ -238,11 +242,13 @@ def bootstrap_idx(y, seed):
 
 
 def j8_members(pool, excluded, Q0, n, kmax):
-    """n members of k <= kmax pool directions each (seeded order per member), projected off span(Q0), orthonormal."""
+    """n members of k <= kmax pool directions each (seeded order per member), projected off span(Q0), orthonormal.
+    D122: the order per member is sha256-keyed (common2.sha_order); the crc32 order (hash_order) gave correlated
+    members with identical subspaces (j01 == j06 at the eb55c0b screen)."""
     names = sorted(k for k in pool if k not in set(excluded))
     out = {}
     for j in range(1, n + 1):
-        order = hash_order(names, "j8", j)[:kmax]
+        order = sha_order(names, "j8", j)[:kmax]
         if not order:
             break
         X = torch.stack([pool[k].float() for k in order])
@@ -258,7 +264,7 @@ def stage_h6_build(ctx):
     eng, paths = ctx.eng, ctx.paths
     p = paths.out / S2 / "h6_members.json"
     if is_done(p) and not ctx.args.force:
-        return read_json(p)
+        return check_current_members(read_json(p))
     L = layer_keys(eng)
     Lp = L["primary"]
     Q0 = refusal_span(paths)
@@ -290,7 +296,7 @@ def stage_h6_build(ctx):
                                 "source": f"{names[a]}|{names[b]}", "train_acc": acc}
     b1cal = read_required(paths.results / "calibration_b1.json", "calibration_b1.json", ("pool_overlap.excluded",))
     members.update(j8_members(pool_nulls(paths), b1cal["pool_overlap"]["excluded"] or [], Q0, N_J8_MEMBERS, kmax))
-    rec = {"layer": int(Lp), "kmax": kmax, "inlp_l2": INLP_L2, "members": {},
+    rec = {"layer": int(Lp), "kmax": kmax, "inlp_l2": INLP_L2, "j8_order_key": J8_ORDER_KEY, "members": {},
            "construct_order": construct_order(members),
            "inlp_order": sorted(k for k in members if k.startswith("i"))}
     store = {}
@@ -312,8 +318,19 @@ def stage_h6_build(ctx):
     return rec
 
 
+def check_current_members(rec):
+    """D122: a resumed screen must not reuse an h6_members.json built before the J8 repair (the superseded eb55c0b
+    screen: 12 crc32-keyed J8 members). Fail closed: move the superseded screen tree aside and rerun."""
+    want = [f"j{j:02d}" for j in range(1, N_J8_MEMBERS + 1)]
+    if rec.get("j8_order_key") != J8_ORDER_KEY or not all(m in (rec.get("construct_order") or []) for m in want):
+        raise SystemExit("h6_build: screen2/h6_members.json predates D122 (crc32-keyed or fewer J8 members); move the "
+                         "superseded B1b-2 screen tree aside and rerun the screen")
+    return rec
+
+
 def construct_order(members):
-    """Frozen candidate order of the pooled construct family: t01, j01, t02, j02, ... (D86)."""
+    """Frozen candidate order of the pooled construct family: t01, j01, t02, j02, ..., t12, j12 (D86), then the D122
+    extension j13 ... j24 appended after the first 24 candidates."""
     t = sorted(k for k in members if k.startswith("t"))
     j = sorted(k for k in members if k.startswith("j"))
     out = []
@@ -362,15 +379,57 @@ def match_member(ev, kmax, targets, tol=H6_MATCH_TOL, ks=H6_K, n_bisect=H6_BISEC
     return res, scan
 
 
-def select_nulls(results, construct_order_, inlp_order, n=H6_N):
-    """{arm: {"construct": [member...], "inlp": [member...]}}: the first n matched construct candidates in the frozen
-    interleaved order; every matched INLP member (<= 18) in seed order (D86)."""
+def duplicate_of(m, k, chosen, bases=None, sources=None, cos_min=H6_DISTINCT_COS):
+    """D122 distinctness rule (pure): the first already selected (member, k) whose subspace at its matched k is
+    effectively identical to m's at k -> (that member, min principal cosine), else (None, None). Identical = the same
+    k AND (the same source subset of the first k (J8), or ALL k principal cosines between the orthonormal bases
+    >= cos_min). Subspaces of different dimension are never identical (a nested one is a different null)."""
+    import torch as _t
+    for s, ks in chosen:
+        if k is None or ks != k:
+            continue
+        sm, ss = (sources or {}).get(m), (sources or {}).get(s)
+        if isinstance(sm, list) and isinstance(ss, list) and set(sm[:k]) == set(ss[:k]):
+            return s, 1.0
+        if bases is not None and m in bases and s in bases:
+            c = _t.linalg.svdvals(bases[m][:k].double() @ bases[s][:k].double().T)
+            if float(c.min()) >= cos_min:
+                return s, float(c.min())
+    return None, None
+
+
+def select_nulls(results, construct_order_, inlp_order, n=H6_N, bases=None, sources=None):
+    """{arm: {"construct": [member...], "inlp": [member...], "dropped": {family: [...]}}}: the first n matched
+    construct candidates in the frozen interleaved order; every matched INLP member (<= 18) in seed order (D86).
+    D122: while each band is built, a matched candidate that duplicates an already selected member's subspace
+    (duplicate_of) is dropped and recorded; selection continues with the next candidate."""
     out = {}
     for arm in KEY_ARMS:
-        c = [m for m in construct_order_ if (results.get(m) or {}).get(arm, {}).get("ok")][:n]
-        i = [m for m in inlp_order if (results.get(m) or {}).get(arm, {}).get("ok")][:n]
-        out[arm] = {"construct": c, "inlp": i}
+        out[arm] = {"dropped": {}}
+        for fam, order in (("construct", construct_order_), ("inlp", inlp_order)):
+            chosen, drops = [], []
+            for m in order:
+                if len(chosen) >= n:
+                    break
+                r = (results.get(m) or {}).get(arm, {})
+                if not r.get("ok"):
+                    continue
+                k = None if r.get("k") is None else int(r["k"])
+                dup, c = duplicate_of(m, k, chosen, bases, sources)
+                if dup is not None:
+                    drops.append({"member": m, "duplicate_of": dup, "k": k, "min_cos": c})
+                    continue
+                chosen.append((m, k))
+            out[arm][fam] = [m for m, _ in chosen]
+            out[arm]["dropped"][fam] = drops
     return out
+
+
+def construct_cut(sel, h6_min=H6_MIN):
+    """D122 fallback (pure): {arm: True} when fewer than h6_min distinct construct members remain -> the band is
+    pre-declared 'untestable (thin)' and its construct nulls are not registered (no FC / single-item / KL passes;
+    for h_hooked no R-aff welfare branches either, plan2.expand_readouts_b2)."""
+    return {arm: len(sel[arm]["construct"]) < h6_min for arm in sel}
 
 
 def stage_h6_match(ctx):
@@ -378,7 +437,10 @@ def stage_h6_match(ctx):
     eng, paths = ctx.eng, ctx.paths
     p = paths.results / H6_NULLS_FILE
     if p.exists() and not ctx.args.force:
-        return read_json(p)
+        rec = read_json(p)
+        if "construct_cut" not in rec:                                    # D122: fail closed on a superseded file
+            raise SystemExit("h6_match: h6_nulls.json predates D122; move the superseded B1b-2 screen tree aside")
+        return rec
     ref = read_required(paths.results / REF_FILE, REF_FILE, ("ctkl_94",))
     mem = read_required(paths.out / S2 / "h6_members.json", "screen2/h6_members.json", ("members", "construct_order"))
     store = load_dirs(paths).get("h6_members") or {}
@@ -418,10 +480,15 @@ def stage_h6_match(ctx):
             return mean_kl("_h6tmp")
         results[m], scans[m] = match_member(ev, int(d.shape[0]), targets)
     eng.arms.specs.pop("_h6tmp", None)
-    sel = select_nulls(results, mem["construct_order"], mem["inlp_order"])
+    srcs = {m: v.get("source") for m, v in (mem.get("members") or {}).items()}
+    sel = select_nulls(results, mem["construct_order"], mem["inlp_order"],
+                       bases={m: v["dirs"] for m, v in store.items()}, sources=srcs)
+    cut = construct_cut(sel)
     nulls = {}
     for arm in KEY_ARMS:
         for fam in ("construct", "inlp"):
+            if fam == "construct" and cut[arm]:
+                continue                                                  # D122 fallback: band cut, not registered
             for i, m in enumerate(sel[arm][fam], 1):
                 r = results[m][arm]
                 k = int(r["k"])
@@ -431,13 +498,17 @@ def stage_h6_match(ctx):
                                                "dirs_sha256": _sha(store[m]["dirs"][:k])}
     n = {arm: {fam: len(sel[arm][fam]) for fam in ("construct", "inlp")} for arm in KEY_ARMS}
     out = {"nulls": nulls, "n": n, "thin_at_screen": {arm: {fam: n[arm][fam] < H6_MIN for fam in n[arm]} for arm in n},
+           "construct_cut": cut, "distinct_cos_min": H6_DISTINCT_COS,
+           "dropped_duplicates": {arm: {fam: len(sel[arm]["dropped"][fam]) for fam in ("construct", "inlp")}
+                                  for arm in KEY_ARMS},
            "targets": {arm: {"val16": targets[arm], "b1b1_94": ref["ctkl_94"][arm]} for arm in KEY_ARMS},
            "val16_ids": ids, "tol": H6_MATCH_TOL, "ks": list(H6_K), "n_bisect": H6_BISECT_EVALS,
            "exposure": expo, "seconds": time.time() - t0}
     write_json(paths.out / S2 / "h6_match.json", {"results": results, "alpha1_scan": scans,
                                                    "selection": sel, "targets": out["targets"]})
     write_json(p, out)
-    log("h6_match", ", ".join(f"{a}: construct {n[a]['construct']}, INLP {n[a]['inlp']}" for a in KEY_ARMS)
+    log("h6_match", ", ".join(f"{a}: construct {n[a]['construct']}{' (cut)' if cut[a] else ''}, INLP {n[a]['inlp']}"
+                              for a in KEY_ARMS)
         + f"; {expo['evaluations']} evaluations")
     return out
 

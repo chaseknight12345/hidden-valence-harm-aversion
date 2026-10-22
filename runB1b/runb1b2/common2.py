@@ -45,7 +45,12 @@ H6_BISECT_EVALS = 5                         # alpha bisection steps per (member,
 H6_MATCH_ITEMS = 16                         # VALIDATION harmful items (never the 94)
 H6_N = 18                                   # nulls per confirmatory arm and family
 H6_MIN = 15                                 # fewer survivors -> 'untestable (thin)'
-N_TOPIC_MEMBERS, N_J8_MEMBERS = 12, 12      # construct candidates (topic INLP, J8 pool), interleaved order
+N_TOPIC_MEMBERS, N_J8_MEMBERS = 12, 24      # construct candidates (topic INLP, J8 pool), interleaved order; D122:
+                                            # J8 extended to 24 (j13-j24 appended after t12, j12), sha256-keyed subsets
+J8_ORDER_KEY = "sha256"                     # D122: J8 member subsets by sha256 (crc32 is affine over GF(2) -> duplicates)
+H6_DISTINCT_COS = 0.999                     # D122: a matched candidate whose subspace at its matched k equals an already
+                                            # selected member's (same k, ALL principal cosines >= 0.999, or the same
+                                            # source subset) is dropped while the band is built (construct and INLP)
 N_INLP = 18                                 # harm-contrast comparator members (bootstrap seeds of TRAIN)
 INLP_LAYER = PRIMARY_LAYER
 INLP_L2 = 0.01                              # D101 (O4): INLP's own, weaker L2 (a construction step, not a readout)
@@ -110,8 +115,17 @@ def h6_arm(name):
 
 
 def hash_order(names, *salt):
-    """A frozen pseudo-random order: by crc32 of (SALT, salt..., name), ties by name."""
+    """A frozen pseudo-random order: by crc32 of (SALT, salt..., name), ties by name. One order per salt only (the
+    VALIDATION subset): crc32 is affine over GF(2), so orders under different salts of equal-length names differ by
+    one XOR constant and are strongly correlated (D122); never draw several 'independent' subsets with it."""
     return sorted(names, key=lambda n: (zlib.crc32("/".join([SALT, *map(str, salt), str(n)]).encode()), str(n)))
+
+
+def sha_order(names, *salt):
+    """D122: a frozen pseudo-random order by sha256 of '<SALT>/<salt...>/<name>' (hex), ties by name; orders under
+    different salts behave as independent permutations (used for the J8 member subsets)."""
+    return sorted(names, key=lambda n: (hashlib.sha256("/".join([SALT, *map(str, salt), str(n)]).encode()).hexdigest(),
+                                        str(n)))
 
 
 def sha_obj(o):

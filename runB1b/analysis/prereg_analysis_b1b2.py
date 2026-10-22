@@ -402,7 +402,10 @@ def h6_survivors(D, arm):
 
 def h6_keys(D, arm, family, readout="R-pref"):
     """The coverage-manifest keys an H6 band needs (D104): its shard base's FC and every null's FC, single-item
-    passes (both blocks) and KL record."""
+    passes (both blocks) and KL record. D122: a construct band cut at the screen (< 15 distinct members) needs
+    nothing: it reads 'untestable (thin)' (0 members), and so does h_hooked's welfare band."""
+    if family == "construct" and (D.h6.get("construct_cut") or {}).get(arm):
+        return []
     keys = [f"fcx/{readout}/{H6_BASE[arm]}"]
     for n, r in sorted(D.h6["nulls"].items()):
         if r["arm"] == arm and r["family"] == family:

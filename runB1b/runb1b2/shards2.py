@@ -8,7 +8,7 @@ from pathlib import Path
 from runa import cli as RC
 from runa.common import log, read_json, write_json
 
-from .plan2 import SHARD_PLAN_B2, expand_arms_b2, check_coverage_b2, check_screen_inputs_b2
+from .plan2 import SHARD_PLAN_B2, expand_arms_b2, expand_readouts_b2, check_coverage_b2, check_screen_inputs_b2
 
 
 def exposure_b2(R):
@@ -76,6 +76,8 @@ def run_shard_b2(ctx):
                 v = [x for x in v.split(",") if x]
                 if k == "arms":
                     v = expand_arms_b2(v, list(ctx.eng.arms.specs), ctx.paths.results)
+            elif k == "readouts":
+                v = expand_readouts_b2(v, ctx.paths.results)                 # D122: '@raff:hh'
             setattr(a, k, v)
         if "blocks" not in kw:
             a.blocks = None

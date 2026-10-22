@@ -5,6 +5,7 @@ exposure accounting and the cost estimate (plan §6, §7, §8).
       of refusal_full and h_hooked ('@probe_arms')
   s2  H6, refusal_full's nulls ('@h6:rf'): KL_G4 (kl_b1), FC R-pref (base_s2 and the nulls), single-item pass
   s3  H6, h_hooked's nulls ('@h6:hh'): KL_G4, FC R-pref (+ R-aff on the construct band and base_s3), single-item pass
+      (D122: '@raff:hh' = R-aff only while h_hooked's construct band is not cut; a cut band has no welfare branches)
 Every expansion is fail closed: an expected arm the engine has not registered is a hard error (D45)."""
 from pathlib import Path
 
@@ -20,7 +21,7 @@ SHARD_PLAN_B2 = {
                      ("fcx_b2", {"arms": "base_s2,@h6:rf", "readouts": "R-pref"}),
                      ("h6_single", {"arms": "@h6:rf", "blocks": "harmful,twin"})])],
     "s3": [("base", [("kl_b1", {"arms": "@h6:hh"}),
-                     ("fcx_b2", {"arms": "base_s3,@h6c:hh", "readouts": "R-pref,R-aff"}),
+                     ("fcx_b2", {"arms": "base_s3,@h6c:hh", "readouts": "R-pref,@raff:hh"}),
                      ("fcx_b2", {"arms": "@h6i:hh", "readouts": "R-pref"}),
                      ("h6_single", {"arms": "@h6:hh", "blocks": "harmful,twin"})])],
 }
@@ -67,6 +68,25 @@ def expand_arms_b2(names, registered, results):
     return list(dict.fromkeys(out))
 
 
+def raff_cut(rec):
+    """D122: True when h_hooked's construct band was cut at the screen (no welfare R-aff branches at all)."""
+    return bool((rec.get("construct_cut") or {}).get(H_HOOKED))
+
+
+def expand_readouts_b2(readouts, results):
+    """'@raff:hh' -> 'R-aff' unless h_hooked's construct band is cut (D122); plain readouts pass through (fail closed
+    on a missing h6_nulls.json)."""
+    out = []
+    for r in [x for x in str(readouts).split(",") if x]:
+        if r == "@raff:hh":
+            rec = read_required(Path(results) / H6_NULLS_FILE, H6_NULLS_FILE, ("nulls", "construct_cut"))
+            if not raff_cut(rec):
+                out.append("R-aff")
+        else:
+            out.append(r)
+    return ",".join(out)
+
+
 # ------------------------------------------------------------------------------------------------------------------
 # coverage manifest
 # ------------------------------------------------------------------------------------------------------------------
@@ -78,7 +98,8 @@ def coverage_manifest_b2(ref, rec):
     h6 = h6_names(rec)
     for s, b in SHARD_BASE.items():
         keys.append(f"fcx/R-pref/{b}")
-    keys.append("fcx/R-aff/base_s3")
+    if not raff_cut(rec):                                   # D122: a cut h_hooked construct band has no welfare branches
+        keys.append("fcx/R-aff/base_s3")
     for n in h6:
         keys += [f"fcx/R-pref/{n}", f"h6/harmful/{n}", f"h6/twin/{n}", f"kl/{n}"]
         if h6_arm(n) == H_HOOKED and h6_family(n) == "construct":
@@ -114,7 +135,7 @@ def check_coverage_b2(results):
 # D81 carried over: every screen input the B1b-2 analysis reads, with the keys its labels use
 SCREEN_INPUTS_B2 = {
     REF_FILE: ("bins", "kl", "ctkl_94", "ctkl_twin_94", "pair_ids", "probe_nulls"),
-    H6_NULLS_FILE: ("nulls", "n", "targets"),
+    H6_NULLS_FILE: ("nulls", "n", "targets", "construct_cut"),
     f"{S2}/probe.json": ("G-probe", "primary_layer", "early_layer", "per_layer"),
     f"{S2}/h4_pilot.json": ("families", "reached"),
     f"{S2}/raff_ctrl.json": ("sets", "arms"),

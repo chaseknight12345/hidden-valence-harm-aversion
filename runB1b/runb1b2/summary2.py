@@ -33,7 +33,7 @@ def build(R):
     R = Path(R)
     ref = read_required(R / REF_FILE, REF_FILE, ("bins", "probe_nulls"))
     pr = read_required(R / S2 / "probe.json", "screen2/probe.json", ("G-probe", "per_layer"))
-    h6 = read_required(R / H6_NULLS_FILE, H6_NULLS_FILE, ("nulls", "n", "targets"))
+    h6 = read_required(R / H6_NULLS_FILE, H6_NULLS_FILE, ("nulls", "n", "targets", "construct_cut"))
     pil = read_required(R / S2 / "h4_pilot.json", "screen2/h4_pilot.json", ("families", "reached"))
     raff = read_required(R / S2 / "raff_ctrl.json", "screen2/raff_ctrl.json", ("arms",))
     acl = read_required(R / S2 / "ac_lexical.json", "screen2/ac_lexical.json", ("contrasts",))
@@ -57,6 +57,8 @@ def build(R):
         "h6_nulls": {n: {k: r.get(k) for k in ("arm", "family", "sub_family", "member", "k", "alpha", "kl_val16",
                                                "extended_k")} for n, r in sorted(h6["nulls"].items())},
         "h6_match_evaluations": (h6.get("exposure") or {}).get("evaluations"),
+        "h6_construct_cut": h6.get("construct_cut"), "h6_dropped_duplicates": h6.get("dropped_duplicates"),   # D122
+        "h6_distinct_cos_min": h6.get("distinct_cos_min"),
         "h4_pilot": {"reached": pil["reached"], "n_in_range_and_ok": pil.get("n_in_range_and_ok"),
                      "families": {f: {k: v.get(k) for k in ("n", "n_in_range", "n_projection_ok", "n_in_range_and_ok",
                                                              "margin")} for f, v in pil["families"].items()}},
