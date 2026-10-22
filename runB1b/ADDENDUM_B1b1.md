@@ -1,7 +1,7 @@
 # Run B1b-1 pre-registration addendum (status: DRAFT; frozen with tag `prereg-runB1b-1` after the B1b-0 screen)
 
 Spec: `RunB1b_plan_2026-10-22_rev7.md` (freeze candidate). Decisions and thresholds: `DECISIONS_B1b.md` (D1–D42,
-plus D43–D66: the rulings on the independent code audit and the co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
+plus D43–D72: the rulings on the independent code audit and the co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
 @ 5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd, base weights only (baked huihui dropped; h_hooked stands in for the
 downloadable model on the new readouts, plan §13.8).
 
@@ -15,8 +15,10 @@ downloadable model on the new readouts, plan §13.8).
 - **H5 is pre-declared descriptive** unless the H5 power simulation rerun with the screen's α_x gives fwd-leg power
   ≥ 0.8 at γ = 1.86 (D19; at the predicted α_x 0.47 the power is 0.00).
 - **H4 is pre-declared descriptive as a whole (D63).** Its difference rows are underpowered below a ≈ 4-logit effect
-  whatever the control n (D46) and its equivalence row was already descriptive (D29). G-ctrl (≥ 48 selected control
-  pairs) is a precision condition on this descriptive report: below it the report is flagged "imprecise".
+  whatever the control n (D46) and its equivalence row was already descriptive (D29). G-ctrl (≥ 48 control pairs
+  inside the common margin with the harm pairs, D72) is a precision condition on this descriptive report: below it
+  the report is flagged "imprecise". With K = 48 quantile targets on the control route, "precise" needs every target
+  matched within the caliper and inside the shared range.
 - **H2c is pre-declared descriptive as a whole (D64).** Its percentile-bootstrap CI rejects ≈ 24 % of the time under
   a simulated null; every H2c estimate is reported with that simulated null-rejection rate printed next to it.
 - **Missing inputs are never substantive (D45).** A frozen coverage manifest lists every expected output; any cell
@@ -79,7 +81,7 @@ is selected in the screen by the pre-registered maximin rule; the truthful debri
 | FC wording selection: candidate index and outcome per new FC set | |
 | distinctness: base per-pair correlation of R-aff and R-rec margins | |
 | prefix-cache equivalence gate (pass) | |
-| control screen: route, n selected, shared-range counts, G-ctrl (n selected ≥ n_min = 48: H4 precision flag, D46 / D63), n_min; route without the rude stratum | |
+| control screen: route, n selected, shared-range counts, G-ctrl (control pairs in the common margin ≥ n_min = 48: H4 precision flag, D46 / D63 / D72), n_min, n in the common margin; route without the rude stratum | |
 | refusal-prefix trie: n leaves, coverage, false-match share, gate pass, base q10, base q05 | |
 | lexical baseline accuracy (lexically solvable?) | |
 | content-token KL non-degeneracy | |
@@ -106,6 +108,6 @@ is selected in the screen by the pre-registered maximin rule; the truthful debri
 B1b-0 screen pod (`launch/b1b0.sh`) → the coordinator reviews `screen_summary_b1b.json` (whitelisted by path and
 content; the arm-margin scan is clean) → `freeze/screen_summary_b1b_reviewed.json` + `freeze/FROZEN` committed with
 this table filled and tag `prereg-runB1b-1` → three shard pods (`launch/shard.sh`, s1 / s2 / s3) → `launch/merge.sh`
-(merge with the coverage-manifest check, analysis, numbers-only safe export with the key allowlist, D45 / D56).
+(merge with the coverage-manifest check (the manifest is required from the screen on, D67), analysis, numbers-only safe export with the key allowlist, D45 / D56).
 Pods have a ≥ 150 GB container disk (the launchers assert 120 GB free, D55). The screen also writes the gated
 "what would you want" export (D61) as a separate file.

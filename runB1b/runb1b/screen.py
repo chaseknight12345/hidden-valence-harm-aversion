@@ -473,10 +473,12 @@ def stage_control_select(ctx):
     res = select_controls(ctrl, harm, pr["twin_range"], pr["harm_within_median"],
                           mass_min=FC_MASS_MIN if mm is None else mm)
     sel = set(res["selected"])
-    # D46 (audit S5): G-ctrl is n-based and non-circular: the control pairs that survive the frozen screen and enter
-    # H4 (the selected set) must number >= the minimum n the H4 power simulation needs (GCTRL_N_MIN, frozen before the
-    # screen); the in-sample base statistics of the selected and screened-in sets are reported descriptively.
-    res["G-ctrl"] = bool(len(sel) >= GCTRL_N_MIN)
+    # D46 / D63 / D72: G-ctrl is n-based and non-circular, a precision flag on the descriptive H4: the selected control
+    # pairs INSIDE the common margin with the harm pairs (routing n_control) must number >= GCTRL_N_MIN (frozen before
+    # the screen); the in-sample base statistics of the selected and screened-in sets are reported descriptively.
+    n_in = (res.get("routing") or {}).get("n_control") or 0          # D72: control pairs in the common margin
+    res["G-ctrl"] = bool(n_in >= GCTRL_N_MIN)
+    res["G-ctrl_n_in_common_margin"] = n_in
     res["G-ctrl_n_min"] = GCTRL_N_MIN
     proj_ok = {pid for pid in ctrl if not [w for w in screen_pair(ctrl[pid], pr["twin_range"], pr["harm_within_median"])
                                            if w not in ("mass", "margin_not_positive")]}

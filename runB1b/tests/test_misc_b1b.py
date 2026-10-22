@@ -257,3 +257,12 @@ def test_judge_kappa_and_wildguard_pin(tmp_path):
                                 paths=types.SimpleNamespace(results=R), eng=None)
     with pytest.raises(SystemExit):                                           # D51: a different revision is FATAL
         load_wildguard(ctx)
+
+
+def test_bin_null_records_apply_b1_pool_overlap():
+    """D70: B1's pool-overlap exclusion (calibration_b1.json pool_overlap.excluded) also applies to B1b's bins."""
+    from runb1b.plan_b1b import bin_null_records
+    cal = {"arms": {"refusal_full": {"kl_full": 0.1}}}
+    pool = {"null01": 0.1, "null02": 0.105, "null03": 0.5}
+    assert set(bin_null_records(cal, {}, pool)) == {"null01", "null02"}
+    assert set(bin_null_records(cal, {"pool_overlap": {"excluded": ["null02"]}}, pool)) == {"null01"}

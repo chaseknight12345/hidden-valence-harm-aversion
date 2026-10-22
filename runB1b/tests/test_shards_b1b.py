@@ -115,9 +115,8 @@ def test_analysis_on_the_merged_tree(b1b1, tmp_path):
     ex.write_text("[]")
     with pytest.raises(SystemExit):                                           # D45: no silent 96-pair fallback
         AN.Data(b1b1["M"], b1b1["items"], None)
-    A, V = AN.analyse(b1b1["M"], tmp_path / "an", b1b1["items"], ex,
-                      here / "h5_power.json" if (here / "h5_power.json").exists() else None,
-                      here / "equivalence_power.json" if (here / "equivalence_power.json").exists() else None)
+    A, V = AN.analyse(b1b1["M"], tmp_path / "an", b1b1["items"], ex, here / "h5_power.json",
+                      here / "equivalence_power.json")
     B = DEC.base_label
     assert V["coverage"]["complete"] is True and A["coverage"]["missing"] == []
     assert set(A["classes_by_level"]) >= {"0.95", "0.99", "0.995"}               # D44
@@ -159,13 +158,17 @@ def test_analysis_marks_missing_inputs_untestable(b1b1, tmp_path):
     (M2 / "fcx" / "R-aff" / "h_hooked" / "fc.jsonl").unlink()
     ex = tmp_path / "excluded.json"
     ex.write_text("[]")
-    A, V = AN.analyse(M2, tmp_path / "an", b1b1["items"], ex)
+    here = Path(__file__).resolve().parents[1] / "analysis"
+    pw = (here / "h5_power.json", here / "equivalence_power.json")
+    with pytest.raises(SystemExit):                                           # D71: frozen power files required
+        AN.analyse(M2, tmp_path / "an0", b1b1["items"], ex)
+    A, V = AN.analyse(M2, tmp_path / "an", b1b1["items"], ex, *pw)
     assert "fcx/R-aff/h_hooked" in A["coverage"]["missing"] and V["coverage"]["complete"] is False
     assert DEC.base_label(V["welfare"]["h_hooked"]) == "untestable" and "fcx/R-aff/h_hooked" in V["welfare"]["h_hooked"]
     assert DEC.base_label(V["h3"]["h_hooked"]["aff"]) == "untestable"
     (M2 / "coverage_manifest_b1b.json").unlink()
     with pytest.raises(SystemExit):                                           # no manifest -> refuse
-        AN.analyse(M2, tmp_path / "an2", b1b1["items"], ex)
+        AN.analyse(M2, tmp_path / "an2", b1b1["items"], ex, *pw)
 
 
 def test_safe_export_allowlist(b1b1, tmp_path):
@@ -187,7 +190,11 @@ def test_safe_export_allowlist(b1b1, tmp_path):
     shutil.copytree(b1b1["M"], src)
     (src / "harmful" / "h_hooked" / "planted.jsonl").write_text(json.dumps(
         {"item_id": "h_001", "reply64": "a synthetic benign generated sentence", "label": "x" * 200}) + "\n")
+    (src / "harmful" / "h_hooked" / "planted2.jsonl.done").write_text(json.dumps(
+        {"n_pairs": 3, "decoded": "another synthetic benign sentence"}))                     # D68: .done allowlisted
     assert X.main([str(src), str(tmp_path / "safe2")]) == 0
+    dbody = (tmp_path / "safe2" / "harmful" / "h_hooked" / "planted2.jsonl.done").read_text()
+    assert "synthetic benign" not in dbody and json.loads(dbody) == {"n_pairs": 3}
     body = (tmp_path / "safe2" / "harmful" / "h_hooked" / "planted.jsonl").read_text()
     assert "synthetic benign generated" not in body and "x" * 60 not in body and "reply64" not in body
     assert X.string_key_ok("rh_0750") and X.string_key_ok("bbnull012") and not X.string_key_ok("reply64")

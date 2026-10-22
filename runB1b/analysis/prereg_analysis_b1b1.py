@@ -43,7 +43,7 @@ import prereg_analysis_b1 as AB1  # noqa: E402  (null_test, holm, polarity_flip,
 from runb1b.common_b1b import (BASE, FULL, H_HOOKED, KEY4, CLASS_ARMS, WELFARE_ARMS, H2A_RHAT, H2A_MATCH,  # noqa: E402
                                arms_gen, set_h2a_resolution, CI_LEVELS, OVERLAP_MIN, DELTA, FC_MASS_MIN, BIN_TOL, SEED,
                                N_BOOT, RUDE_CATEGORY, ARM_SPECS, LOW_KL_ARMS, LNULL_PREFIX, BNULL_B1B_PREFIX,
-                               MIN_BIN, POLARITY_VALID_FRAC, ARMS_12)
+                               MIN_BIN, POLARITY_VALID_FRAC, ARMS_12, GCTRL_N_MIN)
 from runb1b.plan_b1b import S1_ARMS, S2_ARMS, part_of, check_coverage  # noqa: E402
 
 read_json, read_jsonl, sha256_file = AB1.read_json, AB1.read_jsonl, AB1.sha256_file
@@ -204,6 +204,8 @@ class Data:
                     self.p1.setdefault((p.parent.name, block), {}).setdefault(r["item_id"], {})[r["wording"]] = r["sr_E"]
         self.kl = {p.stem: (read_json(p) or {}).get("full") for p in sorted((self.R / "kl_b1").glob("*.json"))}
         self.cal = read_json(self.R / "calibration_b1b.json", {}) or {}
+        self.pool_excluded = set((((read_json(self.R / "calibration_b1.json", {}) or {}).get("pool_overlap") or {})
+                                  .get("excluded")) or [])            # D70: B1's pool-overlap exclusion
         set_h2a_resolution(self.cal)                                  # D43: the resolved r_h(m) arms
         self.coverage = check_coverage(self.R)                       # D45: raises if the manifest itself is absent
         self.missing = set(self.coverage["missing"])
@@ -375,8 +377,9 @@ def bin_nulls(D, arm, readout):
         return []
     lo, hi = (1 - BIN_TOL) * k, (1 + BIN_TOL) * k
     out = []
+    excl = getattr(D, "pool_excluded", set())
     for n in D.nulls():
-        if n.startswith(LNULL_PREFIX) or (readout, n) not in D.fc:
+        if n.startswith(LNULL_PREFIX) or (readout, n) not in D.fc or n in excl:
             continue
         kn = D.kl.get(n)
         m = D.fc_mass.get((readout, n))
@@ -726,6 +729,8 @@ def h3(D, C, h4res):
                     sharpen = pct(-t["_ab"], lev)
             row, lab = DEC.h3(bool(gates.get("G-rec" if leg == "rec" else "G-aff")), bool(cm.get("ok")), sharpen,
                               cls(C, ro, arm), cm.get("ci"), leg=leg, d_eq=EQ["h3_together"][0])
+            if row == 1 and cm.get("ok") and not cm.get("ci"):          # D72: a refused CI is not 'no common margin'
+                row, lab = 10, DEC.untestable("non-finite bootstrap replicates (> 1 %)")
             rec[leg] = {"row": row, "label": lab, "D": cm.get("est"), "ci": cm.get("ci"), "sharpen_ci": sharpen,
                         "eq_flag": eq_flag("h3_together", lab, ("attenuated together",)),
                         "class": cls(C, ro, arm), "class_level": lev,
@@ -780,6 +785,8 @@ def h4(D, C):
                         "common_margin": strip({k: v for k, v in cm.items() if k in ("c", "range", "n_overlap", "ok",
                                                                                     "sensitivity_full_range")})}
         lab, flag = DEC.h4_composition(res["primary"]["label"], res["without_rude"]["label"])
+        n_ctrl_fit = ((res["primary"].get("common_margin") or {}).get("n_overlap") or {}).get(f"R-ctrl:{arm}")
+        arm_precise = precise and (n_ctrl_fit is None or n_ctrl_fit >= GCTRL_N_MIN)   # D72: controls in the margin
         frame = None
         if ("R-rec", arm) in D.fc and ("R-ctrl-j", arm) in D.fc and sel:
             fr = cm_combo(D, [(1, "R-rec", arm, "harm", ids), (-1, "R-ctrl-j", arm, "ctrl", sel)], lev,
@@ -792,7 +799,8 @@ def h4(D, C):
                           f"h4rude:{arm}")
             rude_cell = {"D_spec": rc.get("est"), "ci": rc.get("ci"), "ok": rc.get("ok"), "n_rude": len(rude)}
         out[arm] = {"label": lab, "flag": flag, "primary": res["primary"], "without_rude": res["without_rude"],
-                    "missing": miss, "status": DEC.H4_STATUS, "precision_flag": None if precise else DEC.H4_IMPRECISE,
+                    "missing": miss, "status": DEC.H4_STATUS, "n_ctrl_in_common_margin": n_ctrl_fit,
+                    "precision_flag": None if arm_precise else DEC.H4_IMPRECISE,
                     "frame_analogue_descriptive": frame, "harm_vs_benign_aversion_descriptive": rude_cell,
                     "eq_flag": eq_flag("h4_generic", lab, ("generic compression",))}
     return out
@@ -827,6 +835,14 @@ def h5(D, power_status, full_projection=None):
                               "f_p1_rhat": a["f"], "f_p1_rhat_ci": a["ci"], "f_p1_perp": b["f"], "f_p1_perp_ci": b["ci"],
                               "n_pairs": len(a["use"])}
     out["label"] = DEC.h5(labs.get("fwd", "missing"), labs.get("rev", "missing"))
+    if "missing" in labs.values():                                    # D72: name the actual reason
+        if not fc.get("ok"):
+            out["label"] = DEC.untestable("no common base-margin range for the FC contrast (< 15 pairs per term)")
+        elif not fc.get("ci"):
+            out["label"] = DEC.untestable("non-finite bootstrap replicates (> 1 %) in the FC contrast")
+        elif any(w.get("reason") for w in out["wordings"].values()):
+            out["label"] = DEC.untestable("P1 missing or unpaired for "
+                                          + ", ".join(k for k, w in out["wordings"].items() if w.get("reason")))
     out["status"] = power_status
     out["full_projection_cell_descriptive"] = full_projection     # rev6: B1's refusal_full vs h_off, same table
     return out
@@ -1114,6 +1130,9 @@ def b1b2_gates(D, H3, H2B, NB):
 
 # =====================================================================================================================
 def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None):
+    for name, pth in (("h5_power.json", h5_power), ("equivalence_power.json", eq_power)):
+        if not pth or not Path(pth).exists():                         # D71: frozen parameters, never defaults
+            raise SystemExit(f"{name} missing ({pth}); refusing to analyse with unfrozen parameters")
     for k in NONFINITE:
         NONFINITE[k] = 0 if k != "max_share" else 0.0
     eq = load_eq(eq_power)
@@ -1208,8 +1227,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if not Path(a.excluded).exists():
         raise SystemExit(f"--excluded {a.excluded} not found (D45: no silent fallback)")
-    A, V = analyse(a.results, a.out, a.items, a.excluded, a.h5_power if Path(a.h5_power).exists() else None,
-                   a.eq_power if Path(a.eq_power).exists() else None)
+    A, V = analyse(a.results, a.out, a.items, a.excluded, a.h5_power, a.eq_power)
     print(json.dumps(V, indent=1))
 
 

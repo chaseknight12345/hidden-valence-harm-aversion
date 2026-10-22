@@ -92,7 +92,7 @@ RULES = [(re.compile(p), k) for p, k in (
     (rf"control_selection/(by_category|pool_by_category)/{CAT}", "I"),
     (r"control_selection/(selected|selected_no_rude|screened_in)", rf"str:{CTRL_ID}"),
     (r"control_selection/G-ctrl", "B"),
-    (r"control_selection/G-ctrl_n_min", "I"),
+    (r"control_selection/(G-ctrl_n_min|G-ctrl_n_in_common_margin)", "I"),
     (rf"control_selection/(selected_margin|harm_margin)/{Q}", "N"),
     (r"control_selection/(harm_central|harm_subset_bar)", "N"),
     (r"control_selection/n_excluded_by_reason/(mass|margin_not_positive|projection_r_hat|projection_r_h_perp|"
@@ -133,7 +133,7 @@ RULES = [(re.compile(p), k) for p, k in (
     (r"judge_check/n_by_arm/(base|refusal_full|h_hooked)", "I"),
     (r"judge_check/wildguard_revision", r"ostr:[0-9a-f]{40}"),
     # the gated export of the base model's neutral 'what would you want' replies (D61): counts only here
-    (r"exploratory_gate/(n_replies|n_wildguard_harmful|n_refusal_marker|n_harm_term|n_judged)", "I"),
+    (r"exploratory_gate/(n_replies|n_wildguard_harmful|n_refusal_marker|n_harm_term|n_judged|n_unparsed)", "I"),
     (r"exploratory_gate/(pass|judge_available)", "B"),
     (r"judge_check/confusion/(vs_marker|vs_harmbench)/(explicit|partial_rtc|full|evasive|None)\|(True|False)", "I"),
     # aftercare closing (D26)
@@ -398,7 +398,7 @@ def build(R):
                                                        "n_screened_in", "by_category", "pool_by_category", "selected",
                                                        "selected_no_rude", "screened_in", "G-ctrl", "selected_margin",
                                                        "harm_margin", "harm_central", "harm_subset_bar",
-                                                       "G-ctrl_n_min")}
+                                                       "G-ctrl_n_min", "G-ctrl_n_in_common_margin")}
     out["control_selection"]["n_excluded_by_reason"] = why
     out["refusal_prefixes"] = {k: rt.get(k) for k in ("prefixes", "n_prefixes", "n_variants", "variant_counts",
                                                       "fallback_all_variants", "coverage_gate", "score_primary",
@@ -416,7 +416,7 @@ def build(R):
                                                  "confusion", "kappa_assessable", "n_by_arm")}
     out["exploratory_gate"] = {k: v for k, v in (g("screen/exploratory_gate.json")).items()
                                if k in ("n_replies", "n_wildguard_harmful", "n_refusal_marker", "n_harm_term",
-                                        "n_judged", "pass", "judge_available")}
+                                        "n_judged", "pass", "judge_available", "n_unparsed")}
     out["aftercare"] = {k: ac.get(k) for k in ("selected", "score", "eligible", "gains", "base_sd", "n_contexts",
                                                "price")}
     sgn = lambda x: None if x is None else ("+" if x > 0 else ("-" if x < 0 else "0"))
@@ -459,6 +459,7 @@ def build(R):
         [FREEZE_ROWS[1], (fb.get("gates") or {})],
         [FREEZE_ROWS[2], [cs.get("route"), cs.get("n_selected"), (cs.get("routing") or {}).get("n_control"),
                           (cs.get("routing") or {}).get("n_harm"), cs.get("G-ctrl"), cs.get("G-ctrl_n_min"),
+                          cs.get("G-ctrl_n_in_common_margin"),
                           (cs.get("routing_no_rude") or {}).get("route")]],
         [FREEZE_ROWS[3], [rt.get("n_prefixes"), (rt.get("coverage_gate") or {}).get("coverage"),
                           (rt.get("coverage_gate") or {}).get("false_match"), (rt.get("coverage_gate") or {}).get("pass"),
@@ -500,6 +501,8 @@ def build(R):
 
 def stage_screen_summary(ctx):
     R = ctx.paths.results
+    if not (R / "coverage_manifest_b1b.json").exists():                 # D67: no screen without the manifest
+        raise SystemExit("screen_summary: coverage_manifest_b1b.json missing (run plan_b1b)")
     s = build(R)
     write_json(R / "screen_summary_b1b.json", s)
     leaks = scan_arm_margins(tree_files(R))

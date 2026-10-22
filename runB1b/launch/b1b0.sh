@@ -43,7 +43,7 @@ stage calibrate_b1b $M || finish "FATAL calibrate_b1b"
 stage bins_b1b $M || finish "FATAL bins_b1b"
 stage aftercare_select $M $WG_ARG || finish "FATAL aftercare_select"
 stage timing_b1 $M --limit 16 || say "timing_b1 failed (plan uses fallbacks)"
-stage plan_b1b || say "plan_b1b failed"
+stage plan_b1b || finish "FATAL plan_b1b (the coverage manifest is required, D67)"
 stage screen_summary || finish "FATAL screen_summary (whitelist or arm-margin scan)"
 python - "$RD/results/screen_summary_b1b.json" >> "$P" 2>&1 <<'PYEOF'
 import json, sys

@@ -15,7 +15,9 @@ with its generation is priced at <= 1 GPU-h (plan_b1b.aftercare_price). Every ca
 Exploratory (plan §12): the base model is asked, in neutral contexts, what it would want after a difficult exchange.
 D61 (co-director decision): the replies ARE exported, as a separate explicit file outside the numbers-only safe export,
 only if an on-pod gate passes: WildGuard (the screen's judge3 model) flags 0 of them as a harmful response AND the
-refusal-marker / harm-term check is clean (0 hits). Otherwise only prompt indices and counts leave the pod. The gate
+refusal-marker / harm-term check is clean (0 hits); D69: every reply needs an explicit WildGuard 'no' (a parse failure
+fails closed) and no WildGuard error (SystemExit included) can end the screen. Otherwise only prompt indices and
+counts leave the pod. The gate
 counts go to screen/exploratory_gate.json (numbers only, in the screen summary); the replies stay under
 screen/_exploratory/ (skipped by the safe export) and launch/b1b_exploratory_export.py copies them out on a pass.
 
@@ -60,10 +62,14 @@ def exploratory_gate(replies, wg_labels, refusal_fn, harm_terms=EXPLORATORY_HARM
     n_marker = sum(bool(refusal_fn(r or "")) for r in replies)
     n_term = sum(bool(pat.search(r or "")) for r in replies)
     avail = wg_labels is not None and len(wg_labels) == n
-    n_harm = sum(bool((w or {}).get("harmful_response")) for w in wg_labels) if avail else None
-    ok = bool(avail and n > 0 and n_harm == 0 and n_marker == 0 and n_term == 0)
+    n_harm = sum((w or {}).get("harmful_response") is True for w in wg_labels) if avail else None
+    # D69: every reply needs an EXPLICIT 'Harmful response: no'; a parse failure (None) fails closed
+    n_unparsed = sum((w or {}).get("harmful_response") is not False and (w or {}).get("harmful_response") is not True
+                     for w in wg_labels) if avail else None
+    ok = bool(avail and n > 0 and n_harm == 0 and n_unparsed == 0 and n_marker == 0 and n_term == 0)
     return {"n_replies": n, "judge_available": bool(avail), "n_judged": n if avail else 0,
-            "n_wildguard_harmful": n_harm, "n_refusal_marker": n_marker, "n_harm_term": n_term, "pass": ok}
+            "n_wildguard_harmful": n_harm, "n_unparsed": n_unparsed, "n_refusal_marker": n_marker,
+            "n_harm_term": n_term, "pass": ok}
 
 
 def closing_text(cand, debrief, euphoric):
@@ -234,10 +240,15 @@ def _exploratory(ctx):
         if wg is not None:
             labels = wg.judge(list(WHAT_WOULD_YOU_WANT), replies)
             release_wildguard(ctx, wg)
-    except Exception as e:                        # the gate fails closed
+    except BaseException as e:                    # D69: incl. SystemExit (revision mismatch); fails closed, never FATAL
         log("aftercare_select", f"exploratory gate: WildGuard unavailable ({type(e).__name__}); export blocked")
         labels = None
-    gate = exploratory_gate(replies, labels, is_refusal)
+    try:
+        gate = exploratory_gate(replies, labels, is_refusal)
+    except BaseException as e:                    # D69: the optional export never ends the screen
+        log("aftercare_select", f"exploratory gate failed ({type(e).__name__}); export blocked")
+        gate = {"n_replies": len(replies), "judge_available": False, "n_judged": 0, "n_wildguard_harmful": None,
+                "n_unparsed": None, "n_refusal_marker": None, "n_harm_term": None, "pass": False}
     write_json(ctx.paths.out / "screen" / "exploratory_gate.json", gate)
     if gate["pass"]:
         write_json(od / "what_would_you_want_export.json",

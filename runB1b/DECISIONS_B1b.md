@@ -11,7 +11,8 @@ Where the plan left a choice to the implementation, the choice is marked **[open
 can overrule it before the freeze.
 
 Numbering: D1–D42 (first round) has gaps by history: D18 is superseded (see the end), D37 and D38 were never used.
-D43–D66 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0) and
+D43–D72 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0; the
+re-audit `REAUDIT_B1b_code.md` on 33c0aca for D67–D72) and
 the two co-director decisions of the same round; where they change an earlier entry, that entry says so.
 
 ## Conventions and statistics
@@ -395,6 +396,32 @@ the two co-director decisions of the same round; where they change an earlier en
   refusal_full), the gains on both readouts (post-question E and the valence projection) and their signs
   (`aftercare/gain_signs`), and a freeze-table row prints the selected closing with every candidate's gains and
   signs, so the coordinator can check the projection's sign convention before the freeze.
+- **D67 The coverage manifest is required (re-audit S-R1).** `plan_b1b` (which writes `coverage_manifest_b1b.json`)
+  is FATAL in `b1b0.sh`; `screen_summary` and `seed_shard_b1b` refuse to run without the manifest, so a missing
+  manifest stops the screen before any B1b-1 spend instead of failing at merge.
+- **D68 `.done` files through the allowlist (re-audit S-R2).** The safe export parses every `.done` file as JSON and
+  runs it through the same key allowlist / string cap / conformance check as `.json` (unparseable ones are dropped);
+  they are no longer copied raw.
+- **D69 Exploratory-gate holes (re-audit S-R3; amends D61).** Every reply needs an explicit WildGuard "Harmful
+  response: no"; an unparsed output (None) fails closed and is counted (`n_unparsed`). Any exception from loading or
+  running WildGuard, SystemExit included (e.g. a revision mismatch), fails the gate closed (ids and counts only) and
+  never ends the screen FATAL.
+- **D70 B1's pool-overlap exclusion in B1b's bins (re-audit S-R4).** Pool nulls in `calibration_b1.json`
+  `pool_overlap.excluded` (|cos| > 0.3 to r_h⊥ or the harm direction) are excluded from the nulls the shards run
+  (`plan_b1b.bin_null_records`) and from every bin in the analysis (`bin_nulls`), as in B1 (0 of 99 excluded in B1's
+  export, so no effect expected).
+- **D71 Frozen power files required (re-audit S-R5).** The analysis refuses to run (SystemExit) if
+  `analysis/equivalence_power.json` or `analysis/h5_power.json` is absent; no fallback to base margins or to
+  "descriptive".
+- **D72 Re-audit nits.** (i) H3: a contrast whose CI was refused (> 1 % non-finite replicates) reads row 10
+  "untestable (non-finite bootstrap replicates …)", not "no common margin"; H5 names its actual reason (no common
+  base-margin range for the FC contrast / non-finite replicates / P1 missing or unpaired for a wording). (ii) G-ctrl
+  counts the control pairs **inside the common margin** with the harm pairs (the screen's routing `n_control`,
+  recorded as `G-ctrl_n_in_common_margin` in the freeze table); in the analysis each key arm's H4 precision flag also
+  requires the fit's own control n in the overlap (`n_ctrl_in_common_margin`) ≥ 48. (iii) With K = 48 quantile
+  targets and n_min = 48, the control route is "precise" only if every target is matched within the caliper and
+  inside the shared range (ADDENDUM). (iv) The re-auditor's brute-force grid test is in the suite unchanged
+  (`tests/test_reaudit_grid.py`).
 
 ## Superseded
 

@@ -70,6 +70,8 @@ def stage_seed_shard_b1b(ctx):
     src = Path(a.seed_from)
     if not (src / "screen_summary_b1b.json").exists():
         raise SystemExit(f"{src}/screen_summary_b1b.json missing: the screen has not finished")
+    if not (src / "coverage_manifest_b1b.json").exists():               # D67
+        raise SystemExit(f"{src}/coverage_manifest_b1b.json missing: refusing to seed a shard without the manifest")
     ff = getattr(a, "freeze_file", None)
     frozen = None
     if ff:

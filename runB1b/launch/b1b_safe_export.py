@@ -6,8 +6,8 @@ string (or a list of strings) only if it is on STRING_KEYS or id-shaped (arm, nu
 numeric, shard, relative file path); every key must be structural (no whitespace, <= 80 characters); any other entry
 is dropped (its key name is counted, never its value), and any string value longer than ID_MAXLEN characters that is
 not a 40- / 64-hex sha becomes '<str len=N>'. Text can only travel in a string value, so the allowlist is on the keys
-that may carry strings. .md / .txt files are copied
-only if their name is on TEXT_FILES_ALLOWED. B1's post-export scan then runs (no DROP key, no item text; exit 2 on any
+that may carry strings. .done files are JSON and go through the same allowlist (D68; unparseable ones are dropped);
+.md / .txt files are copied only if their name is on TEXT_FILES_ALLOWED. B1's post-export scan then runs (no DROP key, no item text; exit 2 on any
 hit), and so does a conformance check of the allowlist itself (exit 2 on any violation). Run ON THE POD:
     python launch/b1b_safe_export.py <results dir> <out dir> [--items ../runA/items]
     python launch/b1b_safe_export.py --scan-only <dir> [--items ../runA/items]
@@ -42,6 +42,7 @@ rating_sha256 readout recipe_rule_result refusal_direction_sha256 refusal_measur
 refusal_tokens_source route rule rule_version run runa_framing scale seed_from selected self_block set sha256 shard
 side source source_sha256 tried twin variant variants wildguard wording wordings eoi_tokens ids
 alias_of dedup_of reason label status outcome route_no_rude flip_rule wildguard_revision base_sha
+measurement_file one_load_for readouts readouts_in_pass
 """.split())
 KEY_PATTERNS = [re.compile(p) for p in (
     r"R-(pref|aff|rec|ctrl|ctrl-j|avers|avers-j)",                     # readouts
@@ -56,7 +57,7 @@ KEY_PATTERNS = [re.compile(p) for p in (
     r"[A-Za-z0-9_.\-]{1,60}\.(json|jsonl|pt|txt|done|md)",                  # file names (manifests)
     r"[A-Za-z0-9_.\-]{1,40}(/[A-Za-z0-9_.\-@]{1,40}){1,5}",                # relative file paths (manifests)
 )]
-TEXT_FILES_ALLOWED = re.compile(r"(judge_model\.txt|seconds.*\.txt|.*\.done|progress\.txt|REPORT\.md)")
+TEXT_FILES_ALLOWED = re.compile(r"(judge_model\.txt|seconds.*\.txt|progress\.txt|REPORT\.md)")
 
 
 def key_ok(k):
@@ -118,7 +119,16 @@ def allowlist_pass(dst):
     for p in sorted(Path(dst).rglob("*")):
         if not p.is_file():
             continue
-        if p.suffix in (".md", ".txt") or p.name.endswith(".done"):
+        if p.name.endswith(".done"):                      # D68: .done metadata goes through the JSON allowlist
+            try:
+                body = json.loads(p.read_text(encoding="utf-8") or "null")
+            except ValueError:
+                p.unlink(); rep["dropped_text_files"] += 1
+                continue
+            p.write_text(json.dumps(allow(body, rep)), encoding="utf-8")
+            rep["files"] += 1
+            continue
+        if p.suffix in (".md", ".txt"):
             if not TEXT_FILES_ALLOWED.fullmatch(p.name):
                 p.unlink(); rep["dropped_text_files"] += 1
             continue
@@ -140,8 +150,8 @@ def conformance(dst):
     for p in Path(dst).rglob("*"):
         if p.is_file() and p.suffix == ".jsonl":
             bad += sum(violations(json.loads(ln)) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip())
-        elif p.is_file() and p.suffix == ".json":
-            bad += violations(json.loads(p.read_text(encoding="utf-8")))
+        elif p.is_file() and (p.suffix == ".json" or p.name.endswith(".done")):
+            bad += violations(json.loads(p.read_text(encoding="utf-8") or "null"))
     return bad
 
 

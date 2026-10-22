@@ -79,4 +79,4 @@ budget unless its measured per-context time is under ≈ 0.02 s).
 
 ## Tests
 
-    cd runB1b && python -m pytest -q tests          # 93 tests, tiny model, CPU (incl. the ported audit probes)
+    cd runB1b && python -m pytest -q tests          # 103 tests, tiny model, CPU (incl. the ported audit probes and re-audit grid)

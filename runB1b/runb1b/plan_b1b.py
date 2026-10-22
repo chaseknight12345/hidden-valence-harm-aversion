@@ -73,11 +73,13 @@ SHARD_PLAN = {
 
 
 def bin_null_records(cal, b1cal, pool_kls):
-    """{null name: KL} of every null within +-30 % of a classed arm's smoke KL: A2 pool nulls (recorded alpha-1 KL),
-    B1's bin-fill nulls (bnull*) and B1b's bbnull*."""
+    """{null name: KL} of every null within +-30 % of a classed arm's smoke KL: A2 pool nulls (recorded alpha-1 KL)
+    minus B1's pool-overlap exclusions (|cos| > 0.3 to r_h_perp or the harm direction; calibration_b1.json
+    pool_overlap.excluded, D70), B1's bin-fill nulls (bnull*) and B1b's bbnull*."""
     targets = [((cal.get("arms") or {}).get(a) or {}).get("kl_full") for a in CLASS_ARMS]
     targets = [t for t in targets if t]
-    recs = dict(pool_kls)
+    excl = set(((b1cal or {}).get("pool_overlap") or {}).get("excluded") or [])     # D70: B1's pool-overlap rule
+    recs = {n: k for n, k in dict(pool_kls).items() if n not in excl}
     recs.update({n: r["kl"] for n, r in ((b1cal or {}).get("bin_nulls") or {}).items() if r.get("ok")})
     recs.update({n: r["kl"] for n, r in (((cal.get("bins") or {}).get("bin_nulls")) or {}).items() if r.get("ok")})
     return {n: k for n, k in sorted(recs.items()) if any(abs(k - t) <= RUN_TOL * t for t in targets)}

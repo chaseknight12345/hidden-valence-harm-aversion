@@ -517,7 +517,7 @@ def welfare_text(label, family):
 # H4
 # ------------------------------------------------------------------------------------------------------------------
 H4_STATUS = "descriptive"          # D63: H4 is pre-declared descriptive as a whole
-H4_IMPRECISE = "imprecise (fewer selected control pairs than G-ctrl's n_min)"   # D63: G-ctrl is a precision flag
+H4_IMPRECISE = "imprecise (fewer control pairs in the common margin than G-ctrl's n_min)"   # D63 / D72
 H2C_STATUS = "descriptive"         # D64: H2c is pre-declared descriptive as a whole
 H4 = ("gate failed", "no common margin, descriptive", "control more attenuated than harm",
       "harm-specific (vs quality contrasts)", "generic compression", "mixed",
