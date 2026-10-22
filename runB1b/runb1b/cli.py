@@ -21,7 +21,7 @@ B1B_MODEL_STAGES = {"b0b_geometry", "cache_gate", "wording_select", "screen_fc",
                     "probe_b1b", "val_judge", "calibrate_b1b", "bins_b1b", "aftercare_select", "fcx", "single_pass",
                     "judge3", "aftercare_b1b"}
 NO_MODEL = {"import_b1b", "control_select", "lexical", "plan_b1b", "screen_summary", "seed_shard_b1b", "gates_b1b",
-            "merge_b1b", "coverage_manifest"}
+            "merge_b1b", "coverage_manifest", "manifest_check"}
 
 
 def parser():
@@ -65,7 +65,7 @@ def stage_fn(name):
            "cache_gate": screen.stage_cache_gate, "aftercare_select": aftercare_b1b.stage_aftercare_select,
            "aftercare_b1b": main_b1b.stage_aftercare_b1b, "gates_b1b": main_b1b.stage_gates_b1b,
            "merge_b1b": shards_b1b.stage_merge_b1b, "run_shard": shards_b1b.run_shard,
-           "coverage_manifest": plan_b1b.stage_coverage_manifest}
+           "coverage_manifest": plan_b1b.stage_coverage_manifest, "manifest_check": plan_b1b.stage_manifest_check}
     if name in b1b:
         return b1b[name]
     return B1.stage_fn(name)

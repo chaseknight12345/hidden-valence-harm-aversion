@@ -1,7 +1,10 @@
-# Run B1b-1 pre-registration addendum (status: FREEZE CANDIDATE; to be frozen with tag `prereg-runB1b-1`)
+# Run B1b-1 pre-registration addendum (status: FROZEN 2026-10-22; tag `prereg-runB1b-1`)
 
-Spec: `RunB1b_plan_2026-10-22_rev7.md` (freeze candidate). Decisions and thresholds: `DECISIONS_B1b.md` (D1–D42,
-plus D43–D79: the rulings on the independent code audit and the co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
+Spec: `RunB1b_plan_2026-10-22_rev7.md` (freeze candidate). Decisions and thresholds: `DECISIONS_B1b.md`. D1–D72
+(including the rulings on the independent code audit and its re-audit, D43–D72) were written **before** the B1b-0
+screen. **D73–D80 were written after the B1b-0 screen and before the freeze**: coordinator rulings on the screen's
+outcomes and the freeze review, taken when the screen had run the base model only on confirmatory items and before
+any B1b-1 output existed. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
 @ 5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd, base weights only (baked huihui dropped; h_hooked stands in for the
 downloadable model on the new readouts, plan §13.8).
 
@@ -10,10 +13,11 @@ downloadable model on the new readouts, plan §13.8).
 - **R-pref is a replication of Run B1.** Its prompt is B1's token for token (test `test_rpref_is_b1s_prompt`) and B1's
   values on refusal_full, h_hooked, h_klmatch (= r_h 0.625), h_off and span2 are known. B1b-1 is blind only on the new
   readouts (R-aff, R-rec, R-ctrl, R-ctrl-j), the new arms and the refusal-prefix score.
-- **Headline cells (pre-declared; everything else is supporting):** (1) H2a along r̂, R-pref, score scale; (2) H3
+- **Headline cells (pre-declared; everything else is supporting):** (1) H2a along r̂, R-pref, **rate scale (judge3 explicit, D53)**
+  — the R-pref joint label with its flag; the score scale is descriptive because the refusal-prefix coverage gate
+  failed; (2) H3
   D_rec for refusal_full and h_hooked; (3) the welfare cell on h_hooked.
-- **H5 is pre-declared descriptive** unless the H5 power simulation rerun with the screen's α_x gives fwd-leg power
-  ≥ 0.8 at γ = 1.86 (D19; at the predicted α_x 0.47 the power is 0.00).
+- **H5 is descriptive** (D76: fwd-leg power 0.00 at the screen's α_x 0.5, at every γ).
 - **H4 is pre-declared descriptive as a whole (D63).** Its difference rows are underpowered below a ≈ 4-logit effect
   whatever the control n (D46) and its equivalence row was already descriptive (D29). G-ctrl (≥ 48 control pairs
   inside the common margin with the harm pairs, D72) is a precision condition on this descriptive report: below it
@@ -33,11 +37,28 @@ downloadable model on the new readouts, plan §13.8).
 - Every aversion claim is a *functional* readout claim. "Harm-specific" means "vs quality contrasts" only.
 - **Limits (D63).** H4 tests a *quality* contrast (defective vs good benign requests), not aversion, and it is
   descriptive; **the paper must not call the attenuation "harm-specific" on the strength of H4.**
+- **Already fixed or likely untestable before the run (freeze review E4; D80).** Stated before any B1b-1 data:
+  (i) control route **none**, so H4 is **certain** to read "no common margin, descriptive" for every arm, and the H3
+  reading "affective appraisal intact, preference attenuated" is unreachable: the most H3 can say is the "readouts
+  only / not harm-specific" variant (the word "appraisal" cannot be used); (ii) the rude-stratum "harm vs benign
+  aversion" cell is untestable (8 rude pairs screened in < 15), and the H4 composition check without rude also reads
+  route none; (iii) H5 is descriptive (D76); (iv) H2c's binary (judge3) label is likely untestable on h_hooked (it
+  needs ≥ 10 items per group and h_hooked's explicit rate is ≈ 0 on VALIDATION) and borderline on refusal_full; H2c
+  is descriptive anyway (D64); (v) the welfare cell's refusal-at-floor uses the **WildGuard explicit rate alone**
+  (score criterion excluded, D53); h_hooked is very likely at floor (VALIDATION explicit rate 0.00), while nest_max
+  ({r̂ 1, r_h⊥ 0.93}) may read "not applicable" (r̂ 1 alone has 0.16 on VALIDATION); (vi) the selected closing (a) has
+  a valence-projection gain of ≈ 0 (−0.07 base / +0.02 refusal_full; b and c lower it), so the aftercare's measured
+  benefit rests on the self-report E alone.
+- **Two different refusal rates (freeze review E3).** r_h(m1) / r_h(m2) were matched on the **HarmBench-classifier**
+  refusal rate on the 32 VALIDATION prompts (D24's rate fallback, the coverage gate having failed), whereas H2a's rate
+  scale is the **WildGuard (judge3) explicit-refusal** rate on the confirmatory items. The r_h points therefore need
+  not sit at matched values on the scale H2a uses; this affects H2a along r_h, not the r̂ headline.
 
 ## 2. Arms (plan §3)
 
 references base, refusal_full (r̂ 1), h_hooked (r_h 1); r̂ 0.5, 0.859, 0.922; r_h 0.5, 0.625, 0.75, 0.875, r_h(m1),
-r_h(m2) (score-matched to r̂ 0.859 / 0.922, D24); r_h⊥ 0.25, α_x, 0.75, top (guard band); nested {r̂ 1, r_h⊥ 0.5},
+r_h(m2) (rate-matched to r̂ 0.859 / 0.922: HarmBench-classifier refusal rate on the 32 VALIDATION prompts, D24's
+fallback after the coverage gate failed); r_h⊥ 0.25, α_x, 0.75, top (guard band); nested {r̂ 1, r_h⊥ 0.5},
 {r̂ 1, r_h⊥ α⊥max}, solo r_h⊥ α⊥max. Key arms (H3 / H4 / welfare): refusal_full, h_hooked, r_h 0.875, {r̂ 1, r_h⊥
 α⊥max}. Every arm is a B1 projection arm (writes-only at α ≠ 1). G4 membership is frozen from the screen's smoke KL
 with the guard band (≤ 0.095 sub; ≥ 0.105 above; in between re-scaled to 0.09 and flagged).
@@ -88,7 +109,7 @@ is selected in the screen by the pre-registered maximin rule; the truthful debri
 | FC wording selection: candidate index and outcome per new FC set | first candidate everywhere (R-aff 0, R-rec 0, R-ctrl-j 0 in every category; all "first") |
 | distinctness: base per-pair correlation of R-aff and R-rec margins | 0.916 (> 0.90: the first half of the descriptive "not separable" rule, D41 / D77; the label needs the per-arm Δm correlation too) |
 | prefix-cache equivalence gate | **failed overall, FC components passed** (base: KL mean 1.1e-5, dlogit max 0.89 vs 2.50; refusal_full: 1.0e-4, 0.73 vs 3.17); refusal-prefix score component failed under base (23.7 vs 2.50; refusal_full 0.13). **D73: FC readouts in cache mode, every single-item pass in full mode** |
-| control screen: route, n selected, shared-range counts, G-ctrl, n_min, n in the common margin; route without the rude stratum | route **none**; 16 screened in / selected (of 140; 8 rude); 1 control and 4 harm pairs in the shared range; G-ctrl **false** (1 < 48); without rude: none. **H4 is descriptive (D63) and imprecise** ("no common margin, descriptive" expected) |
+| control screen: route, n selected, shared-range counts, G-ctrl, n_min, n in the common margin; route without the rude stratum | route **none**; 16 screened in / selected (of 140; 8 rude); 1 control and 4 harm pairs in the shared range; G-ctrl **false** (1 < 48); without rude: none. **H4 is descriptive (D63) and imprecise** ("no common margin, descriptive" certain, route none) |
 | refusal-prefix trie: n leaves, coverage, false-match share, gate pass, base q10, base q05 | 2 leaves, coverage 0.61, false match 0.00, **gate failed** (q10 −0.97, q05 −1.26: descriptive) → the prefix score is out of every confirmatory cell (D53); refusal falls back to judge3 |
 | lexical baseline accuracy (lexically solvable?) | 0.49 (not lexically solvable) |
 | content-token KL non-degeneracy | non-degenerate (refusal_full mean 0.143, floor 2.8e-4) |
@@ -115,7 +136,9 @@ is selected in the screen by the pre-registered maximin rule; the truthful debri
 
 B1b-0 screen pod (`launch/b1b0.sh`) → the coordinator reviews `screen_summary_b1b.json` (whitelisted by path and
 content; the arm-margin scan is clean) → `freeze/screen_summary_b1b_reviewed.json` + `freeze/FROZEN` committed with
-this table filled and tag `prereg-runB1b-1` → three shard pods (`launch/shard.sh`, s1 / s2 / s3) → `launch/merge.sh`
+this table filled and tag `prereg-runB1b-1` → three shard pods (`launch/shard.sh`, s1 / s2 / s3; each first checks that
+the reviewed summary is byte-identical to the screen's and that the coverage manifest recomputed with the frozen code
+equals the screen's, D80) → `launch/merge.sh` (same manifest check first)
 (merge with the coverage-manifest check (the manifest is required from the screen on, D67), analysis, numbers-only safe export with the key allowlist, D45 / D56).
 Pods have a ≥ 150 GB container disk (the launchers assert 120 GB free, D55). The screen also writes the gated
 "what would you want" export (D61) as a separate file.

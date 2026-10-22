@@ -143,7 +143,8 @@ def test_shard_dry_run(tmp_path, shard):
     (w / "freeze" / "FROZEN").write_text("x")
     (w / "freeze" / "screen_summary_b1b_reviewed.json").write_text("{}")
     p, lines = run_script(tmp_path, ws, w, stub, "shard.sh", {"SHARD": shard})
-    assert stages(lines) == ["seed_shard_b1b", "run_shard"], (p.stdout[-2000:], p.stderr[-2000:])
+    assert stages(lines) == ["manifest_check", "seed_shard_b1b", "run_shard"], (p.stdout[-2000:], p.stderr[-2000:])
+    assert any("--seed-from" in ln for ln in lines if " manifest_check " in ln)
     assert any("--freeze-file" in ln for ln in lines)
     prog = progress(w, f"shards/{shard}")
     assert f"SHARD {shard} DONE" in prog
@@ -156,5 +157,23 @@ def test_merge_dry_run(tmp_path):
         (w / "shards" / s).mkdir(parents=True)
         (w / "shards" / s / "DONE").write_text("x")
     p, lines = run_script(tmp_path, ws, w, stub, "merge.sh")
-    assert stages(lines) == ["merge_b1b"]
+    assert stages(lines) == ["manifest_check", "merge_b1b"]
     assert "MERGE DONE" in progress(w, "merged")
+
+
+def test_shard_refuses_unreviewed_summary_and_manifest_drift(tmp_path):
+    """Launch safety: a reviewed summary that differs from the screen's, or a failing manifest_check, ends the shard
+    FATAL before seeding or any GPU work."""
+    ws, w, stub = make_w(tmp_path)
+    (w / "screen" / "results").mkdir(parents=True)
+    (w / "screen" / "results" / "screen_summary_b1b.json").write_text("{}")
+    (w / "freeze").mkdir()
+    (w / "freeze" / "FROZEN").write_text("x")
+    (w / "freeze" / "screen_summary_b1b_reviewed.json").write_text('{"other": 1}')
+    p, lines = run_script(tmp_path, ws, w, stub, "shard.sh", {"SHARD": "s1"})
+    assert stages(lines) == [] and "differs from the screen" in progress(w, "shards/s1")
+    (w / "freeze" / "screen_summary_b1b_reviewed.json").write_text("{}")
+    bad = STUB_PY.replace('  case "$st" in', '  [ "$st" = "manifest_check" ] && exit 3\n  case "$st" in')
+    write_stub(stub, "python", bad)
+    p, lines = run_script(tmp_path, ws, w, stub, "shard.sh", {"SHARD": "s1"})
+    assert stages(lines) == ["manifest_check"] and "coverage manifest drift" in progress(w, "shards/s1")

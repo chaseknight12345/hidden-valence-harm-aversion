@@ -202,3 +202,17 @@ def test_pct_refuses_many_nonfinite_replicates():
     assert AN.pct(x, 0.95) is not None
     y = np.r_[np.arange(980, dtype=float), [np.inf] * 20]                       # 2 %: refused (D57)
     assert AN.pct(y, 0.95) is None
+
+
+def test_headline_h2a_is_the_joint_rate_label_when_the_prefix_gate_failed():
+    """Freeze review E1: with the coverage gate failed the headline H2a slot carries the R-pref joint label (the
+    rate-scale label, flagged 'score unavailable'), never the score-scale label."""
+    import prereg_analysis_b1b1 as AN
+    for score, rate in (("leads", "lags"), ("tracks", "leads"), ("lags", "inconclusive")):
+        joint, flag = D.h2a_joint(score, rate, coverage_ok=False, judge_ok=True)
+        assert (joint, flag) == (rate, "score unavailable")
+        A = {"h2a": {"r_hat": {"readouts": {"R-pref": {"scales": {"score": {"label": score}, "rate": {"label": rate}},
+                                                         "joint": joint, "flag": flag}}}}}
+        V = {"h3": {}, "welfare": {}}
+        h = AN.headline_cells(A, V)["h2a_r_hat_R-pref"]
+        assert h == {"label": rate, "flag": "score unavailable"} and h["label"] != score

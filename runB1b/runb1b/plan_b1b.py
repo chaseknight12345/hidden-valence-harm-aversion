@@ -184,6 +184,51 @@ def check_coverage(results):
     return {"expected": len(man["keys"]), "missing": missing}
 
 
+def recompute_manifest(src):
+    """The coverage manifest recomputed with the CURRENT code from a screen's results/ (calibration_b1b.json,
+    calibration_b1.json, state_directions/arm_dirs.pt)."""
+    import types
+    from runb1.arms_b1 import null_kls
+    src = Path(src)
+    cal = read_json(src / "calibration_b1b.json") or {}
+    return coverage_manifest(cal, bin_null_records(cal, read_json(src / "calibration_b1.json"),
+                                                   null_kls(types.SimpleNamespace(results=src))), lnull_names(cal))
+
+
+MANIFEST_FIELDS = ("keys", "arms", "n_bin_nulls", "n_lnulls", "h2a_rh")
+
+
+def manifest_diff(frozen, now):
+    """-> {field: description} of every difference (empty = identical); key names only, never values of text."""
+    out = {}
+    for f in MANIFEST_FIELDS:
+        a, b = (frozen or {}).get(f), (now or {}).get(f)
+        if isinstance(a, list) or isinstance(b, list):
+            a, b = list(a or []), list(b or [])
+            if a != b:
+                out[f] = {"only_frozen": sorted(set(map(str, a)) - set(map(str, b)))[:20],
+                          "only_now": sorted(set(map(str, b)) - set(map(str, a)))[:20], "n_frozen": len(a), "n_now": len(b)}
+        elif a != b:
+            out[f] = {"frozen": a, "now": b}
+    return out
+
+
+def stage_manifest_check(ctx):
+    """Launch safety (freeze review P3): recompute the coverage manifest with the current (frozen) code from the
+    screen's results (--seed-from) and compare it with the screen's frozen coverage_manifest_b1b.json. Any difference
+    is FATAL (SystemExit) before GPU work: it catches drift between the screen's code and the freeze code."""
+    src = Path(getattr(ctx.args, "seed_from", None) or "")
+    frozen = read_json(src / MANIFEST_FILE)
+    if not frozen:
+        raise SystemExit(f"manifest_check: {src / MANIFEST_FILE} missing")
+    d = manifest_diff(frozen, recompute_manifest(src))
+    if d:
+        raise SystemExit(f"manifest_check: the coverage manifest recomputed with the current code differs from the "
+                         f"frozen one: {d}")
+    log("manifest_check", f"coverage manifest identical ({len(frozen['keys'])} keys)")
+    return True
+
+
 def stage_coverage_manifest(ctx):
     from runb1.arms_b1 import null_kls
     R = ctx.paths.results

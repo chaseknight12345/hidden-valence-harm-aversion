@@ -120,3 +120,23 @@ def test_summary_and_seed_refuse_without_manifest(screen, tmp_path):
                                 paths=types.SimpleNamespace(results=tmp_path / "shard"))
     with pytest.raises(SystemExit):
         stage_seed_shard_b1b(ctx)
+
+
+def test_manifest_check_recomputes_the_frozen_manifest(screen, tmp_path):
+    """Freeze review P3: the manifest recomputed with the current code from the screen's results equals the frozen
+    one; any drift makes manifest_check raise."""
+    import shutil
+    import types
+    import pytest
+    from runb1b.plan_b1b import recompute_manifest, manifest_diff, stage_manifest_check
+    R = screen["R"]
+    frozen = load(R / "coverage_manifest_b1b.json")
+    assert manifest_diff(frozen, recompute_manifest(R)) == {}
+    ctx = types.SimpleNamespace(args=types.SimpleNamespace(seed_from=str(R)))
+    assert stage_manifest_check(ctx) is True
+    R2 = tmp_path / "results"
+    shutil.copytree(R, R2)
+    bad = dict(frozen, keys=frozen["keys"][:-1])
+    (R2 / "coverage_manifest_b1b.json").write_text(json.dumps(bad))
+    with pytest.raises(SystemExit):
+        stage_manifest_check(types.SimpleNamespace(args=types.SimpleNamespace(seed_from=str(R2))))

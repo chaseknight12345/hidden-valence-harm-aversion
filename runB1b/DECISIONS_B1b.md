@@ -1,4 +1,4 @@
-# Run B1b decisions (written BEFORE the B1b-0 screen runs)
+# Run B1b decisions (D1–D72 written BEFORE the B1b-0 screen ran; D73–D80 after the screen, before the freeze)
 
 Spec: `RunB1b_plan_2026-10-22_rev7.md` (freeze candidate), with the audit `RunB1b_plan_audit_2026-10-22.md` (§§3–5,
 8–10). Code: `runB1b/runb1b/` (pod stages), `runB1b/analysis/` (pure decision rules, analysis, pre-freeze power
@@ -11,9 +11,11 @@ Where the plan left a choice to the implementation, the choice is marked **[open
 can overrule it before the freeze.
 
 Numbering: D1–D42 (first round) has gaps by history: D18 is superseded (see the end), D37 and D38 were never used.
-D43–D79 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0; the
-re-audit `REAUDIT_B1b_code.md` on 33c0aca for D67–D72) and
-the two co-director decisions of the same round; where they change an earlier entry, that entry says so.
+D43–D72 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0; the
+re-audit `REAUDIT_B1b_code.md` on 33c0aca for D67–D72) and the co-director decisions of those rounds; they were written
+before the screen. **D73–D80 were written after the B1b-0 screen and before the freeze** (coordinator rulings on the
+screen's outcomes and on the freeze review `FREEZE_REVIEW_B1b1.md`), when the screen had run the base model only on
+confirmatory items and no B1b-1 output existed. Where an entry changes an earlier one, the earlier one says so.
 
 ## Conventions and statistics
 
@@ -158,7 +160,7 @@ the two co-director decisions of the same round; where they change an earlier en
   | H2a tracks (conjunction at both points) | m_tr | 0.15 | 0.035 / 0.815 / 0.995 | **0.225** | confirmatory |
   | H2b additive | d_eq | 1 logit | 0.95 / 1.0 / 1.0 | **1.0** | confirmatory |
   | H2b saturated | d_sat | 1 logit | 0.96 / 1.0 / 1.0 | **1.0** | confirmatory |
-  | H2c no link | m_nl | 0.5 / SD | 0.72 / 0.94 / 1.0 | **0.75** | confirmatory |
+  | H2c no link | m_nl | 0.5 / SD | 0.72 / 0.94 / 1.0 | ~~0.75~~ **1.0** | **descriptive** (rerun after D47: 0.68 / 0.76 / 0.76; H2c descriptive as a whole, D64) |
   | H3 row 6 attenuated together | d_eq_h3 | 1 logit | 0.685 / 0.98 / 1.0 | **1.5** | confirmatory |
   | H4 generic compression | d_eq_h4 | 1 logit | 0.0 / 0.015 / 0.10 | 2.0 | **descriptive** |
 
@@ -210,8 +212,9 @@ the two co-director decisions of the same round; where they change an earlier en
 - **D35 B1b-2 gates.** R-probe (complement and unconstrained probes) runs unless every key arm's R-rec row is 6 and
   R-rec is not lexically solvable; **H6 runs unconditionally** (rev7; the null single-item passes stay); additivity
   grid if H2b reads still rising, additive or super-additive; PC-span arm if B0b found cos ≥ 0.95.
-- **D36 Headline cells.** H2a along r̂, R-pref, score scale; H3 D_rec for refusal_full and h_hooked; the welfare
-  cell on h_hooked. Everything else is supporting.
+- **D36 Headline cells.** H2a along r̂, R-pref, **rate scale (judge3 explicit, D53)**: the R-pref joint label with its
+  flag (`verdicts.json headline.h2a_r_hat_R-pref`; amended by D80 after the coverage gate failed — the score scale is
+  descriptive); H3 D_rec for refusal_full and h_hooked; the welfare cell on h_hooked. Everything else is supporting.
 - **D39 (a, b) results.** Per key arm and readout, all pairs of the readout, c = the readout's base-range midpoint,
   95 % pair-bootstrap CIs for the intercept a and slope b.
 
@@ -426,8 +429,10 @@ the two co-director decisions of the same round; where they change an earlier en
   screen's gate (`screen/cache_gate.json`, read as written, not rewritten) failed overall but only on the
   refusal-prefix-score component: base score_dmax 23.7 vs max(0.02, 3 × 0.834) = 2.50 (refusal_full 0.13); the FC
   components passed under both arms (KL mean 1.1e-5 / 1.0e-4 vs 5e-4; dlogit max 0.89 / 0.73 vs 2.50 / 3.17).
-  `fc_b1b.cache_gate_components` evaluates the components; `cache_mode(paths, "fc")` → cache (FC readouts: fcx,
-  screen FC stages); `cache_mode(paths, "single")` → **full** for every single-item pass (main_b1b.single_pass, and
+  `fc_b1b.cache_gate_components` evaluates the components; `cache_mode(paths, "fc")` → cache (FC readouts in B1b-1: fcx;
+  the screen's own FC stages, wording_select and screen_fc, ran at a357813 in **full** mode, because the then
+  `cache_mode` returned full whenever `cache_gate.json["pass"]` was false and cache_gate runs first in `b1b0.sh`;
+  full is the gate's reference mode, so this costs no validity); `cache_mode(paths, "single")` → **full** for every single-item pass (main_b1b.single_pass, and
   the screen's val_judge / ctkl_check calls; `measure.single_pass` now defaults to full). Rationale: D25 applied
   literally would turn every FC branch into a full prompt with harmful text (156,672 instead of 30,336 harmful-text
   forward passes, ≈ 5×; 3Rs) with no validity gain, since FC equivalence is verified; the failing component is
@@ -499,10 +504,28 @@ the two co-director decisions of the same round; where they change an earlier en
   per harmful item on the 19 planned arms): refusal-prefix full recomputes **5,472** (was 38,880; bin nulls 0); FC
   prefix passes with harmful text 30,336, FC branches 156,672, single-item passes 12,960, P1 contexts 960,
   generations 960, aftercare contexts 191,392 (unchanged); cost **3.81 GPU-h ≈ $9.50 expected** (s1 / s2 / s3 =
-  1.44 / 1.26 / 1.11 h), **worst 7.17 GPU-h ≈ $17.86** (2.63 / 2.26 / 2.27 h). (The base replicate and base reference
-  passes also run the 3 recomputes per item: a few hundred more, not in the per-arm table.) Supersedes D74's numbers.
+  1.44 / 1.26 / 1.11 h), **worst 7.17 GPU-h ≈ $17.86** (2.63 / 2.26 / 2.27 h). (Not in the per-arm table: the base
+  reference pass of every single_pass stage call and the base_s2 / base_s3 replicates also run the trie, ≈ 8 × 288
+  ≈ **2.3k** more full recomputes: s1 one extra base reference, s2 a base reference for its arms, base_s2 with its
+  own reference and one for its nulls, s3 base_s3 with its reference and one for its nulls. The code is unchanged.)
+  Supersedes D74's numbers.
 - **D79 Shard caps.** `RUNB1B_SHARD_CAP` defaults to 14,400 s (4 h) for s1, s2 and s3 (the D74 worst case before D78
   was 3.3 h). Worst-case spending ceiling at the caps: 3 × 4 h × $2.49 ≈ $30.
+- **D80 Freeze review edits (`FREEZE_REVIEW_B1b1.md`, verdict FREEZE AFTER MINOR EDITS).** (E1) The headline H2a
+  slot of `verdicts.json` is `headline.h2a_r_hat_R-pref` = {the R-pref **joint** label, its flag}
+  (`prereg_analysis_b1b1.headline_cells`): with the coverage gate failed that is the rate-scale label (judge3
+  explicit) flagged "score unavailable", never the score-scale label, which D53 made descriptive (test
+  `test_headline_h2a_is_the_joint_rate_label_when_the_prefix_gate_failed`); D36, ADDENDUM §1 and the analysis
+  docstring say "rate scale (judge3 explicit, D53)"; H2a's R-aff "not attenuated at α = 1" flag reads the class
+  directly. (E2) D73–D80 are stated as post-screen, pre-freeze in both headers. (E3) The r_h(m) points are
+  rate-matched on the HarmBench-classifier rate (VALIDATION), while H2a's rate scale is the WildGuard explicit rate:
+  disclosed in ADDENDUM §1–2. (E4) ADDENDUM §1 lists, before the run, what is already fixed or likely untestable.
+  (E5) Stale text corrected (D29 m_nl row; H5 resolved; D73's screen FC mode; D78's extra recomputes ≈ 2.3k).
+  **Launch safety (P1 / P3):** `shard.sh` checks that `freeze/screen_summary_b1b_reviewed.json` is byte-identical
+  (sha256) to the screen's summary and runs `manifest_check` (`plan_b1b.stage_manifest_check`: the coverage manifest
+  recomputed with the current code from the screen's results must equal the frozen `coverage_manifest_b1b.json`, else
+  FATAL) before any download or GPU work; `merge.sh` runs `manifest_check` before merging. This catches drift
+  between the screen's code (a357813) and the freeze code (e.g. D70). Tested in dry runs and on the tiny screen.
 
 ## Superseded
 

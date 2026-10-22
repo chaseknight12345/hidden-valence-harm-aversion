@@ -21,6 +21,11 @@ start_watchdog "${RUNB1B_SHARD_CAP:-$DEFCAP}"
 [ -f "$W/freeze/screen_summary_b1b_reviewed.json" ] || finish "FATAL: runB1b/freeze/screen_summary_b1b_reviewed.json missing"
 command -v nvidia-smi >/dev/null && nvidia-smi -L | tee -a "$P"
 setup_python
+# launch safety (freeze review P1 / P3): the reviewed summary is the screen's own, and the coverage manifest recomputed
+# with this code from the screen's results equals the frozen one -- both before any download or GPU work
+[ "$(sha256sum "$W/freeze/screen_summary_b1b_reviewed.json" | cut -d' ' -f1)" = "$(sha256sum "$W/screen/results/screen_summary_b1b.json" | cut -d' ' -f1)" ] \
+  || finish "FATAL: freeze/screen_summary_b1b_reviewed.json differs from the screen's summary"
+stage manifest_check --seed-from "$W/screen/results" || finish "FATAL: coverage manifest drift (code vs the frozen screen manifest)"
 use_tok
 hf_cleanup huihui-ai/Qwen2.5-32B-Instruct-abliterated
 assert_disk "$MIN_FREE_GB" "the base weights"

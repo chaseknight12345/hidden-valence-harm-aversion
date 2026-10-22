@@ -16,6 +16,7 @@ control_plane_check
 start_watchdog "${RUNB1B_MERGE_CAP:-3600}"
 setup_python
 for s in s1 s2 s3; do [ -f "$W/shards/$s/DONE" ] || finish "FATAL: shard $s not DONE"; done
+stage manifest_check --seed-from "$W/screen/results" || finish "FATAL: coverage manifest drift (code vs the frozen screen manifest)"
 if [ ! -f "$RD/results/merge_manifest.json" ]; then
   rm -rf "$RD/results"; mkdir -p "$RD/results"
   timeout 1800 python -m runb1b.cli merge_b1b --root "$RD/_mergectx" --shard-root "$W/shards" --shards s1,s2,s3 \

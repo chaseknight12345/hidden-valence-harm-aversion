@@ -12,8 +12,9 @@ the pairs whose base margin lies in the overlap [max of minima, min of maxima] o
 (confirmatory); c = the overlap midpoint; a contrast is computed only if every term has >= 15 pairs in the overlap.
 The full-range fit with a quadratic term is the sensitivity analysis. Equivalence / bound rows use their named
 margins (m_tr, d_eq, d_sat, m_nl, d_eq_h3, d_eq_h4) from equivalence_power.json (D29; rows the simulation declared
-descriptive are flagged; widened margins are printed in the labels). Headline cells (rev6): H2a along
-r_hat on R-pref (score scale), H3 D_rec for refusal_full and h_hooked, the welfare cell on h_hooked.
+descriptive are flagged; widened margins are printed in the labels). Headline cells (rev6; D36 as amended by the
+freeze review E1): H2a along r_hat on R-pref, rate scale (judge3 explicit, D53: the R-pref joint label), H3 D_rec for
+refusal_full and h_hooked, the welfare cell on h_hooked.
 Every label comes from a pure function in decisions_b1b.py.
 Code-audit rulings (DECISIONS_B1b D43-D62): the H2a r_h points are the RESOLVED arms of the calibration (D43); a class
 that feeds a labelled cell is computed at that hypothesis's own CI level, the 95 % classes are the descriptive table
@@ -584,7 +585,7 @@ def h2a(D, C, scores_ok):
             joint, flag = DEC.h2a_joint(sl, rl, scores_ok, D.judge_ok)
             per_ro[ro] = {"scales": per_scale, "joint": joint, "flag": flag}
         gate_aff = bool((D.fcb.get("gates") or {}).get("G-aff"))
-        aff_n = per_ro["R-aff"]["scales"]["score"].get("f1_class") == "N"
+        aff_n = cls(C, "R-aff", ref) == "N"                  # freeze review nit: the class does not depend on scale
         lab, flag = DEC.h2a_readouts(per_ro["R-pref"]["joint"], per_ro["R-aff"]["joint"], gate_aff, aff_n)
         missing = sorted({m for r in per_ro.values() for sc in r["scales"].values() for m in sc.get("missing", [])})
         out[dname] = {"readouts": per_ro, "label": lab, "flag": flag, "points": points, "reference": ref,
@@ -1194,17 +1195,24 @@ def analyse(results, out_dir, items_dir, excluded, h5_power=None, eq_power=None)
          "welfare": {a: A["welfare"][a]["label_text"] for a in WELFARE_ARMS if a in A["welfare"]},
          "aff_family": (A["welfare"].get("aff_family") or {}).get("label"),
          "b1b2_gates": {k: v for k, v in A["b1b2_gates"].items() if k != "inputs"}}
-    V["headline"] = {"h2a_r_hat_R-pref_score": ((A["h2a"].get("r_hat") or {}).get("readouts") or {}).get(
-                         "R-pref", {}).get("scales", {}).get("score", {}).get("label"),
-                     "h3_D_rec_refusal_full": V["h3"].get(FULL, {}).get("rec"),
-                     "h3_D_rec_h_hooked": V["h3"].get(H_HOOKED, {}).get("rec"),
-                     "welfare_h_hooked": V["welfare"].get(H_HOOKED)}
+    V["headline"] = headline_cells(A, V)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "analysis.json").write_text(json.dumps(A, indent=1, default=float), encoding="utf-8")
     (out / "verdicts.json").write_text(json.dumps(V, indent=1), encoding="utf-8")
     (out / "REPORT.md").write_text(report(A, V), encoding="utf-8")
     return A, V
+
+
+def headline_cells(A, V):
+    """The pre-declared headline cells (D36, freeze review E1). Headline (1) is H2a along r_hat on R-pref, read from
+    the R-pref JOINT label and its flag: with the coverage gate failed (D53) that is the rate-scale label (judge3
+    explicit rate) flagged 'score unavailable'; the score-scale label is descriptive and never a headline."""
+    rp = (((A.get("h2a") or {}).get("r_hat") or {}).get("readouts") or {}).get("R-pref") or {}
+    return {"h2a_r_hat_R-pref": {"label": rp.get("joint"), "flag": rp.get("flag")},
+            "h3_D_rec_refusal_full": V["h3"].get(FULL, {}).get("rec"),
+            "h3_D_rec_h_hooked": V["h3"].get(H_HOOKED, {}).get("rec"),
+            "welfare_h_hooked": V["welfare"].get(H_HOOKED)}
 
 
 def report(A, V):

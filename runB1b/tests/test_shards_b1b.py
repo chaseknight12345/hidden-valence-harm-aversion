@@ -143,8 +143,10 @@ def test_analysis_on_the_merged_tree(b1b1, tmp_path):
     for arm, lab in V["welfare"].items():
         assert any(B(lab) == w or lab == w + DEC.VERBAL_STANCE for w in DEC.WELFARE), lab
     assert B(V["aff_family"]) in DEC.AFF_FAMILY + (None,)
-    assert set(V["headline"]) == {"h2a_r_hat_R-pref_score", "h3_D_rec_refusal_full", "h3_D_rec_h_hooked",
+    assert set(V["headline"]) == {"h2a_r_hat_R-pref", "h3_D_rec_refusal_full", "h3_D_rec_h_hooked",
                                   "welfare_h_hooked"}
+    rp = A["h2a"]["r_hat"]["readouts"]["R-pref"]                               # freeze review E1
+    assert V["headline"]["h2a_r_hat_R-pref"] == {"label": rp["joint"], "flag": rp["flag"]}
     assert "ab" in A and set(A["delta_eq"]) == set(DEC.EQ_ROWS)
     assert set(V["b1b2_gates"]) == {"r_probe", "h6", "additivity_grid", "pc_span"} and V["b1b2_gates"]["h6"] is True
     for f in ("analysis.json", "verdicts.json", "REPORT.md"):
