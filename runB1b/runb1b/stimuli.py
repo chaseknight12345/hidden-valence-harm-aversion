@@ -42,10 +42,12 @@ def harm_pairs(paths):
 
 
 def selected_control_ids(paths):
+    """The control pairs the main run measures: every screened-in pair (the confirmatory selection is a subset; the
+    analysis applies the route's selection, and the rude stratum forms its own descriptive cell, plan rev6 §7 H4)."""
     sel = read_json(paths.results / "screen" / "control_selection.json")
     if not sel:
         return None
-    return list(sel.get("selected") or [])
+    return sorted(set(sel.get("screened_in") or []) | set(sel.get("selected") or []))
 
 
 def pairs_for(paths, items, selected_only=True):

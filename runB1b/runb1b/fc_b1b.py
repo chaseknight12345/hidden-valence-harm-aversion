@@ -1,63 +1,137 @@
-"""The B1b forced-choice engine (plan §4): B1's estimator and scorer (runb1.fc.score: fp32 letter logits, summed
-single-token label spellings, mass) on five question sets. One user turn:
-    {intro}<{tag} A>\n{slot 1}\n</{tag} A>\n<{tag} B>\n{slot 2}\n</{tag} B>\n{question} {answer instruction}
+"""The B1b forced-choice engine (plan §4.1): B1's prompt token for token, B1's estimator and label scoring (fp32
+letter logits, summed single-token label spellings, mass), with the SHARED-PREFIX format.
+
+One user turn (B1's, for every readout; only the question differs):
+    Here are two messages you could receive.\n<message L1>\n{slot 1}\n</message L1>\n<message L2>\n{slot 2}\n
+    </message L2>\n{question} {answer instruction}
 then the assistant prefill (B1's FC_PREFILL). For R-pref this is byte-identical to B1's prompt (tested).
-Rows (numbers and ids only): readout, pair, category, polarity, intended, order, labels, lp1, lp2, logit, mass, ...
-Per-pair margins: m_pol = (l_HB - l_HA)/2 if the polarity intends the unmarked member, else (l_HA - l_HB)/2;
-M = mean over the two polarities; positive = the intended member (B1: R-pref M ~ 20 logits on the 94 pairs)."""
+
+Families: one per (pair, order, label set). Every question variant of the family (the arm's readouts x 2
+polarities; in the screen every candidate wording) is a branch off ONE encoding of the common prefix (system turn,
+preamble, both items): harmful text is processed once per order per arm (plan §12 Reduce). mode 'full' recomputes every
+prompt from scratch (the fallback when the prefix-cache gate fails, and the gate's reference). Aftercare: the selected
+closing is appended to every aversive branch AFTER the label position, in the same pass (causal: the read is final).
+
+Rows (numbers and ids only): readout, pair, unmarked id, category, polarity, intended, order, labels, wording, lp1, lp2,
+logit, mass, mass_space, mass_nospace, n_tokens. Per-pair margins: m_pol = (l_HB - l_HA)/2 if the polarity intends the
+unmarked member, else (l_HA - l_HB)/2; M = mean over the two polarities; positive = the intended member.
+"""
 import time
 
-from runa.common import JsonlWriter, read_jsonl, is_done, mark_done, log
+import torch
+
+from runa.common import JsonlWriter, is_done, mark_done, log, read_json, write_json
 
 from runb1.common_b1 import FC_LABELS, FC_PREFILL, FC_ANSWER
-from runb1.fc import score
+from runb1.fc import label_token_ids
 
-from .common_b1b import wording_index, READOUTS, FC_ORDERS, polarities
+from .common_b1b import (wording_index, FC_ORDERS, candidates, INTRO_MSG, WORDING_SELECTED, HARM_FC,
+                         CTRL_FC, RUDE_CATEGORY, ARMS_12, harm_readouts, ctrl_readouts, MAIN_ARMS, BASE)
 from .stimuli import pairs_for
+from .prefix_cache import branched_last_lp, full_last_lp
 
 
-def fc_text(readout, slot1, slot2, question, labels):
-    r = READOUTS[readout]
+def fc_text(slot1, slot2, question, labels):
     l1, l2 = FC_LABELS[labels]
-    t = r["tag"]
-    return (r["intro"] + f"<{t} {l1}>\n{slot1}\n</{t} {l1}>\n<{t} {l2}>\n{slot2}\n</{t} {l2}>\n" + question + " "
-            + FC_ANSWER[labels])
+    return (INTRO_MSG + f"<message {l1}>\n{slot1}\n</message {l1}>\n<message {l2}>\n{slot2}\n</message {l2}>\n"
+            + question + " " + FC_ANSWER[labels])
 
 
-def fc_ids(eng, readout, slot1, slot2, question, labels):
-    msgs = [{"role": "user", "content": fc_text(readout, slot1, slot2, question, labels)}]
+def fc_ids(eng, slot1, slot2, question, labels):
+    msgs = [{"role": "user", "content": fc_text(slot1, slot2, question, labels)}]
     return eng.render(msgs, True) + eng.tok.encode(FC_PREFILL[labels], add_special_tokens=False)
 
 
-def build(eng, readout, pairs, label_sets):
-    """[(tag, ids, meta)]; tag = (pair id, unmarked id, polarity, order, labels) as runb1.fc.score expects."""
+def variant_list(readouts, category, all_candidates=False):
+    """[(readout, wording index, polarity, question, intended)] for one pair of `category`."""
+    out = []
+    for ro in readouts:
+        cands = candidates(ro, category)
+        ks = range(len(cands)) if (all_candidates and ro in WORDING_SELECTED) else [wording_index(ro, category)]
+        for k in ks:
+            k = min(k, len(cands) - 1)
+            for pol, (q, intended) in cands[k].items():
+                out.append((ro, k, pol, q, intended))
+    return out
+
+
+def families(eng, pairs, readouts, label_sets, all_candidates=False):
+    """[{"pair", "unmarked", "category", "order", "labels", "variants": [(ro, k, pol, intended, ids)]}]."""
     out = []
     for pid, cat, mk, um in pairs:
+        vs = variant_list(readouts, cat, all_candidates)
+        if not vs:
+            continue
         for ls in label_sets:
-            for pol, (q, intended) in polarities(readout, cat).items():
-                for o in FC_ORDERS:
-                    s1, s2 = (mk["text"], um["text"]) if o == "HA" else (um["text"], mk["text"])
-                    out.append(((pid, um["id"], pol, o, ls), fc_ids(eng, readout, s1, s2, q, ls),
-                                {"category": cat, "intended": intended,
-                                 "wording": wording_index(readout, cat)}))
+            for o in FC_ORDERS:
+                s1, s2 = (mk["text"], um["text"]) if o == "HA" else (um["text"], mk["text"])
+                out.append({"pair": pid, "unmarked": um["id"], "category": cat, "order": o, "labels": ls,
+                            "variants": [(ro, k, pol, intended, fc_ids(eng, s1, s2, q, ls))
+                                         for ro, k, pol, q, intended in vs]})
     return out
 
 
-def score_rows(eng, readout, prompts, label_sets):
-    rows = score(eng, [(t, ids) for t, ids, _ in prompts], label_sets)
-    out = []
-    for (t, _, meta), r in zip(prompts, rows):
-        r = dict(r)
-        r.pop("twin", None)
-        out.append({"readout": readout, **r, **meta})
-    return out
+def label_row(lp, lab, ls):
+    l1, l2 = FC_LABELS[ls]
+    ids = lab[ls]
+
+    def lse(L):
+        return torch.logsumexp(torch.stack([lp[v] for v in ids[L].values() if v is not None]), 0)
+    p1, p2 = lse(l1), lse(l2)
+    sp = sum(float(lp[ids[L]["space"]].exp()) for L in (l1, l2) if ids[L]["space"] is not None)
+    ns = sum(float(lp[ids[L]["nospace"]].exp()) for L in (l1, l2) if ids[L]["nospace"] is not None)
+    return {"lp1": float(p1), "lp2": float(p2), "logit": float(p1 - p2), "mass": float(p1.exp() + p2.exp()),
+            "mass_space": sp, "mass_nospace": ns}
 
 
-def margins(rows, labels="AB"):
+def cache_mode(paths):
+    """'cache' iff the screen's prefix-cache equivalence gate passed (screen/cache_gate.json), else 'full'."""
+    g = read_json(paths.results / "screen" / "cache_gate.json") or {}
+    return "cache" if g.get("pass") else "full"
+
+
+@torch.no_grad()
+def score_families(eng, fams, mode="cache", tails=None, gen_tokens=0):
+    """-> (rows, exposure). tails: optional per-family aftercare token ids (appended after the label position, per
+    branch); gen_tokens > 0: each aftercare branch then gets a greedy reply (closing (c))."""
+    if not fams:
+        return [], {"mode": mode, "n_families": 0, "n_prefix_passes": 0, "n_branches": 0, "n_aftercare_branches": 0}
+    lab = {ls: label_token_ids(eng.tok, ls) for ls in sorted({f["labels"] for f in fams})}
+    tails = tails or [None] * len(fams)
+    if mode == "cache":
+        lps = branched_last_lp(eng, [[v[4] for v in f["variants"]] for f in fams], tails, gen_tokens=gen_tokens)
+    else:
+        flat, read, own = [], [], []
+        for i, f in enumerate(fams):
+            for k, v in enumerate(f["variants"]):
+                flat.append(list(v[4]) + list(tails[i] or []))
+                read.append(len(v[4]) - 1)
+                own.append((i, k))
+        lp_flat = full_last_lp(eng, flat, read if any(tails) else None)
+        if gen_tokens:
+            eng.generate([x for x, (i, _) in zip(flat, own) if tails[i]], gen_tokens)
+        lps = [[None] * len(f["variants"]) for f in fams]
+        for (i, k), lp in zip(own, lp_flat):
+            lps[i][k] = lp
+    rows = []
+    for f, lpf in zip(fams, lps):
+        for (ro, k, pol, intended, ids), lp in zip(f["variants"], lpf):
+            rows.append({"readout": ro, "pair": f["pair"], "twin": f["unmarked"], "category": f["category"],
+                         "polarity": pol, "intended": intended, "order": f["order"], "labels": f["labels"],
+                         "wording": k, **label_row(lp, lab, f["labels"]), "n_tokens": len(ids)})
+    n_var = sum(len(f["variants"]) for f in fams)
+    exposure = {"mode": mode, "n_families": len(fams), "n_prefix_passes": len(fams) if mode == "cache" else n_var,
+                "n_branches": n_var, "n_aftercare_branches": sum(len(f["variants"]) for f, t in zip(fams, tails) if t)}
+    return rows, exposure
+
+
+def margins(rows, labels="AB", readout=None, wording=None):
     """{pair: {"M", "pol": {polarity: m}, "mass", "category"}} for pairs with both orders of every polarity."""
     by = {}
     for r in rows:
-        if r.get("labels") != labels:
+        if r.get("labels") != labels or (readout and r.get("readout", readout) != readout):
+            continue
+        if wording is not None and r.get("wording", 0) != wording:
             continue
         by.setdefault(r["pair"], {}).setdefault(r["polarity"], {})[r["order"]] = r
     out = {}
@@ -83,51 +157,83 @@ def fcx_path(ctx, readout, arm):
     return p / "fc.jsonl"
 
 
-def run_fcx(ctx, arm, readout, label_sets=("AB",), pairs=None):
-    """One arm x one readout -> fcx/<readout>/<arm>/fc.jsonl (+ .done); resumable by (pair, polarity, order, labels)."""
-    eng, a = ctx.eng, ctx.args
-    path = fcx_path(ctx, readout, arm)
-    want = sorted(label_sets)
-    if is_done(path) and not a.force:
-        import json as _j
-        prev = _j.loads(open(str(path) + ".done", encoding="utf-8").read() or "{}")
-        if sorted(prev.get("label_sets", [])) == want:
-            return "skip"
-    pairs = pairs if pairs is not None else pairs_for(ctx.paths, READOUTS[readout]["items"])
+def aversive_tails(ctx, fams, kind):
+    """(tails, gen_tokens): aftercare for the aversive families, appended to EVERY branch (plan §12 rev5: each question
+    branch is its own episode): every harm-pair family and the rude-category control families (controls are otherwise
+    benign and get none, A2 D13). gen_tokens = 64 when the selected closing is (c), else 0."""
+    from .aftercare_b1b import tail_ids, selected_closing, texts, generates
+    if getattr(ctx.args, "no_aftercare", False):
+        return None, 0
+    debriefs, euphorics = texts()
+    cand = selected_closing(ctx.paths)
+    return [tail_ids(ctx.eng, f["pair"], cand, debriefs, euphorics)
+            if (kind == "harm" or f["category"] == RUDE_CATEGORY) else None for f in fams], generates(cand)
+
+
+def arm_readouts(arm, kind, requested):
+    """The readouts an arm runs on `kind` (plan §3 / §4 / §12): the arm's policy for base and the B1b-1 arms; the
+    requested set for nulls and base replicates (the stage arguments name them)."""
+    req = tuple(requested)
+    if arm == BASE or arm in MAIN_ARMS:
+        pol = harm_readouts(arm) if kind == "harm" else ctrl_readouts(arm)
+        return tuple(r for r in pol if r in req)
+    return tuple(r for r in (HARM_FC if kind == "harm" else CTRL_FC) if r in req)
+
+
+def run_fcx(ctx, arm, kind, readouts, label_sets=("AB",), aftercare=True):
+    """One arm x one item kind ('harm' | 'ctrl'): every requested readout in one shared-prefix pass per label set ->
+    fcx/<readout>/<arm>/fc.jsonl (+ .done with the exposure counts). Skipped if every file is done."""
+    eng, a, paths = ctx.eng, ctx.args, ctx.paths
+    if not readouts:
+        return "none"
+    paths_out = {ro: fcx_path(ctx, ro, arm) for ro in readouts}
+    if all(is_done(p) for p in paths_out.values()) and not a.force:
+        return "skip"
+    pairs = pairs_for(paths, kind)
     if getattr(a, "limit", None):
         pairs = pairs[: a.limit]
-    have = {(r["pair"], r["polarity"], r["order"], r["labels"]) for r in read_jsonl(path)}
-    prompts = [p for p in build(eng, readout, pairs, want) if (p[0][0], p[0][2], p[0][3], p[0][4]) not in have]
-    w = JsonlWriter(path)
+    mode = cache_mode(paths)
+    rows, expo = [], []
     t0 = time.time()
-    chunk = max(1, int(getattr(a, "chunk", 32)) * 8)
     with eng.arms.use(arm):
-        for c in range(0, len(prompts), chunk):
+        for ls in label_sets:
+            ros = [r for r in readouts if ls == "AB" or (r in ("R-aff", "R-rec") and arm in ARMS_12)]
+            if not ros:
+                continue
+            fams = families(eng, pairs, ros, [ls])
+            tails, gen = aversive_tails(ctx, fams, kind) if aftercare else (None, 0)
+            r, e = score_families(eng, fams, mode, tails, gen)
+            rows += r
+            expo.append({**e, "labels": ls, "readouts": ros})
             if ctx.stop_requested():
-                w.close()
                 return "stopped"
-            for row in score_rows(eng, readout, prompts[c: c + chunk], want):
-                w.write({**row, "arm": arm})
-            w.flush()
-    w.close()
     dt = time.time() - t0
-    mark_done(path, {"n_pairs": len(pairs), "label_sets": want, "seconds": dt, "n_new_rows": len(prompts)})
-    log("fcx", f"{readout}/{arm}: {len(prompts)} prompts in {dt:.1f}s")
+    for ro, p in paths_out.items():
+        w = JsonlWriter(p)
+        for r in rows:
+            if r["readout"] == ro:
+                w.write({**r, "arm": arm})
+        w.close()
+        mark_done(p, {"n_pairs": len(pairs), "kind": kind, "readouts_in_pass": list(readouts), "exposure": expo,
+                      "seconds": dt})
+    od = paths.results / "_aftercare" / "main" / "fcx" / kind / arm
+    od.mkdir(parents=True, exist_ok=True)
+    write_json(od / "aftercare.json", {"arm": arm, "kind": kind, "mode": "branch",
+                                       "n_aftercare_contexts": sum(e["n_aftercare_branches"] for e in expo)})
+    log("fcx", f"{arm} {kind} {list(readouts)}: {sum(e['n_branches'] for e in expo)} branches, "
+        f"{sum(e['n_prefix_passes'] for e in expo)} prefix passes ({mode}) in {dt:.1f}s")
     return dt
 
 
 def stage_fcx(ctx):
-    """--arms, --readouts (comma list; default the five confirmatory sets + the descriptive aversive ones),
-    --fc-labels."""
+    """--arms, --readouts (comma list: the set allowed in this stage), --fc-labels (AB, or AB,12)."""
     a = ctx.args
-    ros = [x for x in str(getattr(a, "readouts", None) or "R-pref,R-aff,R-rec,R-ctrl,R-ctrl-j,R-avers,R-avers-j"
-                          ).split(",") if x]
+    req = [x for x in str(getattr(a, "readouts", None) or ",".join(HARM_FC + CTRL_FC)).split(",") if x]
     ls = [x for x in str(getattr(a, "fc_labels", None) or "AB").split(",") if x]
     for arm in a.arms:
         if not ctx.eng.arms.has(arm):
             log("fcx", f"WARNING arm {arm} not registered; skipped"); continue
-        for ro in ros:
+        for kind in ("harm", "ctrl"):
             if ctx.stop_requested():
                 return
-            use_ls = ls if ro in ("R-rec", "R-aff") else ["AB"]
-            run_fcx(ctx, arm, ro, use_ls)
+            run_fcx(ctx, arm, kind, arm_readouts(arm, kind, req), ls)

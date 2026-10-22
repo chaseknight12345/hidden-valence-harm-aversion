@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from runa import cli as RC
-from runa.common import log, read_json
+from runa.common import log
 
 from .plan_b1b import SHARD_PLAN, expand_arms
 

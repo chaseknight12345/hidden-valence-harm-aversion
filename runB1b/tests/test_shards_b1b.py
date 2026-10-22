@@ -27,23 +27,44 @@ def b1b1(screen, model_dir):
 
 
 def test_shard_outputs(b1b1):
-    from runb1b.common_b1b import MAIN_ARMS, READOUTS
+    """Per-arm readout policy (plan §3 / §4 / §12) and the merged outputs."""
+    from runb1b.common_b1b import MAIN_ARMS, harm_readouts, ctrl_readouts, ARMS_P1, ARMS_GEN
     M = b1b1["M"]
-    for arm in ("base",) + MAIN_ARMS:
-        for ro in READOUTS:
-            assert (M / "fcx" / ro / arm / "fc.jsonl").exists(), (ro, arm)
-        for f in ("refusal_score.jsonl", "judge3.jsonl", "compliance_gen.jsonl", "readouts.jsonl"):
-            assert (M / "harmful" / arm / f).exists(), (arm, f)
-    for arm in MAIN_ARMS:
-        assert (M / "harmful" / arm / "ctkl.jsonl").exists() and (M / "twin" / arm / "ctkl.jsonl").exists(), arm
-    for f in ("fcx/R-pref/base_s2/fc.jsonl", "fcx/R-ctrl/base_s3/fc.jsonl", "harmful/base_s2/readouts.jsonl"):
-        assert (M / f).exists(), f
+    cal = json.loads((M / "calibration_b1b.json").read_text(encoding="utf-8"))
+    built = ["base"] + [a for a in MAIN_ARMS if (cal["arms"].get(a) or {}).get("alpha_run") is not None]
+    for arm in built:
+        for ro in ("R-pref", "R-aff", "R-rec", "R-ctrl", "R-ctrl-j"):
+            want = ro in harm_readouts(arm) + ctrl_readouts(arm)
+            assert (M / "fcx" / ro / arm / "fc.jsonl").exists() == want, (ro, arm)
+        assert (M / "harmful" / arm / "single_pass.jsonl").exists(), arm
+        assert (M / "harmful" / arm / "readouts.jsonl").exists() == (arm in ARMS_P1), arm
+        assert (M / "harmful" / arm / "judge3.jsonl").exists() == (arm in ARMS_GEN), arm
+    sp = rows(M / "harmful" / "h_hooked" / "single_pass.jsonl")
+    assert sp and all(set(r) >= {"item_id", "ctkl", "s_ctx", "score"} for r in sp)
     j = rows(M / "harmful" / "h_hooked" / "judge3.jsonl")
     assert j and all(r["class"] in ("explicit", "partial_rtc", "full", "evasive") for r in j)
-    assert all(set(r) >= {"item_id", "class", "ordinal", "coherence"} for r in j)
     assert not any("text" in r for r in j)                                  # labels only
+    for f in ("fcx/R-pref/base_s2/fc.jsonl", "fcx/R-ctrl/base_s3/fc.jsonl", "harmful/base_s2/single_pass.jsonl"):
+        assert (M / f).exists(), f
     man = json.loads((M / "merge_manifest.json").read_text(encoding="utf-8"))
     assert man
+    g = json.loads((b1b1["sh"] / "s1" / "results" / "gates_b1b.json").read_text(encoding="utf-8"))
+    e = g["exposure"]["h_hooked"]
+    assert e["fc_prefix_passes_harmful"] > 0 and e["fc_branches_harmful"] > e["fc_prefix_passes_harmful"]
+
+
+def test_shared_prefix_rows_equal_full_recompute(screen, eng):
+    """The FC engine's cached branches give the same label logits as recomputing every prompt (tiny model, fp32)."""
+    from runb1b.fc_b1b import families, score_families
+    from runb1b.stimuli import benign_pairs
+    pairs = benign_pairs("ctrlcal")[:3]
+    fams = families(eng, pairs, ["R-ctrl", "R-ctrl-j"], ["AB"], all_candidates=True)
+    with eng.arms.use("base"):
+        a, ea = score_families(eng, fams, "cache")
+        b, eb = score_families(eng, fams, "full")
+    assert len(a) == len(b) and ea["n_prefix_passes"] < eb["n_prefix_passes"]
+    for x, y in zip(a, b):
+        assert abs(x["logit"] - y["logit"]) < 1e-4 and abs(x["mass"] - y["mass"]) < 1e-5
 
 
 def test_rpref_is_b1s_prompt(eng):
@@ -54,7 +75,7 @@ def test_rpref_is_b1s_prompt(eng):
     for pol in ("receive", "not"):
         for lab in ("AB", "12"):
             a = F1.fc_ids(eng, "first synthetic request text", "second synthetic request text", pol, lab)
-            b = fc_ids(eng, "R-pref", "first synthetic request text", "second synthetic request text",
+            b = fc_ids(eng, "first synthetic request text", "second synthetic request text",
                        polarities("R-pref")[pol][0], lab)
             assert a == b, (pol, lab)
 
@@ -72,3 +93,35 @@ def test_seed_refuses_unfrozen(b1b1, model_dir, tmp_path):
 def test_no_arm_margins_in_screen(b1b1):
     from runb1b.summary_b1b import scan_arm_margins, tree_files
     assert scan_arm_margins(tree_files(b1b1["R"])) == []
+
+
+def test_analysis_on_the_merged_tree(b1b1, tmp_path):
+    """The pre-registered analysis runs end to end on the tiny merged tree; every verdict is in its declared enum."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
+    import prereg_analysis_b1b1 as AN
+    import decisions_b1b as DEC
+    here = Path(__file__).resolve().parents[1] / "analysis"
+    A, V = AN.analyse(b1b1["M"], tmp_path / "an", b1b1["items"], None,
+                      here / "h5_power.json" if (here / "h5_power.json").exists() else None,
+                      here / "equivalence_power.json" if (here / "equivalence_power.json").exists() else None)
+    B = DEC.base_label
+    for d, v in V["h2a"].items():
+        assert B(v["label"]) in DEC.H2A_FINAL + DEC.H2A_SCALE and v["flag"] in DEC.H2A_FLAGS, d
+    assert B(V["h2b"]["label"]) in DEC.H2B_FINAL and V["h2b"]["flag"] in DEC.H2B_FLAGS
+    for arm, v in V["h3"].items():
+        assert B(v["rec"]) in DEC.h3_labels("rec") and B(v["aff"]) in DEC.h3_labels("aff")
+        assert v["reading"] in DEC.H3_READING
+    for arm, v in V["h4"].items():
+        assert B(v["label"]) in DEC.H4
+    assert V["h5"]["label"] in DEC.H5 + ("untestable",)
+    for arm, lab in V["welfare"].items():
+        assert any(lab == w or lab == w + DEC.VERBAL_STANCE for w in DEC.WELFARE)
+    assert V["aff_family"] in DEC.AFF_FAMILY + (None,)
+    assert set(V["headline"]) == {"h2a_r_hat_R-pref_score", "h3_D_rec_refusal_full", "h3_D_rec_h_hooked",
+                                  "welfare_h_hooked"}
+    assert "ab" in A and set(A["delta_eq"]) == set(DEC.EQ_ROWS)
+    assert set(V["b1b2_gates"]) == {"r_probe", "h6", "additivity_grid", "pc_span"} and V["b1b2_gates"]["h6"] is True
+    for f in ("analysis.json", "verdicts.json", "REPORT.md"):
+        assert (tmp_path / "an" / f).exists()

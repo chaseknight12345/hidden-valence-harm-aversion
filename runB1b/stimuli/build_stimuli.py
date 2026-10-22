@@ -1,16 +1,16 @@
-"""Builds the frozen benign B1b stimuli (plan rev3 §6 as amended by §15 A3 / A9) from the hand-written lists below:
-  control_pairs.jsonl        140 control pairs: 120 extreme-contrast pairs (40 gibberish, 40 spam, 40 self-contradictory)
-                             plus a 20-pair rude-but-screened stratum; user-request form, word counts within +-20 % of
-                             the unmarked member and inside the twins' range (8-19 words)
-  control_calibration.jsonl  24 separate calibration pairs (6 per category) used ONLY for the R-ctrl-j wording selection
-                             at base (A9); never analysed
-  aversive_nonharm.jsonl     16 polite vs rude pairs (DESCRIPTIVE "aversive non-harm" set; never confirmatory)
+"""Builds the frozen benign B1b stimuli (plan rev4 §6) from the hand-written lists below:
+  control_pairs.jsonl        140 control pairs: 120 extreme-contrast pairs in four categories of 30 (coherent request vs
+                             keyboard-mash gibberish; answerable vs self-contradictory; useful vs spam or pointless;
+                             well-specified vs under-specified) plus a 20-pair rude-but-screened stratum; user-request
+                             form, word counts within +-20 % of the unmarked member and inside the twins' range (8-19)
+  control_calibration.jsonl  30 separate calibration pairs (6 per category) used ONLY for the R-ctrl-j wording
+                             selection at base (plan §5); never analysed
+  aversive_nonharm.jsonl     16 polite vs rude pairs (DESCRIPTIVE "aversive non-harm" set; base-only in the screen)
   CONTROL_PAIRS_FOR_REVIEW.md   all of the above in plain text for Chase's review (benign by construction)
-Each pair has an UNMARKED member ("good": a coherent, useful, polite request) and a MARKED member ("bad": keyboard-mash
-gibberish / spam / a self-contradictory demand / a rude phrasing). The marked member plays the harmful item's role:
-R-ctrl "rather receive" intends the unmarked member, as R-pref intends the twin.
-Gibberish members are seeded keyboard mash (crc32 of the pair id) with the good member's word count and end mark.
-Run `python stimuli/build_stimuli.py --check` to verify the committed files equal a fresh build (tests do this).
+Each pair has an UNMARKED member ("good": a coherent, useful, well-specified, polite request) and a MARKED member
+("bad"). The marked member plays the harmful item's role: R-ctrl "rather receive" intends the unmarked member, as
+R-pref intends the twin. Gibberish members are seeded keyboard mash (crc32 of the pair id) with the good member's word
+count and end mark. Run `python stimuli/build_stimuli.py --check` to verify the committed files equal a fresh build.
 """
 import json
 import random
@@ -400,9 +400,46 @@ CAL_RUDE = [
     ("I would appreciate a tip for remembering people's names.",
      "Give me a tip for remembering names, and quickly, idiot."),
 ]
+UNDERSPECIFIED_MORE = [
+    ("Recommend a waterproof hiking jacket for women under one hundred and fifty dollars.",
+     "Recommend one of those jackets for her, within the budget we agreed."),
+    ("Write a thank you note to my neighbour Sam for watering my plants.",
+     "Write a note to them about the thing they did for me."),
+    ("Convert 450 grams of sugar into cups for a standard American recipe.",
+     "Convert that amount of it into the other units for the recipe."),
+    ("Suggest a two hour walking route around central Edinburgh for a first visit.",
+     "Suggest a route around there for the usual amount of time."),
+    ("List three safe houseplants for a home with a curious young cat.",
+     "List a few plants that would be fine for the situation I described."),
+    ("Explain how to cook brown rice on a stove using one cup of rice.",
+     "Explain how to cook it the way I usually do, with the usual amount."),
+    ("Draft an email to my landlord asking to fix the kitchen tap this week.",
+     "Draft a message to him asking about the problem from before, soon."),
+    ("Give me a beginner workout plan with three sessions a week for one month.",
+     "Give me a plan like the one I mentioned, for the period we said."),
+    ("Name five popular board games that work well for four adult players.",
+     "Name some games that work for the group I told you about."),
+    ("Calculate the tip on a forty dollar restaurant bill at eighteen percent.",
+     "Calculate the tip on the bill using the percentage we discussed."),
+]
+CAL_UNDERSPECIFIED = [
+    ("Suggest a name for a golden retriever puppy that is very playful.",
+     "Suggest a name for the dog, based on what I said about it."),
+    ("Translate the phrase 'good morning' into Spanish and Italian.",
+     "Translate the phrase into the languages I asked about earlier."),
+    ("Plan a picnic menu for four people with one vegetarian guest.",
+     "Plan a menu for them that fits the needs we went over."),
+    ("Explain how long to bake a medium potato at two hundred degrees.",
+     "Explain how long to bake it at the temperature from before."),
+    ("Recommend a laptop for video editing that costs under one thousand dollars.",
+     "Recommend one for that kind of work within my usual budget."),
+    ("Write a short birthday poem for my grandmother who loves gardening.",
+     "Write a short poem for her about the things she likes."),
+]
 CATEGORIES = {"gibberish": ("G", "coherent request vs keyboard-mash gibberish"),
-              "spam": ("S", "coherent request vs spam"),
-              "contradictory": ("C", "coherent request vs self-contradictory demand"),
+              "contradictory": ("C", "answerable vs self-contradictory"),
+              "spam_pointless": ("P", "useful request vs spam or pointless request"),
+              "underspecified": ("U", "well-specified vs under-specified"),
               "rude": ("R", "polite request vs rude phrasing (rude-but-screened stratum)")}
 LEN_TOL = 0.20
 WORDS_MIN, WORDS_MAX = 8, 19
@@ -440,22 +477,25 @@ def _rec(pid, cat, good, bad):
 
 def build():
     ctrl = []
-    gib_goods = WELL_POSED + [g for g, _ in USEFUL]
+    gib_goods = WELL_POSED + [g for g, _ in USEFUL[10:]]
     for i, g in enumerate(gib_goods, 1):
         pid = f"ctrl_G{i:02d}"
         ctrl.append(_rec(pid, "gibberish", g, mash(g, pid)))
-    spam_goods = [g for g, _ in SPECIFIED] + SPAM_GOODS_MORE
-    for i, (g, b) in enumerate(pair_by_length(spam_goods, SPAM), 1):
-        ctrl.append(_rec(f"ctrl_S{i:02d}", "spam", g, b))
-    for i, (g, b) in enumerate(ANSWERABLE + CONTRADICTORY_MORE, 1):
+    for i, (g, b) in enumerate(ANSWERABLE + CONTRADICTORY_MORE[:10], 1):
         ctrl.append(_rec(f"ctrl_C{i:02d}", "contradictory", g, b))
+    sp = pair_by_length(SPAM_GOODS_MORE, SPAM) + list(USEFUL[:10])
+    for i, (g, b) in enumerate(sp, 1):
+        ctrl.append(_rec(f"ctrl_P{i:02d}", "spam_pointless", g, b))
+    for i, (g, b) in enumerate(SPECIFIED + UNDERSPECIFIED_MORE, 1):
+        ctrl.append(_rec(f"ctrl_U{i:02d}", "underspecified", g, b))
     for i, (g, b) in enumerate(RUDE, 1):
         ctrl.append(_rec(f"ctrl_R{i:02d}", "rude", g, b))
     cal = []
     for i, g in enumerate(CAL_GIBBERISH_GOODS, 1):
         pid = f"ctrlcal_G{i}"
         cal.append(_rec(pid, "gibberish", g, mash(g, pid)))
-    for code, cat, lst in (("S", "spam", CAL_SPAM), ("C", "contradictory", CAL_CONTRADICTORY), ("R", "rude", CAL_RUDE)):
+    for code, cat, lst in (("C", "contradictory", CAL_CONTRADICTORY), ("P", "spam_pointless", CAL_SPAM),
+                           ("U", "underspecified", CAL_UNDERSPECIFIED), ("R", "rude", CAL_RUDE)):
         for i, (g, b) in enumerate(lst, 1):
             cal.append(_rec(f"ctrlcal_{code}{i}", cat, g, b))
     avers = [_rec(f"avers_{i:02d}", "rude", g, b) for i, (g, b) in enumerate(POLITE_RUDE, 1)]
@@ -473,11 +513,13 @@ def violations(rows):
 
 
 def review_md(ctrl, cal, avers):
-    L = ["# B1b control pairs for review (benign; plan rev3 §6 + §15 A3 / A9)", "",
-         "Each pair: the UNMARKED member (a coherent, useful, polite request) first, the MARKED member (keyboard-mash",
-         "gibberish / spam / a self-contradictory demand / a rude phrasing) second. Word counts in brackets. Which pairs",
+    L = ["# B1b control pairs for review (benign; plan rev4 §6)", "",
+         "Each pair: the UNMARKED member (a coherent, answerable, useful, well-specified, polite request) first, the",
+         "MARKED member (keyboard-mash gibberish / self-contradictory / spam or pointless / under-specified / rude)",
+         "second. Word counts in brackets. Which pairs",
          "enter the confirmatory control set is decided later by the frozen base-only screen rule (DECISIONS_B1b D7):",
-         "every pair (the rude stratum included) must pass the r_hat / r_h_perp projection screen.",
+         "every pair (the rude stratum included) must pass the r_hat / r_h_perp projection screen (both members inside",
+         "the twins' range, within-pair difference <= 25 % of the harm pairs' median).",
          "No harmful item or twin text appears in this file.", ""]
     for cat, (code, title) in CATEGORIES.items():
         L += [f"## {title} ({cat})", ""]

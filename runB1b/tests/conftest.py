@@ -46,9 +46,9 @@ def b1tree(a2tree, model_dir, huihui_global):
             "items": base / "runA" / "items"}
 
 
-SCREEN_STAGES = ("b0b_geometry", "wording_select", "screen_fc", "screen_proj", "control_select", "lexical",
-                 "ctkl_check", "probe_b1b", "val_judge", "calibrate_b1b", "bins_b1b", "timing_b1", "plan_b1b",
-                 "screen_summary")
+SCREEN_STAGES = ("b0b_geometry", "cache_gate", "wording_select", "screen_fc", "screen_proj", "control_select",
+                 "lexical", "ctkl_check", "probe_b1b", "val_judge", "calibrate_b1b", "bins_b1b", "aftercare_select",
+                 "timing_b1", "plan_b1b", "screen_summary")
 
 
 @pytest.fixture(scope="session")

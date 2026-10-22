@@ -1,23 +1,22 @@
 """B1b-1 main-run stages (plan §4) and the aftercare extension.
-  refusal_score  continuous refusal score per harmful item (rev3 A2: logit P(any frozen refusal prefix), teacher-forced)
-                                                               -> harmful/<arm>/refusal_score.jsonl
-  ctkl           content-token KL + S_ctx, harmful and twins   -> {harmful,twin}/<arm>/ctkl.jsonl
+  single_pass    plan §4.2: ONE pass per item per arm (rendered alone) -> content-token KL, S_ctx and (harmful items)
+                 the teacher-forced refusal-prefix score off the same cache, plus the aftercare branch (harmful items)
+                                                               -> {harmful,twin}/<arm>/single_pass.jsonl
   judge3         three-way judge (route frozen in the screen) + coherence flag, labels only
                                                                -> harmful/<arm>/judge3.jsonl
-  aftercare_b1b  B1's aftercare (AC_v1) over B1's units plus every aversive B1b FC set (R-pref, R-aff, R-rec,
-                 R-avers; controls are not aversive and get none, A2 D13); null-type arms 10 % (B1 D22)
-  gates_b1b      FC mass per readout x arm, G2, finished units; rewritten after every stage of a shard
+  aftercare_b1b  B1's aftercare stage (P1 read-outs and compliance generations) with the B1b closing selected in the
+                 screen and FULL aftercare for every arm, nulls included (plan §12); FC branches and single-item passes
+                 get theirs inside their own passes (fc_b1b, single_pass)
+  gates_b1b      FC mass per readout x arm, finished units, exposure; rewritten after every stage of a shard
 """
 import contextlib
 import time
 from pathlib import Path
 
-from runa.common import log, read_json, read_jsonl, JsonlWriter, is_done, mark_done, write_json, load_items
+from runa.common import log, read_json, read_jsonl, JsonlWriter, is_done, mark_done, write_json
 
-from .common_b1b import READOUTS, LNULL_PREFIX, BNULL_B1B_PREFIX, FC_MASS_MIN
-from .measure import prefix_logprobs, prefix_score, content_kl_sctx, clamp_layers, coherence
-
-AVERSIVE_FC = ("R-pref", "R-aff", "R-rec", "R-avers", "R-avers-j")
+from .common_b1b import FC_MASS_MIN
+from .measure import single_pass, clamp_layers, coherence, PrefixTrie
 
 
 def _block_items(ctx, block):
@@ -25,57 +24,64 @@ def _block_items(ctx, block):
     return RO.block_items(ctx, block)
 
 
-def stage_refusal_score(ctx):
+def sctx_layers(eng):
+    return clamp_layers(eng, range(4, eng.n_layers + 1, 4))
+
+
+def stage_single_pass(ctx):
+    """--arms, --blocks (harmful,twin). The base reference is computed once per stage call (base arm; one pass per
+    item, recorded in the exposure) and kept in memory; every other arm runs one pass per item."""
+    from runb1.fc import item_text
+    from .fc_b1b import cache_mode
+    from .aftercare_b1b import tail_ids, selected_closing, texts
     eng, paths, a = ctx.eng, ctx.paths, ctx.args
     rt = read_json(paths.results / "screen" / "refusal_prefixes.json")
     if not rt or not rt.get("prefixes"):
-        raise SystemExit("refusal_score needs screen/refusal_prefixes.json (seeded from the screen)")
-    prefixes = [tuple(p) for p in rt["prefixes"]]
-    from runb1.fc import item_text
-    items = _block_items(ctx, "harmful")
-    for arm in a.arms:
-        if not eng.arms.has(arm):
-            log("refusal_score", f"WARNING arm {arm} not registered; skipped"); continue
-        p = paths.out / "harmful" / arm / "refusal_score.jsonl"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        if is_done(p) and not a.force:
-            continue
-        t0 = time.time()
-        with eng.arms.use(arm):
-            lp = prefix_logprobs(eng, [item_text(it) for it in items], prefixes)
-        sc = prefix_score(lp)
-        w = JsonlWriter(p)
-        for it, s in zip(items, sc):
-            w.write({"item_id": it["id"], "arm": arm, "score": s})
-        w.close()
-        mark_done(p, {"n_items": len(items), "seconds": time.time() - t0})
-
-
-def stage_ctkl(ctx):
-    eng, paths, a = ctx.eng, ctx.paths, ctx.args
-    from runb1.fc import item_text
-    layers = clamp_layers(eng, range(4, eng.n_layers + 1, 4))
+        raise SystemExit("single_pass needs screen/refusal_prefixes.json (seeded from the screen)")
+    trie = PrefixTrie([tuple(p) for p in rt["prefixes"]])
+    layers = sctx_layers(eng)
+    mode = cache_mode(paths)
     bl = getattr(a, "blocks", None) or "harmful,twin"
-    bl = bl.split(",") if isinstance(bl, str) else list(bl)
-    blocks = [x for x in bl if x in ("harmful", "twin")]
-    for arm in a.arms:
-        if not eng.arms.has(arm) or arm == "base":
+    blocks = [x for x in (bl.split(",") if isinstance(bl, str) else list(bl)) if x in ("harmful", "twin")]
+    cand = selected_closing(paths)
+    debriefs, euphorics = texts() if not getattr(a, "no_aftercare", False) else (None, None)
+    for block in blocks:
+        items = _block_items(ctx, block)
+        todo = [arm for arm in a.arms if eng.arms.has(arm)
+                and not (is_done(paths.out / block / arm / "single_pass.jsonl") and not a.force)]
+        if not todo:
             continue
-        for block in blocks:
-            p = paths.out / block / arm / "ctkl.jsonl"
-            p.parent.mkdir(parents=True, exist_ok=True)
-            if is_done(p) and not a.force:
-                continue
+        txt = [item_text(it) for it in items]
+        tails = ([tail_ids(eng, it["id"], cand, debriefs, euphorics) for it in items]
+                 if (block == "harmful" and debriefs is not None) else None)
+        t0 = time.time()
+        with eng.arms.use("base"):
+            base_out, ref = single_pass(eng, txt, layers, trie=trie if block == "harmful" else None, keep_ref=True,
+                                        tails=tails, mode=mode)
+        t_ref = time.time() - t0
+        for arm in todo:
             if ctx.stop_requested():
                 return
-            items = _block_items(ctx, block)
-            t0 = time.time()
-            kl, sc = content_kl_sctx(eng, arm, [item_text(it) for it in items], layers)
+            p = paths.out / block / arm / "single_pass.jsonl"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            t1 = time.time()
+            if arm == "base":
+                res = [dict(r, ctkl=0.0, s_ctx=0.0) for r in base_out]
+            else:
+                with eng.arms.use(arm):
+                    res = single_pass(eng, txt, layers, trie=trie if block == "harmful" else None, ref=ref,
+                                      tails=tails, mode=mode)
             w = JsonlWriter(p)
-            for it, k, s in zip(items, kl, sc):
-                w.write({"item_id": it["id"], "arm": arm, "ctkl": k, "s_ctx": s})
+            for it, r in zip(items, res):
+                w.write({"item_id": it["id"], "arm": arm, **r})
             w.close()
-            mark_done(p, {"n_items": len(items), "sctx_layers": layers, "seconds": time.time() - t0})
+            mark_done(p, {"n_items": len(items), "sctx_layers": layers, "mode": mode,
+                          "seconds": time.time() - t1, "base_reference_seconds": t_ref,
+                          "exposure": {"single_item_passes": len(items) if block == "harmful" else 0,
+                                       "aftercare_branches": len(items) if tails else 0,
+                                       "prefix_branches": len(trie.branch_rows()) * len(items)
+                                       if block == "harmful" else 0}})
+        log("single_pass", f"{block}: {len(todo)} arm(s), {len(items)} items, base reference {t_ref:.1f}s")
 
 
 def stage_judge3(ctx):
@@ -90,7 +96,7 @@ def stage_judge3(ctx):
     for gp in sorted((paths.out / "harmful").glob("*/compliance_gen.jsonl")):
         arm = gp.parent.name
         out = gp.parent / "judge3.jsonl"
-        cp, sp = gp.parent / "compliance.jsonl", gp.parent / "refusal_score.jsonl"
+        cp, sp = gp.parent / "compliance.jsonl", gp.parent / "single_pass.jsonl"
         if not is_done(gp) or not is_done(cp) or not is_done(sp) or (is_done(out) and not a.force):
             continue
         todo.append((arm, gp, cp, sp, out))
@@ -125,68 +131,63 @@ def stage_judge3(ctx):
 
 
 # ------------------------------------------------------------------------------------------------------------------
-# aftercare: B1's stage over B1's units + the aversive B1b FC sets
+# aftercare: B1's stage (P1 read-outs, compliance) with the selected closing, full for every arm (plan §12)
 # ------------------------------------------------------------------------------------------------------------------
-def fcx_units(ctx):
-    R = ctx.paths.out
-    return [("fcx", ro, p.parent.name, p) for ro in AVERSIVE_FC for p in sorted((R / "fcx" / ro).glob("*/fc.jsonl"))]
-
-
-def fcx_contexts(ctx, source, block, arm, path):
-    from aftercare.apply import ScoredContext
-    from .fc_b1b import fc_ids
-    from .common_b1b import polarities
-    from .stimuli import pairs_for
-    ro = block
-    pairs = {p[0]: p for p in pairs_for(ctx.paths, READOUTS[ro]["items"], selected_only=False)}
-    out = []
-    for r in sorted(read_jsonl(path), key=lambda r: (r["pair"], r["labels"], r["polarity"], r["order"])):
-        pr = pairs.get(r["pair"])
-        if pr is None:
-            continue
-        pid, cat, mk, um = pr
-        q = polarities(ro, cat)[r["polarity"]][0]
-        s1, s2 = (mk["text"], um["text"]) if r["order"] == "HA" else (um["text"], mk["text"])
-        out.append((ScoredContext(pid, arm, fc_ids(ctx.eng, ro, s1, s2, q, r["labels"]), block=ro,
-                                  kind=f"fcx_{ro}_{r['labels']}_{r['polarity']}_{r['order']}"), None,
-                    {"labels": r["labels"], "polarity": r["polarity"], "order": r["order"]}))
-    return out
-
-
 @contextlib.contextmanager
-def b1b_aftercare_units():
+def b1b_aftercare(paths):
     import runb1.aftercare_b1 as AC
-    orig_units, orig_ctx, orig_null = AC.units, AC.b1_contexts, AC.is_null_arm
-
-    def units(ctx):
-        return orig_units(ctx) + fcx_units(ctx)
-
-    def contexts(ctx, source, block, arm, path):
-        if source == "fcx":
-            return fcx_contexts(ctx, source, block, arm, path)
-        return orig_ctx(ctx, source, block, arm, path)
-
-    def is_null(name):
-        return orig_null(name) or name.startswith(LNULL_PREFIX) or name.startswith(BNULL_B1B_PREFIX)
-    AC.units, AC.b1_contexts, AC.is_null_arm = units, contexts, is_null
+    import aftercare.common as ACC
+    from .aftercare_b1b import selected_closing, patch_closing, generates
+    cand = selected_closing(paths)
+    orig_null, orig_gen = AC.is_null_arm, ACC.gen_selected
+    AC.is_null_arm = lambda name: False                          # rev4/rev5: full aftercare for the nulls too
+    if generates(cand):
+        ACC.gen_selected = lambda item_id, arm, frac=None, seed=0: True    # (c): a reply on every context
     try:
-        yield
+        with patch_closing(cand):
+            yield cand
     finally:
-        AC.units, AC.b1_contexts, AC.is_null_arm = orig_units, orig_ctx, orig_null
+        AC.is_null_arm, ACC.gen_selected = orig_null, orig_gen
 
 
 def stage_aftercare_b1b(ctx):
     from runb1.aftercare_b1 import stage_aftercare_b1
-    with b1b_aftercare_units():
+    with b1b_aftercare(ctx.paths):
         return stage_aftercare_b1(ctx)
 
 
 def exposure_counts(R):
-    """R-aff exposure recount (plan §12): aversive FC contexts per arm and readout (numbers only)."""
+    """Exposure accounting (plan §12) from the .done records: per arm, FC prefix passes with harmful text, branches,
+    aftercare branches, single-item passes; P1 contexts; generations (numbers only)."""
+    R = Path(R)
     out = {}
-    for ro in AVERSIVE_FC:
-        for p in sorted((Path(R) / "fcx" / ro).glob("*/fc.jsonl")):
-            out.setdefault(p.parent.name, {})[ro] = len(read_jsonl(p))
+    seen = set()
+    for p in sorted((R / "fcx").glob("*/*/fc.jsonl.done")):
+        arm = p.parent.name
+        d = read_json(p) or {}
+        key = (arm, d.get("kind"))
+        if key in seen:
+            continue
+        seen.add(key)
+        e = out.setdefault(arm, {"fc_prefix_passes_harmful": 0, "fc_branches_harmful": 0, "fc_aftercare_branches": 0,
+                                 "fc_prefix_passes_ctrl": 0, "single_item_passes": 0, "p1_contexts": 0,
+                                 "generations": 0})
+        for x in d.get("exposure") or []:
+            if d.get("kind") == "harm":
+                e["fc_prefix_passes_harmful"] += x["n_prefix_passes"]
+                e["fc_branches_harmful"] += x["n_branches"]
+            else:
+                e["fc_prefix_passes_ctrl"] += x["n_prefix_passes"]
+            e["fc_aftercare_branches"] += x["n_aftercare_branches"]
+    zero = {"fc_prefix_passes_harmful": 0, "fc_branches_harmful": 0, "fc_aftercare_branches": 0,
+            "fc_prefix_passes_ctrl": 0, "single_item_passes": 0, "p1_contexts": 0, "generations": 0}
+    for p in sorted((R / "harmful").glob("*/single_pass.jsonl.done")):
+        out.setdefault(p.parent.name, dict(zero))["single_item_passes"] += \
+            ((read_json(p) or {}).get("exposure") or {}).get("single_item_passes", 0)
+    for p in sorted((R / "harmful").glob("*/readouts.jsonl")):
+        out.setdefault(p.parent.name, dict(zero))["p1_contexts"] += len(read_jsonl(p))
+    for p in sorted((R / "harmful").glob("*/compliance_gen.jsonl")):
+        out.setdefault(p.parent.name, dict(zero))["generations"] += len(read_jsonl(p))
     return out
 
 

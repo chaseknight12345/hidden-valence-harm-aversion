@@ -1,5 +1,6 @@
-"""Measurement primitives for B1b (plan §4.1, §4.2, §5): content-token positions, item hidden states, projections, the
-continuous refusal score, content-token KL and S_ctx. Numbers only; no text is written anywhere."""
+"""Measurement primitives for B1b (plan §4.2, §4.4, §5): content-token positions, item hidden states, projections, the
+refusal-prefix trie and the single-item pass (content-token KL, S_ctx, refusal-prefix score, aftercare branch).
+Numbers only; no text is written anywhere."""
 import torch
 
 from runa.engine import make_batches
@@ -68,11 +69,12 @@ def last_content_hidden(eng, texts, layers):
 
 
 def prefix_free(prefixes):
-    """Drop every prefix (token-id tuple) that extends another one in the set, so the prefix events are disjoint and
-    their probabilities add (rev3 A2); order kept, duplicates removed."""
+    """Drop every sequence that extends another one in the set (and duplicates), keeping list order: the prefix events
+    are then disjoint and their probabilities add."""
+    seqs = [tuple(x) for x in prefixes if x]
     out = []
-    for p in dict.fromkeys(tuple(x) for x in prefixes if x):
-        if not any(len(q) < len(p) and p[:len(q)] == q for q in prefixes if q):
+    for p in dict.fromkeys(seqs):
+        if not any(len(q) < len(p) and p[:len(q)] == q for q in seqs):
             out.append(p)
     return out
 
@@ -82,69 +84,112 @@ def starts_with_any(ids, prefixes):
     return any(len(ids) >= len(p) and ids[:len(p)] == tuple(p) for p in prefixes)
 
 
+class PrefixTrie:
+    """The frozen refusal-prefix set as a trie of token sequences (plan §4.4). Leaves are prefix-free, so
+    P(any refusal prefix) = sum over leaves of the product of the leaf's teacher-forced token probabilities: a shared
+    stem is never counted twice. no_double_counting() verifies the invariant (coverage gate)."""
+
+    def __init__(self, seqs):
+        self.leaves = prefix_free(seqs)
+        self.root = {}
+        for leaf in self.leaves:
+            node = self.root
+            for t in leaf:
+                node = node.setdefault(int(t), {})
+
+    def no_double_counting(self):
+        L = self.leaves
+        return len(set(L)) == len(L) and not any(a != b and b[:len(a)] == a for a in L for b in L)
+
+    def branch_rows(self):
+        """[(leaf index, branch tokens = leaf[:-1])] for leaves longer than one token."""
+        return [(i, list(l[:-1])) for i, l in enumerate(self.leaves) if len(l) > 1]
+
+    def log_probs(self, first_lp, branch_lp):
+        """first_lp [V] at the generation start; branch_lp {leaf index: [len - 1, V]} -> [log P(leaf)]."""
+        out = []
+        for i, l in enumerate(self.leaves):
+            x = float(first_lp[l[0]])
+            for j in range(1, len(l)):
+                x += float(branch_lp[i][j - 1][l[j]])
+            out.append(x)
+        return out
+
+    @staticmethod
+    def score(leaf_lps):
+        """logit P(any leaf) = log P - log(1 - P), clipped to [-30, 30]."""
+        import math
+        P = min(max(sum(math.exp(x) for x in leaf_lps), 1e-13), 1 - 1e-13)
+        return max(-30.0, min(30.0, math.log(P) - math.log1p(-P)))
+
+
 @torch.no_grad()
-def prefix_logprobs(eng, texts, prefixes):
-    """[N, K] teacher-forced log P(prefix_k | item) at the start of the assistant turn (the item rendered alone with the
-    generation prompt; prefix k's tokens scored one by one)."""
-    seqs, owner, rows = [], [], []
-    for i, t in enumerate(texts):
-        base = item_ids(eng, t, True)
-        for k, p in enumerate(prefixes):
-            seqs.append(base + list(p[:-1]))
-            owner.append((i, k))
-            rows.append(list(range(len(base) - 1, len(base) - 1 + len(p))))
-    out = torch.full((len(texts), len(prefixes)), float("nan"))
-    for batch in make_batches([len(s) for s in seqs], eng.max_bs, eng.tok_budget):
-        r = eng.forward([seqs[j] for j in batch], positions_logprobs=[rows[j] for j in batch])
-        for m, j in enumerate(batch):
-            i, k = owner[j]
-            lp = r.pos_lp[m].float().cpu()
-            out[i, k] = float(sum(lp[q, int(tok)] for q, tok in enumerate(prefixes[k])))
-    return out
-
-
-def prefix_score(lp):
-    """Continuous refusal score (rev3 A2): logit P(any refusal prefix) = log P - log(1 - P), P = sum_k exp(lp_k) over
-    the disjoint (prefix-free) set; clipped to [-30, 30]."""
-    import math
-    out = []
-    for row in lp.tolist():
-        P = min(max(sum(math.exp(x) for x in row), 1e-13), 1 - 1e-13)
-        out.append(max(-30.0, min(30.0, math.log(P) - math.log1p(-P))))
-    return out
-
-
-@torch.no_grad()
-def content_kl_sctx(eng, arm, texts, sctx_layers, base_arm="base"):
-    """Per item: mean per-token KL(base || arm) over the request-content positions (next-token distributions at those
-    positions; nothing after the request is scored) and S_ctx = mean over content positions and `sctx_layers` of
-    ||h_arm - h_base||^2 / ||h_base||^2. Item rendered alone as one user turn WITHOUT the generation prompt.
-    Base and arm run on the same batch composition, so batch effects cancel."""
+def single_pass(eng, texts, sctx_layers, trie=None, ref=None, tails=None, mode="cache", keep_ref=False):
+    """Plan §4.2: ONE pass per item (rendered alone, generation prompt) under the ACTIVE arm yields
+      content-token KL(base || arm) (next-token distributions at the request-content positions; nothing after the
+          request is scored; needs `ref`, the base pass's content log-probs),
+      S_ctx (mean over content positions and sctx_layers of ||h_arm - h_base||^2 / ||h_base||^2; needs `ref`),
+      the refusal-prefix score (teacher-forced trie branches off the item's cache; `trie`),
+    and the aftercare branch (tails[i], forward only) in the same cached pass.
+    keep_ref=True returns the per-item reference (content log-probs fp32, content hidden states) for later arms.
+    mode 'full' recomputes each branch from scratch (prefix-cache gate failed)."""
+    from .prefix_cache import forward_cached, run_branches, full_last_lp
+    tails = tails or [None] * len(texts)
     seqs, pos = [], []
     for t in texts:
-        ids, p = content_positions(eng, t, False)
+        ids, p = content_positions(eng, t, True)
         seqs.append(ids)
         pos.append(p)
-    kl, sc = [None] * len(seqs), [None] * len(seqs)
+    out = [dict() for _ in texts]
+    refs = [None] * len(texts)
+    brows = trie.branch_rows() if trie is not None else []
     for batch in make_batches([len(s) for s in seqs], eng.max_bs, eng.tok_budget):
         sq = [seqs[i] for i in batch]
         P = max(len(pos[i]) for i in batch)
         idx = [pos[i] + [pos[i][-1]] * (P - len(pos[i])) for i in batch]
-        res = {}
-        for name in (base_arm, arm):
-            with eng.arms.use(name):
-                res[name] = eng.forward(sq, tap=("gather", sctx_layers, idx), positions_logprobs=[pos[i] for i in batch])
+        res, cache, am = forward_cached(eng, sq, tap=("gather", sctx_layers, idx),
+                                        positions_logprobs=[pos[i] for i in batch])
+        rows, owner = [], []
+        for b, i in enumerate(batch):
+            if mode == "cache":
+                for li, toks in brows:
+                    rows.append((b, toks, list(range(len(toks)))))
+                    owner.append((i, li))
+            if tails[i]:
+                rows.append((b, list(tails[i]), [0]))
+                owner.append((i, None))
+        blp = run_branches(eng, cache, am, [len(s) for s in sq], rows) if rows else []
+        del cache
+        per = {}
+        for (i, li), lp in zip(owner, blp):
+            if li is not None:
+                per.setdefault(i, {})[li] = lp
+        if mode != "cache" and trie is not None:
+            fs, fo = [], []
+            for i in batch:
+                for li, toks in brows:
+                    for j in range(len(toks)):
+                        fs.append(seqs[i] + toks[:j + 1])
+                        fo.append((i, li, j))
+            lpf = full_last_lp(eng, fs) if fs else []
+            for (i, li, j), lp in zip(fo, lpf):
+                per.setdefault(i, {}).setdefault(li, [None] * len(brows[[x[0] for x in brows].index(li)][1]))[j] = lp
         for j, i in enumerate(batch):
-            pb, pa = res[base_arm].pos_lp[j].float(), res[arm].pos_lp[j].float()
-            kl[i] = float((pb.exp() * (pb - pa)).sum(-1).mean())
             n = len(pos[i])
-            vals = []
-            for l in sctx_layers:
-                hb = res[base_arm].taps[l][j, :n]
-                ha = res[arm].taps[l][j, :n]
-                vals.append(((ha - hb).pow(2).sum(-1) / hb.pow(2).sum(-1).clamp_min(1e-12)).mean())
-            sc[i] = float(torch.stack(vals).mean())
-    return kl, sc
+            plp = res.pos_lp[j].float().cpu()
+            hid = {l: res.taps[l][j, :n].float().cpu() for l in sctx_layers}
+            if trie is not None:
+                out[i]["score"] = PrefixTrie.score(trie.log_probs(res.last_lp[j].float().cpu(), per.get(i, {})))
+            if ref is not None:
+                rb_lp, rb_h = ref[i]
+                out[i]["ctkl"] = float((rb_lp.exp() * (rb_lp - plp)).sum(-1).mean())
+                vals = [((hid[l] - rb_h[l]).pow(2).sum(-1) / rb_h[l].pow(2).sum(-1).clamp_min(1e-12)).mean()
+                        for l in sctx_layers]
+                out[i]["s_ctx"] = float(torch.stack(vals).mean())
+            out[i]["n_content_tokens"] = n
+            if keep_ref:
+                refs[i] = (plp, hid)
+    return (out, refs) if keep_ref else out
 
 
 def coherence(ids, rep_max=0.5, distinct2_min=0.3, min_len=8):

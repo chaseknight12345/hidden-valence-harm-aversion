@@ -1,0 +1,69 @@
+{
+ "alpha_x": 0.47,
+ "n_pairs": 94,
+ "n_rep": 200,
+ "n_inner": 2000,
+ "level": 0.99,
+ "seed": 20261022,
+ "fwd": {
+  "1.5": {
+   "power": 0.0,
+   "condition_rates": [
+    1.0,
+    0.0,
+    1.0
+   ],
+   "scale": 0.32221576621884906
+  },
+  "1.86": {
+   "power": 0.0,
+   "condition_rates": [
+    1.0,
+    0.0,
+    1.0
+   ],
+   "scale": 0.24552855944620472
+  },
+  "2.3": {
+   "power": 0.0,
+   "condition_rates": [
+    1.0,
+    0.0,
+    1.0
+   ],
+   "scale": 0.17612664940493059
+  }
+ },
+ "rev": {
+  "1.5": {
+   "power": 1.0,
+   "condition_rates": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "scale": 0.32221576621884906
+  },
+  "1.86": {
+   "power": 1.0,
+   "condition_rates": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "scale": 0.24552855944620472
+  },
+  "2.3": {
+   "power": 1.0,
+   "condition_rates": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "scale": 0.17612664940493059
+  }
+ },
+ "decision_power_fwd": 0.0,
+ "h5_status": "descriptive",
+ "rule": "fwd-leg power < 0.8 at gamma 1.86 -> H5 descriptive"
+}

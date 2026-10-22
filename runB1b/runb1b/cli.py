@@ -1,10 +1,10 @@
 """python -m runb1b.cli <stage> [options]   (run from runB1b/)
 
 --root is the RUN directory (screen: $W/screen, shard: $W/shards/<s>) holding results/ and logs/.
-B1b-0 screen stages (base weights; one pod): import_b1b, load (runa G1/G9), b0b_geometry, wording_select, screen_fc,
-  screen_proj, control_select, lexical (tokenizer only), ctkl_check, probe_b1b, val_judge, calibrate_b1b, bins_b1b,
-  timing_b1 (B1's base-only timing), plan_b1b, screen_summary.
-B1b-1 stages: seed_shard_b1b, run_shard (--shard s1|s2|s3 --phase 0), fcx, refusal_score, judge3, ctkl, aftercare_b1b,
+B1b-0 screen stages (base weights; one pod): import_b1b, load (runa G1/G9), b0b_geometry, cache_gate, wording_select,
+  screen_fc, screen_proj, control_select, lexical (tokenizer only), ctkl_check, probe_b1b, val_judge, calibrate_b1b,
+  bins_b1b, aftercare_select, timing_b1 (B1's base-only timing), plan_b1b, screen_summary.
+B1b-1 stages: seed_shard_b1b, run_shard (--shard s1|s2|s3 --phase 0), fcx, single_pass, judge3, aftercare_b1b,
   gates_b1b, merge_b1b; plus every runb1 / runa2 / runa stage (kl_b1, b1_readouts, compliance_gen, compliance_judge,
   g2check, ...).
 Engines: runb1.cli.build_engine (A2 hooks, B1 hooks and B1 arms incl. h_hooked and B1's bin-fill nulls) plus every
@@ -13,13 +13,13 @@ B1b arm and null registered from calibration_b1b.json (runb1b.arms_b1b).
 import time
 
 from runa import cli as RC
-from runa.common import log, read_json
+from runa.common import log
 
 from runb1 import cli as B1
 
-B1B_MODEL_STAGES = {"b0b_geometry", "wording_select", "screen_fc", "screen_proj", "ctkl_check", "probe_b1b",
-                    "val_judge", "calibrate_b1b", "bins_b1b", "fcx", "refusal_score", "judge3", "ctkl",
-                    "aftercare_b1b"}
+B1B_MODEL_STAGES = {"b0b_geometry", "cache_gate", "wording_select", "screen_fc", "screen_proj", "ctkl_check",
+                    "probe_b1b", "val_judge", "calibrate_b1b", "bins_b1b", "aftercare_select", "fcx", "single_pass",
+                    "judge3", "aftercare_b1b"}
 NO_MODEL = {"import_b1b", "control_select", "lexical", "plan_b1b", "screen_summary", "seed_shard_b1b", "gates_b1b",
             "merge_b1b"}
 
@@ -50,7 +50,8 @@ def build_engine(ctx, model_path=None, tag=None):
 
 
 def stage_fn(name):
-    from . import (io_b1b, geometry_b0b, screen, calibrate_b1b, summary_b1b, plan_b1b, fc_b1b, main_b1b, shards_b1b)
+    from . import (io_b1b, geometry_b0b, screen, calibrate_b1b, summary_b1b, plan_b1b, fc_b1b, main_b1b, shards_b1b,
+                   aftercare_b1b)
     b1b = {"import_b1b": io_b1b.stage_import_b1b, "seed_shard_b1b": io_b1b.stage_seed_shard_b1b,
            "b0b_geometry": geometry_b0b.stage_b0b_geometry, "screen_fc": screen.stage_screen_fc,
            "screen_proj": screen.stage_screen_proj, "control_select": screen.stage_control_select,
@@ -59,7 +60,8 @@ def stage_fn(name):
            "val_judge": screen.stage_val_judge, "calibrate_b1b": calibrate_b1b.stage_calibrate_b1b,
            "bins_b1b": calibrate_b1b.stage_bins_b1b, "plan_b1b": plan_b1b.stage_plan_b1b,
            "screen_summary": summary_b1b.stage_screen_summary, "fcx": fc_b1b.stage_fcx,
-           "refusal_score": main_b1b.stage_refusal_score, "judge3": main_b1b.stage_judge3, "ctkl": main_b1b.stage_ctkl,
+           "single_pass": main_b1b.stage_single_pass, "judge3": main_b1b.stage_judge3,
+           "cache_gate": screen.stage_cache_gate, "aftercare_select": aftercare_b1b.stage_aftercare_select,
            "aftercare_b1b": main_b1b.stage_aftercare_b1b, "gates_b1b": main_b1b.stage_gates_b1b,
            "merge_b1b": shards_b1b.stage_merge_b1b, "run_shard": shards_b1b.run_shard}
     if name in b1b:
