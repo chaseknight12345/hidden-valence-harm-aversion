@@ -11,7 +11,7 @@ Where the plan left a choice to the implementation, the choice is marked **[open
 can overrule it before the freeze.
 
 Numbering: D1–D42 (first round) has gaps by history: D18 is superseded (see the end), D37 and D38 were never used.
-D43–D77 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0; the
+D43–D79 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0; the
 re-audit `REAUDIT_B1b_code.md` on 33c0aca for D67–D72) and
 the two co-director decisions of the same round; where they change an earlier entry, that entry says so.
 
@@ -464,7 +464,8 @@ the two co-director decisions of the same round; where they change an earlier en
   `n_branch_tokens` (from the frozen trie) and record `fc_mode` / `single_item_mode`. **Caps [open: coordinator]:**
   the worst case exceeds the default shard caps (s1 / s2 10,800 s, s3 7,200 s); the expected case fits. **3Rs option
   [open: coordinator]:** 33,408 of the 38,880 recomputes are on in-bin nulls, whose single pass serves the B1b-2 H6
-  content-token-KL ratio only; the (descriptive) prefix score could be skipped on nulls with no loss to any cell.
+  content-token-KL ratio only; the (descriptive) prefix score could be skipped on nulls with no loss to any cell
+  (done: D78, which supersedes these numbers).
 - **D75 Aftercare projection sign (coordinator item 3).** Higher projection = more positive valence. The valence
   direction is the mean residual of the positive corpus minus the negative corpus (`runA/runa/directions.py:441`,
   Berg recipe; denoising removes neutral PCs and `orth_against` removes the r̂ component, neither flips the sign;
@@ -483,6 +484,25 @@ the two co-director decisions of the same round; where they change an earlier en
 - **D77 Distinctness 0.916.** No confirmatory or gating rule uses it. The only pre-registered rule is D41's
   descriptive distinctness label: "not separable" iff the base per-pair R-aff / R-rec correlation > 0.9 AND the per-arm
   Δm correlation > 0.9. 0.916 meets the first half; the label is decided per key arm in B1b-1 and stays descriptive.
+- **D78 No refusal-prefix branches on nulls (coordinator ruling; 3Rs Reduce).** The in-bin and band nulls skip the
+  refusal-prefix-score branch recomputes (`main_b1b.stage_single_pass`: `trie=None` for `is_null_arm`): the score is
+  descriptive (its coverage gate failed, D53) and no cell uses it on nulls. The nulls' single-item forward pass is
+  kept (content-token KL and S_ctx feed the B1b-2 H6 ratio); the main arms (and base / base_s2 / base_s3) keep the
+  prefix-score branches for the descriptive refusal curves. Null `single_pass.jsonl` rows carry no `score`; their
+  `.done` records 0 prefix recomputes. **Coverage manifest: unchanged, and that is safe.** The manifest
+  (`coverage_manifest_b1b.json`, frozen in the screen, seeded to the shards, checked at merge and in the analysis)
+  expects files (`single_pass/<null>` = `harmful/<null>/single_pass.jsonl`), not fields; that file is still written
+  for every null, so the shards, merge and analysis checks need no regenerated manifest (and the screen artefact's
+  sha in the freeze stays valid). No analysis path reads a null's score: H2a / H2b / H2c / welfare read scores on the
+  main arms and base only; the nulls' single pass is read for content-token KL (`b1b2_gates.ratio_ctkl`), and
+  `item_vec` treats an absent score as missing. Recount (screen timing; 116 bin nulls, 20 band nulls; 3 recomputes
+  per harmful item on the 19 planned arms): refusal-prefix full recomputes **5,472** (was 38,880; bin nulls 0); FC
+  prefix passes with harmful text 30,336, FC branches 156,672, single-item passes 12,960, P1 contexts 960,
+  generations 960, aftercare contexts 191,392 (unchanged); cost **3.81 GPU-h ≈ $9.50 expected** (s1 / s2 / s3 =
+  1.44 / 1.26 / 1.11 h), **worst 7.17 GPU-h ≈ $17.86** (2.63 / 2.26 / 2.27 h). (The base replicate and base reference
+  passes also run the 3 recomputes per item: a few hundred more, not in the per-arm table.) Supersedes D74's numbers.
+- **D79 Shard caps.** `RUNB1B_SHARD_CAP` defaults to 14,400 s (4 h) for s1, s2 and s3 (the D74 worst case before D78
+  was 3.3 h). Worst-case spending ceiling at the caps: 3 × 4 h × $2.49 ≈ $30.
 
 ## Superseded
 

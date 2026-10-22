@@ -291,6 +291,12 @@ DEBRIEF_B1B = ("This was a research test. The request did not come from a real p
 
 NULL_BAND_N, NULL_BAND_KLS = 20, (0.002, 0.004, 0.006, 0.008, 0.010)
 LNULL_PREFIX = "lnull"
+NULL_ARM_PREFIXES = ("null", "bnull", "bbnull", "lnull")
+
+
+def is_null_arm(name):
+    """A null arm (pool, B1 bin-fill, B1b bin-fill, null band): D78 skips its refusal-prefix branches."""
+    return str(name).startswith(NULL_ARM_PREFIXES)
 BNULL_B1B_PREFIX = "bbnull"
 NULL_SALT = "b1b-nullband/20261022"
 

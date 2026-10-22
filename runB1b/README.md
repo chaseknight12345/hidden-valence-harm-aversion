@@ -39,7 +39,7 @@ Before the freeze (CPU, on the PC):
     # (equivalence_power_sim.py; rerun after the audit fixes, D47 / D46)
 
 B1b-1 (three pods in parallel after `freeze/FROZEN` and `freeze/screen_summary_b1b_reviewed.json` exist; caps
-`RUNB1B_SHARD_CAP`, default 10800 s for s1 / s2 and 7200 s for s3; 120 s PULLED wait):
+`RUNB1B_SHARD_CAP`, default 14400 s for every shard (D79); 120 s PULLED wait):
 
     cd /workspace/hva/runB1b && SHARD=s1 nohup bash launch/shard.sh > shard_s1_nohup.out 2>&1 &
     cd /workspace/hva/runB1b && SHARD=s2 nohup bash launch/shard.sh > shard_s2_nohup.out 2>&1 &
@@ -65,10 +65,10 @@ assertion ends the run with FATAL before any GPU work. Create pods with a ≥ 15
 | stage | expected | worst case | cap |
 |---|---|---|---|
 | B1b-0 screen | ≈ 1–1.5 GPU-h (≈ $2.5–3.7) | 2.5 GPU-h ($6.2, the cap) | 9000 s |
-| B1b-1 s1 / s2 / s3 | 1.35 / 1.20 / 1.07 GPU-h | 2.44 / 2.14 / 2.20 GPU-h | 3.0 / 3.0 / 2.0 h |
-| B1b-1 total | **3.6 GPU-h ≈ $9.0** (wall ≈ 1.4 h) | **6.8 GPU-h ≈ $16.9** (wall ≈ 2.4 h) | $19.9 at the caps |
+| B1b-1 s1 / s2 / s3 | 1.44 / 1.26 / 1.11 GPU-h | 2.63 / 2.26 / 2.27 GPU-h | 4.0 / 4.0 / 4.0 h (D79) |
+| B1b-1 total (screen timing, D73 / D78) | **3.8 GPU-h ≈ $9.5** (wall ≈ 1.4 h) | **7.2 GPU-h ≈ $17.9** (wall ≈ 2.6 h) | ≈ $30 at the caps |
 | merge | < 0.25 h (CPU-capable) | 1 h ($2.5, the cap) | 3600 s |
-| **B1b-0 + B1b-1** | **≈ $12–13** | **≈ $26** (caps: ≈ $28) | |
+| **B1b-0 + B1b-1** | **≈ $12–13** | **≈ $24** (caps: ≈ $36) | |
 
 Expected assumes 110 in-bin nulls and 20 null-band nulls (the screen fixes both); worst doubles the per-prompt,
 per-generation and aftercare unit costs, uses a 10-min judge cycle and 1.3 × the nulls. The screen's
@@ -79,4 +79,4 @@ budget unless its measured per-context time is under ≈ 0.02 s).
 
 ## Tests
 
-    cd runB1b && python -m pytest -q tests          # 103 tests, tiny model, CPU (incl. the ported audit probes and re-audit grid)
+    cd runB1b && python -m pytest -q tests          # 105 tests, tiny model, CPU (incl. the ported audit probes and re-audit grid)

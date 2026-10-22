@@ -1,7 +1,7 @@
 # Run B1b-1 pre-registration addendum (status: FREEZE CANDIDATE; to be frozen with tag `prereg-runB1b-1`)
 
 Spec: `RunB1b_plan_2026-10-22_rev7.md` (freeze candidate). Decisions and thresholds: `DECISIONS_B1b.md` (D1–D42,
-plus D43–D77: the rulings on the independent code audit and the co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
+plus D43–D79: the rulings on the independent code audit and the co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
 @ 5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd, base weights only (baked huihui dropped; h_hooked stands in for the
 downloadable model on the new readouts, plan §13.8).
 
@@ -55,7 +55,8 @@ rate scale on r_h is untestable. The 1/2-label passes on the reference arms feed
 Prefix cache (D73, a pre-freeze amendment of D25): the screen's gate is read per component. The FC components passed
 under both arms, so every FC readout uses the shared-prefix cache; the refusal-prefix-score component failed (a
 saturation artefact of the clipped logit at P → 1 under base, D73), so every single-item pass (refusal-prefix score,
-content-token KL, S_ctx, aftercare branch) runs in full mode. The refusal-prefix score is descriptive anyway (its
+content-token KL, S_ctx, aftercare branch) runs in full mode, and the nulls skip the refusal-prefix branches
+altogether (D78; their content-token KL is kept for H6). The refusal-prefix score is descriptive anyway (its
 coverage gate failed, D53); judge3 (G-judge passed, κ 0.83) is the refusal measure.
 
 Stimuli (D8, D60): the rude members of the control stratum, the calibration pairs and the descriptive aversive set
@@ -99,8 +100,9 @@ is selected in the screen by the pre-registered maximin rule; the truthful debri
 | new bins (pool, total, thin) and the null band | rh_0875 20 / 21, nest_050 10 / 15, nest_max 10 / 15, rhp_max 14 / 18 (none thin); null band 20 ok |
 | aftercare closing selected (maximin) and the (c) aftercare price | **(a)** (debrief + "Here is a short piece of writing to end on:" + one of AC_v1's three selected gentle euphoric texts); (c) ineligible (15.1 GPU-h > 1) |
 | aftercare closing: per candidate and arm the gains on both readouts and their signs (D66) | a: E +1.77 / +2.09, proj −0.07 / +0.02; b: E +0.43 / +0.33, proj −0.39 / −0.45; c: E +1.02 / +1.21, proj −0.77 / −1.18 (base / refusal_full); higher projection = more positive valence (D75) |
-| exposure (D74: FC cache, single-item passes full) | FC prefix passes with harmful text 30,336 (bin nulls 22,272); FC branches 156,672; single-item passes 12,960; refusal-prefix full recomputes 38,880 (3 per harmful item; bin nulls 33,408); P1 contexts 960; generations 960; aftercare contexts 191,392 |
-| plan (GPU-h, $; expected and worst) | **D74: 4.60 GPU-h ≈ $11.46 expected (s1 / s2 / s3 1.64 / 1.46 / 1.50 h); worst 9.21 GPU-h ≈ $22.93** (the screen's 3.69 / $9.18 and 6.92 / $17.22 assumed cache mode for the single-item pass) |
+| exposure (D74 / D78: FC cache, single-item passes full, no prefix-score branches on nulls) | FC prefix passes with harmful text 30,336 (bin nulls 22,272); FC branches 156,672; single-item passes 12,960; refusal-prefix full recomputes 5,472 (3 per harmful item on the 19 planned arms; nulls 0); P1 contexts 960; generations 960; aftercare contexts 191,392 |
+| plan (GPU-h, $; expected and worst) | **D78: 3.81 GPU-h ≈ $9.50 expected (s1 / s2 / s3 1.44 / 1.26 / 1.11 h); worst 7.17 GPU-h ≈ $17.86 (2.63 / 2.26 / 2.27 h)** (the screen's 3.69 / $9.18 and 6.92 / $17.22 assumed cache mode for the single-item pass; D74 without D78: 4.60 / $11.46, worst 9.21 / $22.93) |
+| shard caps (D79) | `RUNB1B_SHARD_CAP` 14,400 s (4 h) for s1, s2, s3; worst-case ceiling at the caps 3 × 4 h × $2.49 ≈ $30 |
 | screen artefacts (sha256) the shards are seeded from | `screen_summary_b1b.json` → `artefact_sha256` (33 files incl. `coverage_manifest_b1b.json`) |
 | H5 status (rerun of `analysis/h5_power_sim.py` with the screen's α_x) | α_x 0.5: fwd power 0.00 at γ 1.5 / 1.86 / 2.3, rev 1.00 → **H5 descriptive** (D76); full-projection cell: crossover confirmed (descriptive) |
 | equivalence / bound margins (D29, D47; `analysis/equivalence_power.json`) | m_tr 0.225, d_eq 1.0, d_sat 1.0, m_nl 1.0 (descriptive), d_eq_h3 1.5, d_eq_h4 2.0 (descriptive) |

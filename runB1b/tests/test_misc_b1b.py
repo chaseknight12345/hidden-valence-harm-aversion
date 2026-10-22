@@ -293,6 +293,6 @@ def test_exposure_under_d73():
     assert branch_tokens([[40, 2776, 14589], [40, 4157]]) == 3
     e = arm_exposure("h_hooked", n_branch_tokens=3)
     assert e["prefix_score_branches"] == 0 and e["prefix_score_full_recomputes"] == 3 * N_HARM
-    assert null_exposure("bin", 3)["prefix_score_full_recomputes"] == 3 * N_HARM
+    assert null_exposure("bin", 3)["prefix_score_full_recomputes"] == 0                  # D78
     a, b = estimate(n_branch_tokens=0), estimate(n_branch_tokens=3)
     assert b["total_hours"] > a["total_hours"] and b["assumptions"]["single_item_mode"] == "full"

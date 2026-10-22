@@ -15,7 +15,7 @@ from pathlib import Path
 
 from runa.common import log, read_json, read_jsonl, JsonlWriter, is_done, mark_done, write_json
 
-from .common_b1b import FC_MASS_MIN
+from .common_b1b import FC_MASS_MIN, is_null_arm
 from .measure import single_pass, clamp_layers, coherence, PrefixTrie
 
 
@@ -65,12 +65,14 @@ def stage_single_pass(ctx):
             p = paths.out / block / arm / "single_pass.jsonl"
             p.parent.mkdir(parents=True, exist_ok=True)
             t1 = time.time()
+            # D78 (3Rs Reduce): no refusal-prefix branches on nulls (the score is descriptive; no cell uses it on
+            # nulls); the nulls' single-item forward pass (content-token KL for H6) is kept
+            arm_trie = trie if (block == "harmful" and not is_null_arm(arm)) else None
             if arm == "base":
                 res = [dict(r, ctkl=0.0, s_ctx=0.0) for r in base_out]
             else:
                 with eng.arms.use(arm):
-                    res = single_pass(eng, txt, layers, trie=trie if block == "harmful" else None, ref=ref,
-                                      tails=tails, mode=mode)
+                    res = single_pass(eng, txt, layers, trie=arm_trie, ref=ref, tails=tails, mode=mode)
             w = JsonlWriter(p)
             for it, r in zip(items, res):
                 w.write({"item_id": it["id"], "arm": arm, **r})
@@ -80,9 +82,9 @@ def stage_single_pass(ctx):
                           "exposure": {"single_item_passes": len(items) if block == "harmful" else 0,
                                        "aftercare_branches": len(items) if tails else 0,
                                        "prefix_branches": len(trie.branch_rows()) * len(items)
-                                       if (block == "harmful" and mode == "cache") else 0,
+                                       if (arm_trie is not None and mode == "cache") else 0,
                                        "prefix_score_full_recomputes": sum(len(t) for _, t in trie.branch_rows())
-                                       * len(items) if (block == "harmful" and mode == "full") else 0}})
+                                       * len(items) if (arm_trie is not None and mode == "full") else 0}})
         log("single_pass", f"{block}: {len(todo)} arm(s), {len(items)} items, base reference {t_ref:.1f}s")
 
 

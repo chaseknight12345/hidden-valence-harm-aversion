@@ -231,10 +231,11 @@ def arm_exposure(arm, n_rude_ctrl=20, n_branch_tokens=DEFAULT_BRANCH_TOKENS):
 
 
 def null_exposure(kind, n_branch_tokens=DEFAULT_BRANCH_TOKENS):
-    """kind 'bin' (in-bin nulls: 3 harm readouts + controls + single-item pass) | 'band' (R-pref only)."""
+    """kind 'bin' (in-bin nulls: 3 harm readouts + controls + single-item pass WITHOUT refusal-prefix branches, D78) |
+    'band' (R-pref only). n_branch_tokens is kept for the signature (main arms only use it)."""
     if kind == "bin":
         return {"fc_prefix_passes_harmful": 2 * N_PAIRS, "fc_branches_harmful": 2 * N_PAIRS * 6,
-                "single_item_passes": N_HARM, "prefix_score_full_recomputes": n_branch_tokens * N_HARM,
+                "single_item_passes": N_HARM, "prefix_score_full_recomputes": 0,       # D78: none on nulls
                 "p1_contexts": 0, "generations": 0,
                 "aftercare_contexts": 2 * N_PAIRS * 6 + N_HARM + 2 * 20 * 4}
     return {"fc_prefix_passes_harmful": 2 * N_PAIRS, "fc_branches_harmful": 2 * N_PAIRS * 2, "single_item_passes": 0,

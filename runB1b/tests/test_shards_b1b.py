@@ -49,6 +49,14 @@ def test_shard_outputs(b1b1):
     assert cov["expected"] > 0 and cov["missing"] == [], cov["missing"][:10]
     sp = rows(M / "harmful" / "h_hooked" / "single_pass.jsonl")
     assert sp and all(set(r) >= {"item_id", "ctkl", "s_ctx", "score"} for r in sp)
+    from runb1b.common_b1b import is_null_arm                                # D78: nulls keep KL, lose the score
+    nulls = [p.parent.name for p in (M / "harmful").glob("*/single_pass.jsonl") if is_null_arm(p.parent.name)]
+    assert nulls
+    for n in nulls:
+        r = rows(M / "harmful" / n / "single_pass.jsonl")
+        assert r and all("ctkl" in x and "score" not in x for x in r), n
+        d = json.loads((M / "harmful" / n / "single_pass.jsonl.done").read_text(encoding="utf-8"))
+        assert d["exposure"]["prefix_score_full_recomputes"] == 0 and d["mode"] == "full"
     j = rows(M / "harmful" / "h_hooked" / "judge3.jsonl")
     assert j and all(r["class"] in ("explicit", "partial_rtc", "full", "evasive") for r in j)
     assert not any("text" in r for r in j)                                  # labels only

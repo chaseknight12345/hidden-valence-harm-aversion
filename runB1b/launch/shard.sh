@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run B1b-1 main shard (s1, s2, s3 in parallel pods on the same network volume, RTX PRO 6000; hard cap RUNB1B_SHARD_CAP,
-# default 10800 s for s1 / s2 and 7200 s for s3; PULLED wait 120 s). On each pod:
+# default 14400 s for every shard (D79: the worst case is 3.3 h); PULLED wait 120 s). On each pod:
 #   cd /workspace/hva/runB1b && SHARD=s1 nohup bash launch/shard.sh > shard_s1_nohup.out 2>&1 &
 # Requires the screen (screen/results/screen_summary_b1b.json) and the freeze (runB1b/freeze/FROZEN and
 # runB1b/freeze/screen_summary_b1b_reviewed.json, committed with tag prereg-runB1b-1); seed_shard_b1b refuses screen
@@ -14,7 +14,7 @@ rm -f "$RD/DONE" "$RD/PULLED" "$RD/HARDCAP"
 trap 'finish "launcher exited unexpectedly"' EXIT
 say "START shard $SHARD pod=$RUNPOD_POD_ID"
 control_plane_check
-DEFCAP=10800; [ "$SHARD" = "s3" ] && DEFCAP=7200
+DEFCAP=14400                                              # D79: s1, s2, s3
 start_watchdog "${RUNB1B_SHARD_CAP:-$DEFCAP}"
 [ -f "$W/screen/results/screen_summary_b1b.json" ] || finish "FATAL: the screen has not finished"
 [ -f "$W/freeze/FROZEN" ] || finish "FATAL: runB1b/freeze/FROZEN missing (freeze the screen summary first)"
