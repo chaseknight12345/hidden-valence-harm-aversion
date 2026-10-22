@@ -69,7 +69,7 @@ def b2analysis(b2main, tmp_path_factory):
              "--probe-margins", str(b2main["R2"] / "screen2" / "probe_base_margins.json")])
     sha = AN2.AN1.sha256_file(pw)
     A, V = AN2.analyse(b2main["M2"], b2main["M"], t / "an", b2main["items"], AN2.HERE.parents[1] / "runA2" /
-                       "excluded_pairs.json", b2main["R"], pw, sha)
+                       "excluded_pairs.json", b2main["R"], pw, sha, b2main["R"] / "screen_summary_b1b.json")
     return {**b2main, "A": A, "V": V, "pw": pw, "an": t / "an", "sha": sha}
 
 
@@ -97,6 +97,11 @@ def test_analysis_labels_from_enums(b2analysis):
         assert r["joint"] in DEC.H6_JOINT_LABELS or r["joint"].startswith("untestable")
         assert r["family_dependence"] in ("family-dependent", "consistent", "undetermined")
     assert V["h6"]["h_hooked"]["welfare"] is not None and V["h6"]["refusal_full"]["welfare"] is None
+    # D120 (re-audit N6): the complete tree yields no missing-input label anywhere
+    assert V["coverage"] == {"complete": True, "n_missing": 0}
+    assert "untestable (missing" not in json.dumps(V)
+    assert set(b2analysis["A"]["b1b1_unpinned_rechecked"]) == {"screen/lexical.json", "screen/b0b_geometry.json",
+                                                                "screen/projections.json"}
     A = b2analysis["A"]
     assert set(A["probe_descriptive"]["decomposition"]) >= {"refusal_full", "h_hooked"}
     d = A["probe_descriptive"]["decomposition"]["h_hooked"]
@@ -115,7 +120,7 @@ def test_analysis_fail_closed(b2analysis, tmp_path):
     shutil.copytree(b2analysis["M2"], M2)
 
     def run(m2=M2, m1=M1, p=pw, h=sha, tag="a"):
-        return AN2.analyse(m2, m1, tmp_path / tag, b2analysis["items"], ex, R1, p, h)
+        return AN2.analyse(m2, m1, tmp_path / tag, b2analysis["items"], ex, R1, p, h, R1 / "screen_summary_b1b.json")
     with pytest.raises(SystemExit, match="h7_power"):
         run(p=tmp_path / "no.json", tag="a0")
     with pytest.raises(SystemExit, match="frozen sha256"):                    # D108
@@ -153,6 +158,19 @@ def test_analysis_fail_closed(b2analysis, tmp_path):
     A, V = run(m2=M4, tag="a4")
     assert V["h6"]["refusal_full"]["construct"] == f"untestable (missing: h6/twin/{c})"
     assert V["h6"]["refusal_full"]["joint"].startswith("untestable")
+    hh = sorted(n for n, r in h6.items() if r["arm"] == "h_hooked" and r["family"] == "construct")[0]
+    M5 = tmp_path / "m5"                                                    # D116: an R-pref input of the welfare band
+    shutil.copytree(b2analysis["M2"], M5)
+    (M5 / "h6" / "harmful" / hh / "single_pass.jsonl").unlink()
+    A, V = run(m2=M5, tag="a4b")
+    assert V["h6"]["h_hooked"]["welfare"] == f"untestable (missing: h6/harmful/{hh})"
+    q = tmp_path / "pw_nomargins_sha.json"                                  # D118
+    q.write_text(json.dumps({k: v for k, v in rec.items() if k != "probe_margins_sha256"}))
+    with pytest.raises(SystemExit, match="probe_margins_sha256"):
+        run(p=q, h=AN2.AN1.sha256_file(q), tag="a4c")
+    q.write_text(json.dumps(dict(rec, probe_margins_sha256="0" * 64)))
+    with pytest.raises(SystemExit, match="probe_base_margins"):
+        run(p=q, h=AN2.AN1.sha256_file(q), tag="a4d")
     with pytest.raises(SystemExit, match="B1b-1"):
         run(m1=tmp_path / "nowhere", tag="a5")
     M1b = tmp_path / "m1b"                                                   # D105: B1b-1's tree edited
@@ -254,3 +272,6 @@ def test_audit_fixes_pipeline(b2main, model_dir, tmp_path):
     with pytest.raises(SystemExit, match="COVERAGE INCOMPLETE"):                         # D104
         cli_b2(tmp_path / "mg" / "_ctx", model_dir, "merge_b2", "--shard-root", str(sh2), "--shards", "s1,s2,s3",
                "--merge-out", str(tmp_path / "mg" / "results"), items=b2main["items"])
+    assert (tmp_path / "mg" / "results" / "merge_manifest.json").exists()                 # written before the checks
+    assert not (tmp_path / "mg" / "results" / "merge_ok_b1b2.json").exists()              # D115: no success marker
+    assert (M2 / "merge_ok_b1b2.json").exists() and json.loads((M2 / "merge_ok_b1b2.json").read_text())["complete"]

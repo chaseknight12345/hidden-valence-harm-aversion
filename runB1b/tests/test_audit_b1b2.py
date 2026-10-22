@@ -107,9 +107,10 @@ def test_power_sim_insensitive_to_probe_margins(tmp_path):
     import json
     import b1b2_power_sim as PS
     import os
-    R = Path(os.environ.get("B1B1_MERGED_COPY", "/nonexistent"))
-    if not R.exists():
-        pytest.skip("no B1b-1 merged copy (set B1B1_MERGED_COPY): the D109 disclosure check")
+    # D121 (re-audit N4): a committed small synthetic B1b-1-shaped fixture (tests/fixtures/b1b2_power, built by
+    # build_b1b2_power_fixture.py); B1B1_MERGED_COPY can point the check at a real B1b-1 merged copy instead
+    R = Path(os.environ.get("B1B1_MERGED_COPY") or (HERE / "tests" / "fixtures" / "b1b2_power"))
+    assert R.exists(), R
     ex = HERE.parent / "runA2" / "excluded_pairs.json"
     data, ids, _, _ = PS.load(R, ex)
     rng = np.random.default_rng(1)

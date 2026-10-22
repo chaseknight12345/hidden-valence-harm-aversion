@@ -125,4 +125,12 @@ def stage_merge_b2(ctx):
         log("merge_b2", msg + " (--allow-incomplete: TESTS / emergencies only)")
     else:
         log("merge_b2", f"coverage complete: {cov['expected']} expected outputs present")
+    # D115 (re-audit RF1): the success marker, written only AFTER every check above passed; b1b2_merge.sh skips a
+    # re-merge on this marker only (never on merge_manifest.json, which M.merge writes before the checks)
+    write_json(Path(a.merge_out) / MERGE_OK, {"complete": not cov["missing"], "expected": cov["expected"],
+                                              "n_missing": len(cov["missing"]), "allow_incomplete":
+                                              bool(a.allow_incomplete), "written": time.time()})
     return res
+
+
+MERGE_OK = "merge_ok_b1b2.json"

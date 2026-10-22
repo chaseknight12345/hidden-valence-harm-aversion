@@ -1,7 +1,7 @@
 # Run B1b-2 pre-registration addendum (status: DRAFT, not frozen; tag `prereg-runB1b-2` after the freeze review)
 
 Spec: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening, D82–D96 written before the
-B1b-2 screen, the coordinator's rulings D97–D103 closing O1–O10, the audit fixes D104–D114). Code: `runB1b/runb1b2/`, `runB1b/analysis/*b1b2*`, `runB1b/launch/*b2*` on branch
+B1b-2 screen, the coordinator's rulings D97–D103 closing O1–O10, the audit fixes D104–D114, the re-audit fixes D115–D121). Code: `runB1b/runb1b2/`, `runB1b/analysis/*b1b2*`, `runB1b/launch/*b2*` on branch
 `runB1b2` (from tag `prereg-runB1b-1` + D81). Model: Qwen2.5-32B-Instruct @ 5ede1c97…, base weights with hooks.
 Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 
@@ -52,7 +52,7 @@ Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 | §5.1 R-aff on controls: control sets, base margins | _screen_ |
 | §6.2 lexical check: debrief − control contrasts at both positions | _screen_ |
 | δ_p, δ_eq (power simulation with the screen's probe margins; `analysis/h7_power.json`). **Disclosure (D109):** δ comes from B1b-1's R-rec noise model; the probe margins barely affect it; 2×-noise sensitivity reported | _post-screen_ (provisional 0.075 / 0.075) |
-| sha256 of `analysis/h7_power.json` (= `freeze/h7_power_b1b2.sha256`; the analysis refuses any other file, D108) | _post-screen_ |
+| sha256 of `analysis/h7_power.json` (= `freeze/h7_power_b1b2.sha256`; the analysis refuses any other file, D108); it binds the screen's `probe_base_margins.json` by sha256 (D118) | _post-screen_ |
 | B1b-1 merged tree: `merge_manifest.json` sha256 and the number of files verified (D105) | _screen_ |
 | B1b-1 screen files B1b-1's freeze could not pin (lexical, b0b_geometry, projections): checked against its frozen summary, sha256 (D106) | _screen_ |
 | exposure (plan) and actual screen exposure | _screen_ |

@@ -21,6 +21,7 @@ z > 3 and above the bin max) of a key arm at true f over a grid against a normal
 in-bin nulls' R-rec f mean / sd (a proxy: probe nulls are new), for the bin sizes and for H6 at n = 15 and 18.
 """
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -199,6 +200,8 @@ def run(R, excluded, probe_margins=None, nsim=400, nboot=2000, seed=SEED, grid=D
             "equivalence_power_min_over_arms_and_rho": {str(k): v for k, v in eq_power.items()},
             "difference_power_at_delta_p": diff_power, "f_rec_b1b1": frec, "n_pairs": len(ids),
             "provisional": provisional, "noise_sensitivity": sens,
+            "probe_margins_sha256": (hashlib.sha256(Path(probe_margins).read_bytes()).hexdigest()
+                                     if probe_margins else None),                                     # D118
             "noise_model": "probe-f noise taken from B1b-1's R-rec per-pair residual scale (relative to the base "
                            "mean); the probe margins enter only through their mean, so delta hardly depends on "
                            "them (D109)", "probe_margins": str(probe_margins) if probe_margins else None,

@@ -22,7 +22,8 @@ for s in s1 s2 s3; do [ -f "$W/b2/shards/$s/DONE" ] || finish "FATAL: shard $s n
 H7SHA=$(tr -dc '0-9a-f' < freeze/h7_power_b1b2.sha256 | cut -c1-64)
 stage manifest_check_b2 --seed-from "$W/b2/screen/results" || finish "FATAL: coverage manifest drift"
 stage check_b1b1 --seed-from "$W/b2/screen/results" --b1b1-merged "$B1M" || finish "FATAL: B1b-1's merged tree differs (D105)"
-if [ ! -f "$RD/results/merge_manifest.json" ]; then
+# D115: skip the merge only on the success marker merge_b2 writes AFTER its coverage / screen-input checks
+if [ ! -f "$RD/results/merge_ok_b1b2.json" ]; then
   rm -rf "$RD/results"; mkdir -p "$RD/results"
   timeout 1800 python -m runb1b2.cli merge_b2 --root "$RD/_mergectx" --shard-root "$W/b2/shards" --shards s1,s2,s3 \
       --merge-out "$RD/results" >> "$RD/logs/merge.log" 2>&1 || finish "FATAL merge_b2 (see logs/merge.log)"

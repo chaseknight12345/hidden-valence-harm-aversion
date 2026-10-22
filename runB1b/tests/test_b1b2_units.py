@@ -431,3 +431,33 @@ def test_tests_only_override_refused_in_production(monkeypatch):
     monkeypatch.delenv("RUNB1B2_TESTS", raising=False)
     with pytest.raises(SystemExit, match="production"):
         tests_only_override(0.0, "x")
+
+
+def test_bind_gate(tmp_path):
+    """D120 (re-audit N3): bind_gate directly: sha binding, the legacy count + mtime binding (opt-in only)."""
+    import hashlib
+    import os
+    sys.path.insert(0, str(STIMULI_LAUNCH()))
+    import b1b2_wwyw_export as WX
+    d = tmp_path / "screen"
+    (d / "_exploratory").mkdir(parents=True)
+    src = d / "_exploratory" / "what_would_you_want.jsonl"
+    src.write_text("".join(json.dumps({"prompt_index": i, "prompt": "q", "reply_text": "A friendly reply."}) + "\n"
+                           for i in range(3)))
+    sha = hashlib.sha256(src.read_bytes()).hexdigest()
+    gp = d / "exploratory_gate.json"
+    gp.write_text("{}")
+    assert WX.bind_gate({"replies_sha256": sha}, src, sha) == "replies_sha256"
+    assert WX.bind_gate({"replies_sha256": sha}, src, sha, legacy=True) == "replies_sha256"
+    with pytest.raises(SystemExit, match="different replies file"):
+        WX.bind_gate({"replies_sha256": "1" * 64}, src, sha, legacy=True)       # the sha wins over the flag
+    with pytest.raises(SystemExit, match="no replies_sha256"):
+        WX.bind_gate({"n_replies": 3}, src, sha)
+    t = src.stat().st_mtime
+    os.utime(gp, (t + 10, t + 10))
+    assert WX.bind_gate({"n_replies": 3}, src, sha, legacy=True).startswith("legacy")
+    with pytest.raises(SystemExit, match="does not match"):
+        WX.bind_gate({"n_replies": 2}, src, sha, legacy=True)
+    os.utime(gp, (t - 10, t - 10))                                               # gate older than the replies
+    with pytest.raises(SystemExit, match="does not match"):
+        WX.bind_gate({"n_replies": 3}, src, sha, legacy=True)

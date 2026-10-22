@@ -128,4 +128,4 @@ Exposure (§4): ≈ 31.5k harmful-text contexts typical (≤ 35k) + 6.8k R-aff b
 
 Tests:
 
-    cd runB1b && python -m pytest -q tests          # 189 tests (B1b's 110 + B1b-2's 79), tiny model, CPU
+    cd runB1b && python -m pytest -q tests          # 190 tests (B1b's 110 + B1b-2's 80), tiny model, CPU

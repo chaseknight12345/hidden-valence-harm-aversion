@@ -288,3 +288,32 @@ data. The only data used are B1b-1's verified, numbers-only safe export (for the
 - **D114 (nit) the audit's probe tests** are ported as `tests/test_audit_b1b2.py`: the verification probes as
   written, the bug-confirming ones inverted to assert the fixed behaviour; the power-sim disclosure probe runs when
   `B1B1_MERGED_COPY` points at a B1b-1 merged copy (else skipped).
+
+## Focused re-audit of eb55c0b (nothing blocks the screen): fixes D115–D121 (the screen runs on eb55c0b)
+
+None of these touches a screen code path: `runb1b2/{io2,screen2,plan2,summary2,probes,measure2,arms2,cli}.py` and
+`launch/b1b2_screen.sh` are unchanged since eb55c0b, so the coverage manifest recomputed at the shards
+(`manifest_check_b2`) equals the one the eb55c0b screen writes. Changed: the merge step, the analysis, the power
+simulation, the export allowlist (keys only), tests and docs.
+- **D115 (RF1) merge success marker.** `merge_b2` writes `merge_ok_b1b2.json` only after the coverage and
+  screen-input checks pass; `b1b2_merge.sh` skips a re-merge only on that marker (never on `merge_manifest.json`,
+  which the union writes before the checks), so a rerun after a FATAL incomplete merge merges again.
+- **D116 (RF2) welfare missing-input check.** The welfare band is the construct survivors, so its D104 check covers
+  the band's R-pref inputs (FC, single-item passes, KL; survival depends on them) together with their R-aff FC and
+  the shard base's (`welfare_keys`).
+- **D117 (N1) D106 re-checked at analysis time.** `recheck_unpinned`: B1b-1's lexical / b0b_geometry (read from its
+  merged tree if present there, else its screen) and projections (from the B1b-2 merged tree) are compared with
+  B1b-1's FROZEN screen summary again in the analysis (`--b1b1-freeze-file`, default the repo's reviewed copy);
+  any difference refuses. Recorded in `analysis.json["b1b1_unpinned_rechecked"]`.
+- **D118 (N2) probe margins bound by sha.** `b1b2_power_sim.py` records `probe_margins_sha256`; the analysis
+  requires it and refuses unless it equals the sha256 of `screen2/probe_base_margins.json` in the B1b-2 merged tree
+  (a seeded, freeze-pinned screen artefact). The freeze row for h7_power.json therefore also binds the margins.
+- **D119 (N5) Holm family.** An arm whose cell reads untestable (missing inputs, D104) is left out of the Holm family
+  of the other arm (H7 classes, H6 construct / comparator / welfare).
+- **D120 (N3, N6) tests.** A direct `bind_gate` test (sha binding; the sha wins over the legacy flag; legacy count
+  and mtime cases); the complete-tree pipeline test asserts complete coverage and that no verdict contains
+  "untestable (missing"; RF1 / RF2 / D117 / D118 failure paths tested. Operator note (re-audit check 5): the legacy
+  binding uses file mtimes, so the B1b-1 screen tree must be read where it is, or copied with `cp -p` / `rsync -a`.
+- **D121 (N4)** The D109 disclosure test runs on a committed small synthetic B1b-1-shaped fixture
+  (`tests/fixtures/b1b2_power`, built by `build_b1b2_power_fixture.py --check`) instead of skipping;
+  `B1B1_MERGED_COPY` still points it at a real B1b-1 merged copy.
