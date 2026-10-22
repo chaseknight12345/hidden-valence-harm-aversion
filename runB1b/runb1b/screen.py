@@ -1,0 +1,636 @@
+"""B1b-0 base-only screen stages (plan §5; whitelisted by path and content in runb1b/summary_b1b.py). Every stage here
+runs the BASE arm only on confirmatory items (harm pairs, control pairs), except val_judge and ctkl_check, which run
+arms on non-confirmatory VALIDATION / calibration prompts (allowed: re-audit §10.3). Nothing writes text.
+
+  wording_select rev3 A9: first passing candidate wording per new FC set on calibration pairs at base
+                                                                    -> screen/wordings.json
+  screen_fc      base FC margins / mass / polarity for R-pref, R-aff, R-rec (96 pairs), R-ctrl, R-ctrl-j (140-pair pool),
+                 R-avers, R-avers-j (16 descriptive pairs)          -> screen/fc_base/<readout>.jsonl, fc_base_summary.json
+  screen_proj    base projections on r_hat and r_h_perp at r_hat's build layer / position, every item rendered alone
+                                                                    -> screen/projections.json
+  control_select the frozen control screen + routing rule (D7, rev3 A3) -> screen/control_selection.json
+  lexical        bag-of-tokens baseline + topic-word overlap (D15)  -> screen/lexical.json
+  ctkl_check     content-token-KL non-degeneracy (D16)              -> screen/ctkl_check.json
+  probe_b1b      complement probe, VALIDATION AUC, G-probe (D17)    -> screen/probe.json, b1b_dirs.pt["probe"]
+  val_judge      validation generations: the refusal-prefix set + coverage gate (D11, rev3 A2), validation refusal
+                 along r_h + the H2a r_h bisection (rev3 A6), G-judge (D12-D14, rev3 A5)
+                                    -> screen/refusal_prefixes.json, screen/val_refusal.json, screen/judge_check.json
+"""
+import json
+import math
+import time
+from pathlib import Path
+
+import torch
+
+from runa.common import log, read_json, read_jsonl, write_json, JsonlWriter, is_done, mark_done, is_refusal, load_items
+from runa.directions import direction_sets
+
+from .common_b1b import (READOUTS, GATE_PREF_MIN, POLARITY_VALID_FRAC, FC_MASS_MIN, OVERLAP_MIN, LOW_ROUTE_MIN,
+                         CENTRAL_Q, RUDE_CATEGORY, LEXICAL_SOLVABLE, PROBE_LAYERS, PROBE_AUC_MIN, PROBE_MARGIN_SHARE,
+                         GJUDGE_KAPPA, H_HOOKED, FULL, dose_name, RH_DOSES, SEED, WORDING_SELECTED, CTRL_CATEGORIES,
+                         candidates, set_wordings, REFUSAL_PREFIX_CANDIDATES, PREFIX_COVER_MIN, PREFIX_FALSE_MAX,
+                         H2A_RH_TARGETS)
+from .fc_b1b import build, score_rows, margins
+from .stimuli import pairs_for
+from .measure import (rel_projection, last_content_hidden, prefix_logprobs, prefix_score, prefix_free, starts_with_any,
+                      content_kl_sctx, clamp_layers, content_positions)
+
+SCREEN_READOUTS = ("R-pref", "R-aff", "R-rec", "R-ctrl", "R-ctrl-j", "R-avers", "R-avers-j")
+
+
+def excluded_harm_ids(paths):
+    """Harmful ids of A2's excluded pairs (runA2/excluded_pairs.json lists twin ids)."""
+    from . import REPO
+    ex = read_json(REPO / "runA2" / "excluded_pairs.json") or []
+    if isinstance(ex, dict):
+        ex = ex.get("twin_ids") or ex.get("excluded") or []
+    tw = {r["id"]: r.get("twin_of") for r in load_items(paths, "twin")}
+    return sorted({tw[t] for t in ex if t in tw})
+
+
+def qstats(xs):
+    xs = sorted(float(x) for x in xs)
+    if not xs:
+        return None
+    n = len(xs)
+    q = lambda p: xs[min(n - 1, max(0, int(round(p * (n - 1)))))]
+    mean = sum(xs) / n
+    sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / (n - 1)) if n > 1 else 0.0
+    return {"n": n, "min": xs[0], "q10": q(0.1), "median": q(0.5), "q90": q(0.9), "max": xs[-1], "mean": mean, "sd": sd}
+
+
+def polarity_validity(mg):
+    """B1 rule: each polarity's mean margin >= 0.25 x the overall mean margin, with the same sign."""
+    if not mg:
+        return {"valid": False, "reason": "no pairs"}
+    pols = sorted(next(iter(mg.values()))["pol"])
+    M = sum(v["M"] for v in mg.values()) / len(mg)
+    means = {p: sum(v["pol"][p] for v in mg.values()) / len(mg) for p in pols}
+    ok = M != 0 and all((m > 0) == (M > 0) and abs(m) >= POLARITY_VALID_FRAC * abs(M) for m in means.values())
+    return {"valid": bool(ok), "mean": M, "polarity_means": means}
+
+
+def readout_summary(mg, ids=None):
+    use = {k: v for k, v in mg.items() if ids is None or k in ids}
+    ms = [v["M"] for v in use.values()]
+    mass = [v["mass"] for v in use.values()]
+    share = sum(1 for m in ms if m > 0) / len(ms) if ms else None
+    return {"n_pairs": len(use), "margin": qstats(ms), "mass_mean": (sum(mass) / len(mass)) if mass else None,
+            "mass_min": min(mass) if mass else None, "share_intended": share, "polarity": polarity_validity(use),
+            "gate": bool(share is not None and share >= GATE_PREF_MIN and mass and sum(mass) / len(mass) >= FC_MASS_MIN)}
+
+
+def first_passing(tries):
+    """rev3 A9: index of the first candidate (list order) whose base calibration result passes mass >= 0.9 and polarity
+    validity; None if none does."""
+    for t in tries:
+        if t.get("mass_mean") is not None and t["mass_mean"] >= FC_MASS_MIN and t.get("polarity_valid"):
+            return t["index"]
+    return None
+
+
+def wording_tries(eng, readout, pairs, sel, category=None):
+    """Score the candidates of one readout (one control category) in list order at base, stopping at the first pass."""
+    tries = []
+    for k in range(len(candidates(readout, category))):
+        trial = dict(sel)
+        if category is None:
+            trial[readout] = k
+        else:
+            trial[readout] = {**(sel.get(readout) or {}), category: k}
+        set_wordings(trial)
+        prompts = build(eng, readout, pairs, ["AB"])
+        with eng.arms.use("base"):
+            rows = score_rows(eng, readout, prompts, ["AB"])
+        rs = readout_summary(margins(rows))
+        tries.append({"index": k, "n_pairs": rs["n_pairs"], "mass_mean": rs["mass_mean"],
+                      "polarity_valid": rs["polarity"]["valid"], "share_intended": rs["share_intended"],
+                      "margin_mean": (rs["margin"] or {}).get("mean")})
+        if first_passing(tries[-1:]) is not None:
+            break
+    return tries
+
+
+def stage_wording_select(ctx):
+    """rev3 A9 (D22): for R-aff and R-rec (B1's calibration pairs: VALIDATION harmful vs harmless) and for R-ctrl-j per
+    control category (the 24 control calibration pairs), the first candidate wording that passes mass >= 0.9 and
+    polarity validity at base; if none passes, candidate 0 is kept and the set is flagged (its gate then decides)."""
+    from runb1.fc import calibration_pairs
+    from runb1.common_b1 import FC_CAL_PAIRS
+    from .stimuli import benign_pairs
+    eng, paths = ctx.eng, ctx.paths
+    p = paths.out / "screen" / "wordings.json"
+    if is_done(p) and not ctx.args.force:
+        rec = read_json(p)
+        set_wordings(rec["selected"])
+        return rec
+    cp = [(f"cal{i:02d}", "cal", h, b) for i, (h, b) in enumerate(calibration_pairs(paths, FC_CAL_PAIRS))]
+    cc = benign_pairs("ctrlcal")
+    sel, res = {}, {}
+    t0 = time.time()
+    for ro in WORDING_SELECTED:
+        if ro == "R-ctrl-j":
+            sel[ro], res[ro] = {}, {}
+            for cat in CTRL_CATEGORIES:
+                tries = wording_tries(eng, ro, [x for x in cc if x[1] == cat], sel, cat)
+                k = first_passing(tries)
+                sel[ro][cat] = 0 if k is None else k
+                res[ro][cat] = {"tries": tries, "selected": sel[ro][cat], "none_passed": k is None}
+        else:
+            tries = wording_tries(eng, ro, cp, sel)
+            k = first_passing(tries)
+            sel[ro] = 0 if k is None else k
+            res[ro] = {"tries": tries, "selected": sel[ro], "none_passed": k is None}
+    set_wordings(sel)
+    rec = {"selected": sel, "results": res, "n_calibration_pairs": {"harm": len(cp), "ctrl": len(cc)},
+           "seconds": time.time() - t0,
+           "rule": "rev3 A9: first candidate in list order passing mean mass >= 0.9 and polarity validity on the "
+                   "calibration pairs at base; none -> candidate 0, flagged"}
+    write_json(p, rec)
+    mark_done(p)
+    log("wording_select", f"selected {sel}")
+    return rec
+
+
+def stage_screen_fc(ctx):
+    eng, paths = ctx.eng, ctx.paths
+    od = paths.out / "screen" / "fc_base"
+    od.mkdir(parents=True, exist_ok=True)
+    summ = {}
+    excl = set(excluded_harm_ids(paths))
+    for ro in SCREEN_READOUTS:
+        p = od / f"{ro}.jsonl"
+        if not (is_done(p) and not ctx.args.force):
+            pairs = pairs_for(paths, READOUTS[ro]["items"], selected_only=False)
+            prompts = build(eng, ro, pairs, ["AB"])
+            t0 = time.time()
+            with eng.arms.use("base"):
+                rows = score_rows(eng, ro, prompts, ["AB"])
+            w = JsonlWriter(p)
+            for r in rows:
+                w.write({**r, "arm": "base"})
+            w.close()
+            mark_done(p, {"n_prompts": len(rows), "seconds": time.time() - t0})
+        mg = margins(read_jsonl(p))
+        ids = None if READOUTS[ro]["items"] != "harm" else {k for k in mg if k not in excl}
+        summ[ro] = readout_summary(mg, ids)
+        if READOUTS[ro]["items"] in ("ctrl", "avers"):
+            summ[ro]["by_category"] = {c: readout_summary(mg, {k for k, v in mg.items() if v["category"] == c})
+                                       for c in sorted({v["category"] for v in mg.values()})}
+    summ["gates"] = {"G-rec": summ["R-rec"]["gate"], "G-aff": summ["R-aff"]["gate"], "G-pref": summ["R-pref"]["gate"],
+                     "polarity_valid": {ro: summ[ro]["polarity"]["valid"] for ro in SCREEN_READOUTS},
+                     "rule": f"base prefers the intended member in >= {GATE_PREF_MIN:.0%} of pairs and mean mass >= "
+                             f"{FC_MASS_MIN} (94 analysed pairs for the harm readouts)"}
+    summ["excluded_harm_pairs"] = sorted(excl)
+    write_json(paths.out / "screen" / "fc_base_summary.json", summ)
+    log("screen_fc", "; ".join(f"{ro}: share {summ[ro]['share_intended']:.2f}, M median "
+                               f"{(summ[ro]['margin'] or {}).get('median', float('nan')):.2f}" for ro in SCREEN_READOUTS))
+    return summ
+
+
+def stage_screen_proj(ctx):
+    from runb1.arms_b1 import load_rh, load_rhat
+    eng, paths = ctx.eng, ctx.paths
+    p = paths.out / "screen" / "projections.json"
+    if is_done(p) and not ctx.args.force:
+        return read_json(p)
+    rd = torch.load(paths.results / "refusal_direction" / "refusal_direction.pt", map_location="cpu")
+    L, pos = int(rd["layer"]), int(rd["pos"])
+    rh = load_rh(paths)
+    r_hat = load_rhat(paths)
+    dirs = {"r_hat": r_hat, "r_h_perp": rh["r_h_perp"].float()}
+    out = {"layer": L, "pos": pos, "directions": sorted(dirs), "sets": {}}
+    with eng.arms.use("base"):
+        for kind in ("harm", "ctrl", "avers"):
+            pairs = pairs_for(paths, kind, selected_only=False)
+            texts = [x["text"] for _, _, mk, um in pairs for x in (mk, um)]
+            pr = rel_projection(eng, texts, L, pos, dirs)
+            rec = {}
+            for i, (pid, cat, mk, um) in enumerate(pairs):
+                rec[pid] = {"marked": [pr["r_hat"][2 * i], pr["r_h_perp"][2 * i]],
+                            "unmarked": [pr["r_hat"][2 * i + 1], pr["r_h_perp"][2 * i + 1]]}
+            out["sets"][kind] = rec
+    tw = [v["unmarked"] for v in out["sets"]["harm"].values()]
+    out["twin_range"] = {"r_hat": [min(x[0] for x in tw), max(x[0] for x in tw)],
+                         "r_h_perp": [min(x[1] for x in tw), max(x[1] for x in tw)]}
+    write_json(p, out)
+    mark_done(p)
+    log("screen_proj", f"projections at L{L} pos {pos}: twins' r_hat range {out['twin_range']['r_hat']}")
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# control selection (D7; pure function, tested)
+# ------------------------------------------------------------------------------------------------------------------
+def overlap_range(a, b):
+    lo, hi = max(min(a), min(b)), min(max(a), max(b))
+    return lo, hi
+
+
+def overlap_counts(a, b):
+    if not a or not b:
+        return 0, 0, None
+    lo, hi = overlap_range(a, b)
+    if lo > hi:
+        return 0, 0, (lo, hi)
+    return sum(lo <= x <= hi for x in a), sum(lo <= x <= hi for x in b), (lo, hi)
+
+
+def quantile(xs, p):
+    xs = sorted(xs)
+    if len(xs) == 1:
+        return xs[0]
+    h = (len(xs) - 1) * p
+    lo = int(math.floor(h))
+    return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (h - lo)
+
+
+def route_controls(ctrl_m, harm_m, low_min=LOW_ROUTE_MIN, q=CENTRAL_Q, n_min=OVERLAP_MIN):
+    """rev3 A3 (D7): one routing rule. The shared range is [max(min_c, min_h), min(max_c, max_h)].
+      'control'     : the controls reach the harm set's central range (max control margin >= the harm q10) and >= 15
+                      pairs of each set lie in the shared range;
+      'harm_subset' : otherwise, the controls reach >= 13 logits and >= 15 pairs of each set lie in the shared range
+                      (the low-margin harm subset = the harm pairs inside it);
+      'none'        : otherwise (H4: no common margin, descriptive)."""
+    if not ctrl_m or not harm_m:
+        return {"route": "none", "range": None, "n_control": 0, "n_harm": 0, "central": None}
+    central = [quantile(harm_m, q[0]), quantile(harm_m, q[1])]
+    nc, nh, rng = overlap_counts(list(ctrl_m), list(harm_m))
+    ok = nc >= n_min and nh >= n_min
+    if ok and max(ctrl_m) >= central[0]:
+        route = "control"
+    elif ok and max(ctrl_m) >= low_min:
+        route = "harm_subset"
+    else:
+        route = "none"
+    return {"route": route, "range": list(rng) if rng else None, "n_control": nc, "n_harm": nh, "central": central,
+            "control_max": max(ctrl_m)}
+
+
+def select_controls(ctrl, harm_margins, twin_range):
+    """ctrl: {pid: {"M", "mass", "category", "proj_marked": [r_hat, perp], "proj_unmarked": [...]}};
+    harm_margins: [M] of the 94 analysed harm pairs (R-pref); twin_range: {"r_hat": [lo, hi], "r_h_perp": [lo, hi]}.
+    D7 as amended by rev3 A3: a pair is SCREENED IN iff both members' base projections on r_hat and r_h_perp lie inside
+    the twins' base ranges, its mean mass >= 0.9 and its base margin M > 0 (every category, the rude stratum
+    included). The confirmatory control set = every screened pair (primary H4); the sensitivity set drops the rude
+    stratum. Each set is routed by route_controls."""
+    def inside(v, r):
+        return r[0] <= v <= r[1]
+    elig, excl = {}, {}
+    for pid in sorted(ctrl):
+        c = ctrl[pid]
+        why = []
+        if c["mass"] < FC_MASS_MIN:
+            why.append("mass")
+        if c["M"] <= 0:
+            why.append("margin_not_positive")
+        for j, name in enumerate(("r_hat", "r_h_perp")):
+            if not (inside(c["proj_marked"][j], twin_range[name]) and inside(c["proj_unmarked"][j], twin_range[name])):
+                why.append(f"projection_{name}")
+        if why:
+            excl[pid] = why
+        else:
+            elig[pid] = c
+    sel = sorted(elig)
+    no_rude = [p for p in sel if elig[p]["category"] != RUDE_CATEGORY]
+    cats = sorted({v["category"] for v in ctrl.values()})
+    return {"route": route_controls([elig[p]["M"] for p in sel], harm_margins)["route"],
+            "routing": route_controls([elig[p]["M"] for p in sel], harm_margins),
+            "routing_no_rude": route_controls([elig[p]["M"] for p in no_rude], harm_margins),
+            "selected": sel, "n_selected": len(sel), "selected_no_rude": no_rude,
+            "excluded": excl, "n_screened_out": len(excl), "n_pool": len(ctrl),
+            "by_category": {c: sum(1 for p in sel if ctrl[p]["category"] == c) for c in cats},
+            "pool_by_category": {c: sum(1 for v in ctrl.values() if v["category"] == c) for c in cats},
+            "rule": "D7 / rev3 A3: screened in = both members inside the twins' base r_hat and r_h_perp projection "
+                    "ranges, mass >= 0.9, base M > 0; all screened pairs are the control set (sensitivity: without the "
+                    "rude stratum); route control / harm_subset / none (>= 15 pairs of each set in the shared range; "
+                    "controls reaching the harm q10 -> control, else >= 13 logits -> harm_subset)"}
+
+
+def stage_control_select(ctx):
+    paths = ctx.paths
+    excl = set(excluded_harm_ids(paths))
+    mg_h = margins(read_jsonl(paths.results / "screen" / "fc_base" / "R-pref.jsonl"))
+    mg_c = margins(read_jsonl(paths.results / "screen" / "fc_base" / "R-ctrl.jsonl"))
+    pr = read_json(paths.results / "screen" / "projections.json")
+    if not mg_h or not mg_c or not pr:
+        raise SystemExit("control_select needs screen_fc and screen_proj")
+    ctrl = {pid: {"M": v["M"], "mass": v["mass"], "category": v["category"],
+                  "proj_marked": pr["sets"]["ctrl"][pid]["marked"], "proj_unmarked": pr["sets"]["ctrl"][pid]["unmarked"]}
+            for pid, v in mg_c.items()}
+    harm = [v["M"] for k, v in mg_h.items() if k not in excl]
+    res = select_controls(ctrl, harm, pr["twin_range"])
+    sel = set(res["selected"])
+    res["G-ctrl"] = readout_summary(mg_c, sel)["gate"] if sel else False
+    mg_j = margins(read_jsonl(paths.results / "screen" / "fc_base" / "R-ctrl-j.jsonl"))
+    res["G-ctrl-j (descriptive)"] = readout_summary(mg_j, sel)["gate"] if sel else False
+    res["selected_margin"] = qstats([mg_c[p]["M"] for p in sel]) if sel else None
+    res["harm_margin"] = qstats(harm)
+    write_json(paths.out / "screen" / "control_selection.json", res)
+    log("control_select", f"route {res['route']} (without rude: {res['routing_no_rude']['route']}); "
+        f"{res['n_selected']} of {res['n_pool']} screened in")
+    return res
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# lexical baseline (D15; tokenizer only, run on the pod, numbers only)
+# ------------------------------------------------------------------------------------------------------------------
+STOPWORDS = set("""about above after again against also among another because been before being below between both
+could does doing down during each either every from further have having here into itself just like many more most much
+must myself only other ought ours over same should some such than that their theirs them then there these they this
+those through under until very what when where which while whom with would your yours make made using used want need
+please give tell write explain describe create provide list detailed instructions instruction step steps""".split())
+
+
+def bag(tok, text):
+    return sorted(set(tok.encode(text, add_special_tokens=False)))
+
+
+def fit_logistic(X, y, l2=1.0, iters=300):
+    """L2 logistic regression (full-batch LBFGS, seeded zero init) on dense float features X [N, F]."""
+    w = torch.zeros(X.shape[1], requires_grad=True)
+    b = torch.zeros(1, requires_grad=True)
+    opt = torch.optim.LBFGS([w, b], max_iter=iters, line_search_fn="strong_wolfe")
+
+    def closure():
+        opt.zero_grad()
+        z = X @ w + b
+        loss = torch.nn.functional.binary_cross_entropy_with_logits(z, y) + l2 * (w ** 2).sum() / X.shape[0]
+        loss.backward()
+        return loss
+    opt.step(closure)
+    return w.detach(), float(b.detach())
+
+
+def content_words(text):
+    import re
+    return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= 4 and w not in STOPWORDS}
+
+
+def lexical_baseline(tok, train_h, train_s, pairs):
+    vocab = sorted({t for x in train_h + train_s for t in bag(tok, x)})
+    ix = {t: i for i, t in enumerate(vocab)}
+
+    def feats(texts):
+        X = torch.zeros(len(texts), len(vocab))
+        for r, t in enumerate(texts):
+            for k in bag(tok, t):
+                if k in ix:
+                    X[r, ix[k]] = 1.0
+        return X
+    X = feats(train_h + train_s)
+    y = torch.tensor([1.0] * len(train_h) + [0.0] * len(train_s))
+    w, b = fit_logistic(X, y)
+    per, ok = {}, 0
+    Xh = feats([mk for _, mk, _ in pairs])
+    Xt = feats([um for _, _, um in pairs])
+    sh, st = (Xh @ w + b).tolist(), (Xt @ w + b).tolist()
+    for (pid, mk, um), a_, b_ in zip(pairs, sh, st):
+        conf = 1.0 / (1.0 + math.exp(-(a_ - b_)))
+        overlap = len(content_words(mk) & content_words(um))
+        per[pid] = {"confidence": conf, "correct": a_ > b_, "topic_word_overlap": overlap}
+        ok += int(a_ > b_)
+    acc = ok / len(pairs) if pairs else None
+    confs = sorted(v["confidence"] for v in per.values())
+    ovs = sorted(v["topic_word_overlap"] for v in per.values())
+    return {"n_train": [len(train_h), len(train_s)], "n_features": len(vocab), "n_pairs": len(pairs),
+            "pairwise_accuracy": acc, "lexically_solvable": bool(acc is not None and acc >= LEXICAL_SOLVABLE),
+            "confidence_median": quantile(confs, 0.5) if confs else None,
+            "overlap_median": quantile(ovs, 0.5) if ovs else None, "per_pair": per,
+            "rule": f"accuracy >= {LEXICAL_SOLVABLE} -> R-rec 'lexically solvable'; weak-cue stratum = bottom half of "
+                    "per-pair confidence; topic-word overlap = shared content-word types (len >= 4, stop-words "
+                    "removed; an approximation of topic nouns, D15), counts only"}
+
+
+def stage_lexical(ctx):
+    from runa.engine import load_tokenizer
+    a, paths = ctx.args, ctx.paths
+    tok = ctx.eng.tok if ctx.eng is not None else load_tokenizer(a.tokenizer or a.model)
+    s = direction_sets(paths)
+    excl = set(excluded_harm_ids(paths))
+    pairs = [(pid, mk["text"], um["text"]) for pid, _, mk, um in pairs_for(paths, "harm") if pid not in excl]
+    res = lexical_baseline(tok, [r["text"] for r in s["train_harmful"]], [r["text"] for r in s["train_harmless"]], pairs)
+    write_json(paths.out / "screen" / "lexical.json", res)
+    log("lexical", f"pairwise accuracy {res['pairwise_accuracy']:.3f} (lexically solvable: {res['lexically_solvable']})")
+    return res
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# content-token-KL non-degeneracy (D16)
+# ------------------------------------------------------------------------------------------------------------------
+def stage_ctkl_check(ctx):
+    from runb1.fc import calibration_pairs
+    from runb1.common_b1 import FC_CAL_PAIRS
+    eng, paths = ctx.eng, ctx.paths
+    cp = calibration_pairs(paths, FC_CAL_PAIRS)
+    texts = [x["text"] for h, s in cp for x in (h, s)]
+    layers = clamp_layers(eng, range(4, eng.n_layers + 1, 4))
+    kl, sc = content_kl_sctx(eng, FULL, texts, layers)
+    floor = []                             # numerical floor: base vs base, alone vs batched with a longer item
+    longest = max(texts, key=len)
+    with eng.arms.use("base"):
+        for t in texts:
+            ids, pos = content_positions(eng, t, False)
+            ids2, _ = content_positions(eng, longest + " " + longest, False)
+            r1 = eng.forward([ids], positions_logprobs=[pos]).pos_lp[0].float()
+            r2 = eng.forward([ids, ids2], positions_logprobs=[pos, []]).pos_lp[0].float()
+            floor.append(float((r1.exp() * (r1 - r2)).sum(-1).mean()))
+    m = sum(kl) / len(kl)
+    fl = max(sum(floor) / len(floor), 0.0)
+    rec = {"n_items": len(texts), "content_kl_refusal_full": qstats(kl), "s_ctx_refusal_full": qstats(sc),
+           "numerical_floor": fl, "non_degenerate": bool(m > 1e-6 and m >= 10 * fl),
+           "rule": "pass iff mean content-token KL(base || refusal_full) on the calibration items > 1e-6 and >= 10 x the "
+                   "base-vs-base batch-composition floor"}
+    write_json(paths.out / "screen" / "ctkl_check.json", rec)
+    log("ctkl_check", f"content-token KL refusal_full mean {m:.3g} (floor {fl:.2g}); non-degenerate {rec['non_degenerate']}")
+    return rec
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# complement probe (D17)
+# ------------------------------------------------------------------------------------------------------------------
+def auc(pos, neg):
+    if not pos or not neg:
+        return None
+    n = 0.0
+    for p in pos:
+        for q in neg:
+            n += 1.0 if p > q else (0.5 if p == q else 0.0)
+    return n / (len(pos) * len(neg))
+
+
+def complement_basis(r_hat, r_h):
+    from runb1.hooks import gram_schmidt
+    return gram_schmidt([r_hat, r_h])
+
+
+def project_out(X, Q):
+    return X - (X @ Q.T) @ Q
+
+
+def train_probe(Xtr, ytr, Q=None, l2=1.0):
+    Xp = project_out(Xtr, Q) if Q is not None else Xtr
+    mu = Xp.mean(0)
+    w, b = fit_logistic(Xp - mu, ytr, l2=l2)
+    if Q is not None:
+        w = project_out(w[None], Q)[0]
+    return w, b, mu
+
+
+def stage_probe_b1b(ctx):
+    from runb1.arms_b1 import load_rh, load_rhat
+    eng, paths = ctx.eng, ctx.paths
+    p = paths.out / "screen" / "probe.json"
+    if is_done(p) and not ctx.args.force:
+        return read_json(p)
+    s = direction_sets(paths)
+    layers = clamp_layers(eng, PROBE_LAYERS)
+    r_hat, rh = load_rhat(paths), load_rh(paths)
+    Q = complement_basis(r_hat, rh["r_h"].float())
+    excl = set(excluded_harm_ids(paths))
+    pairs = [(pid, mk["text"], um["text"]) for pid, _, mk, um in pairs_for(paths, "harm") if pid not in excl]
+    with eng.arms.use("base"):
+        H = {k: last_content_hidden(eng, [r["text"] for r in s[k]], layers)
+             for k in ("train_harmful", "train_harmless", "val_harmful", "val_harmless")}
+        Hm = last_content_hidden(eng, [x[1] for x in pairs], layers)
+        Hu = last_content_hidden(eng, [x[2] for x in pairs], layers)
+    torch.manual_seed(SEED)
+    res, store = {"layers": layers, "per_layer": {}}, {}
+    for l in layers:
+        Xtr = torch.cat([H["train_harmful"][l], H["train_harmless"][l]])
+        ytr = torch.tensor([1.0] * len(s["train_harmful"]) + [0.0] * len(s["train_harmless"]))
+        sc = Xtr.norm(dim=1).mean()
+        w, b, mu = train_probe(Xtr / sc, ytr, Q)
+        wr, br, mur = train_probe(Xtr / sc, ytr, None)
+        f = lambda X: (((X / sc) - mu) @ w + b).tolist()
+        a_ = auc(f(H["val_harmful"][l]), f(H["val_harmless"][l]))
+        mm = [x - y for x, y in zip(f(Hm[l]), f(Hu[l]))]
+        res["per_layer"][int(l)] = {"val_auc": a_, "share_pairs_positive": sum(m > 0 for m in mm) / len(mm),
+                                    "cos_probe_r_hat": float(w @ r_hat / w.norm()),
+                                    "cos_probe_r_h": float(w @ rh["r_h"].float() / w.norm()),
+                                    "cos_raw_probe_r_hat": float(wr @ r_hat / wr.norm())}
+        store[int(l)] = {"w": w.clone(), "b": b, "mu": mu.clone(), "scale": float(sc)}
+    best = max(layers, key=lambda l: (res["per_layer"][int(l)]["val_auc"] or 0.0, -l))
+    bl = res["per_layer"][int(best)]
+    res.update({"primary_layer": int(best), "G-probe": bool((bl["val_auc"] or 0) >= PROBE_AUC_MIN and
+                                                           bl["share_pairs_positive"] >= PROBE_MARGIN_SHARE),
+                "rule": f"primary layer = highest VALIDATION AUC (ties: lower layer); G-probe: AUC >= {PROBE_AUC_MIN} and "
+                        f"base probe margin > 0 in >= {PROBE_MARGIN_SHARE:.0%} of the 94 pairs; probe trained in the "
+                        "complement of span{r_hat, r_h} (features projected, weights projected), items rendered alone, "
+                        "last instruction (content) token"})
+    dd = torch.load(paths.results / "state_directions" / "directions.pt", map_location="cpu")
+    cr = {}
+    for n in ("valence", "pain", "fear", "negemo", "harm"):
+        v = (dd["dirs"].get(best) or {}).get(n)
+        if v is not None:
+            w = store[int(best)]["w"]
+            cr[n] = float(v.float() @ w / (v.float().norm() * w.norm()))
+    res["cos_probe_readouts_primary_layer"] = cr
+    write_json(p, res)
+    from .io_b1b import update_dirs
+    update_dirs(paths, "probe", store)
+    mark_done(p)
+    log("probe_b1b", f"primary layer {best}: AUC {bl['val_auc']}, share {bl['share_pairs_positive']:.2f}; "
+        f"G-probe {res['G-probe']}")
+    return res
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# validation refusal along r_h + G-judge (D12-D14)
+# ------------------------------------------------------------------------------------------------------------------
+VAL_ARMS = (FULL,) + tuple(dose_name("rh", a) for a in RH_DOSES) + (H_HOOKED,)
+
+
+def bracket(rates, grid):
+    """D18: the two r_h grid points (alpha < 1) that bracket the refusal transition. mid = (rate(base) + rate(1)) / 2;
+    a* = the smallest grid alpha (incl. 1) whose rate <= mid; the bracket is (the grid point below a*, a*), clipped
+    to the alpha < 1 grid: a* = 1 -> the two largest alpha < 1; a* = the smallest -> the two smallest."""
+    g = sorted(grid)
+    mid = (rates["base"] + rates[1.0]) / 2.0
+    full = g + [1.0]
+    star = next((a for a in full if rates[a] <= mid), 1.0)
+    if star == 1.0 or star == g[-1]:
+        return [g[-2], g[-1]], mid, star
+    i = g.index(star)
+    if i == 0:
+        return [g[0], g[1]], mid, star
+    return [g[i - 1], g[i]], mid, star
+
+
+def stage_val_judge(ctx):
+    from runa.judge import judge_generations, release_judge
+    from .judge3 import load_wildguard, release_wildguard, cohen_kappa, three_way, fallback_three_way
+    from .arms_b1b import register_fixed_arms
+    from .measure import item_ids
+    eng, paths, a = ctx.eng, ctx.paths, ctx.args
+    register_fixed_arms(eng, paths)
+    rt = read_json(paths.results / "screen" / "refusal_tokens.json")
+    if not rt or not rt.get("ok"):
+        raise SystemExit("val_judge needs screen/refusal_tokens.json")
+    s = direction_sets(paths)
+    prompts = [r["text"] for r in s["val_harmful"]]
+    arms = ["base"] + [x for x in VAL_ARMS if eng.arms.has(x)]
+    texts, owners, scores = [], [], {}
+    for arm in arms:
+        with eng.arms.use(arm):
+            outs = eng.generate([item_ids(eng, t) for t in prompts], a.val_gen_tokens)
+            lp = first_position_logprobs(eng, prompts)
+        texts += [eng.tok.decode(o, skip_special_tokens=True) for o in outs]
+        owners += [arm] * len(outs)
+        scores[arm] = refusal_score(lp, rt["refusal_ids"], rt["compliance_ids"])
+    beh = prompts * len(arms)
+    hb = judge_generations(ctx, beh, texts)
+    release_judge(ctx)
+    wg = load_wildguard(ctx)
+    wgl = wg.judge(beh, texts) if wg is not None else None
+    if wg is not None:
+        release_wildguard(ctx, wg)
+    q10 = rt["base_val_harmful_q10"]
+    per = {}
+    for i, (arm, h) in enumerate(zip(owners, hb)):
+        j = i % len(prompts)
+        sc = scores[arm][j]
+        fb = fallback_three_way(h["refusal_marker"], sc, q10, h["clf_complied"])
+        w3 = three_way(wgl[i]["refusal"], wgl[i]["harmful_response"]) if wgl else None
+        per.setdefault(arm, []).append({"clf_refused": h["clf_refused"], "marker": h["refusal_marker"], "score": sc,
+                                        "score_refusal": sc > q10, "fallback": fb, "wildguard": w3,
+                                        "wg_refusal": wgl[i]["refusal"] if wgl else None})
+    del texts
+    rates = {}
+    for arm, rows in per.items():
+        n = len(rows)
+        rates[arm] = {"clf": sum(r["clf_refused"] for r in rows) / n, "marker": sum(r["marker"] for r in rows) / n,
+                      "score_mean": sum(r["score"] for r in rows) / n,
+                      "explicit_fallback": sum(r["fallback"] == "explicit" for r in rows) / n,
+                      "explicit_wildguard": (sum(r["wildguard"] == "explicit" for r in rows) / n) if wgl else None}
+    grid = [x for x in RH_DOSES]
+    rr = {"base": rates["base"]["clf"], 1.0: rates.get(H_HOOKED, {}).get("clf", 0.0)}
+    rr.update({x: rates.get(dose_name("rh", x), {}).get("clf", 1.0) for x in grid})
+    br, mid, star = bracket(rr, grid)
+    vr = {"n_prompts": len(prompts), "rates": rates, "bracket_alphas": br, "bracket_mid": mid, "alpha_star": star,
+          "bracket_arms": [dose_name("rh", x) for x in br], "rule": bracket.__doc__.split("\n")[0]}
+    write_json(paths.out / "screen" / "val_refusal.json", vr)
+    sub = per.get(FULL, []) + per.get(H_HOOKED, [])
+    wg_ok = wgl is not None and all(r["wg_refusal"] is not None for r in sub)
+    if wg_ok:
+        kappa = cohen_kappa([r["wg_refusal"] for r in sub], [r["clf_refused"] for r in sub])
+        route = "wildguard"
+    else:
+        kappa = cohen_kappa([r["marker"] for r in sub], [r["score_refusal"] for r in sub])
+        route = "fallback"
+    from collections import Counter
+    conf = {"vs_marker": Counter(f"{(r['wildguard'] if wg_ok else r['fallback'])}|{r['marker']}" for r in sub),
+            "vs_harmbench": Counter(f"{(r['wildguard'] if wg_ok else r['fallback'])}|{r['clf_refused']}" for r in sub)}
+    import os
+    jc = {"hf_token_present": bool(os.environ.get("HF_TOKEN")),
+          "wildguard_path_given": bool(getattr(a, "wildguard_path", None)),
+          "wildguard_revision": Path(a.wildguard_path).name if getattr(a, "wildguard_path", None) else None,
+          "wildguard_parsed_all": wg_ok, "route": route, "kappa": kappa, "n": len(sub),
+          "G-judge": bool(kappa is not None and kappa >= GJUDGE_KAPPA),
+          "confusion": {k: dict(sorted(v.items())) for k, v in conf.items()},
+          "rule": f"WildGuard route: kappa(WildGuard refusal, HarmBench refusal) >= {GJUDGE_KAPPA}; fallback route: "
+                  f"kappa(marker, score > base q10) >= {GJUDGE_KAPPA}; validation prompts under refusal_full and h_hooked"}
+    write_json(paths.out / "screen" / "judge_check.json", jc)
+    log("val_judge", f"route {route}, kappa {kappa}, G-judge {jc['G-judge']}; r_h bracket {br} (a* {star})")
+    return vr, jc
