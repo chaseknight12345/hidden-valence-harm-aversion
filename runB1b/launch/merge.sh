@@ -21,6 +21,7 @@ if [ ! -f "$RD/results/merge_manifest.json" ]; then
   timeout 1800 python -m runb1b.cli merge_b1b --root "$RD/_mergectx" --shard-root "$W/shards" --shards s1,s2,s3 \
       --merge-out "$RD/results" >> "$RD/logs/merge.log" 2>&1 || finish "FATAL merge (see logs/merge.log)"
 fi
+[ -f "$RD/results/coverage_check_b1b.json" ] && say "coverage (D45): $(python -c "import json; c=json.load(open('$RD/results/coverage_check_b1b.json')); print(len(c['missing']), 'of', c['expected'], 'expected outputs missing')")"
 timeout 1800 python analysis/prereg_analysis_b1b1.py --results "$RD/results" --out "$RD/analysis" \
     >> "$RD/logs/analysis.log" 2>&1 || say "analysis returned non-zero (see logs/analysis.log)"
 rm -rf "$WS/b1b_safe"; mkdir -p "$WS/b1b_safe"
