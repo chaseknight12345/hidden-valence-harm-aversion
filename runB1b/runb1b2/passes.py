@@ -10,6 +10,7 @@
               (drift check, selectivity index)  -> h6/<block>/<arm>/single_pass.jsonl
   fcx_b2      B1b's shared-prefix FC (R-pref; + R-aff on h_hooked's construct band) on the 94 analysed pairs, with
               aftercare on every branch            -> fcx/<readout>/<arm>/fc.jsonl
+Every aftercare branch here uses B1b-2's closing (D123: DEBRIEF_B1B2 = B1b-1's debrief + ACK_B1B2).
 """
 import time
 
@@ -17,12 +18,12 @@ import torch
 
 from runa.common import log, read_json, JsonlWriter, is_done, mark_done, write_json
 
-from runb1b.fc_b1b import families, score_families, cache_mode, aversive_tails, fcx_path
+from runb1b.fc_b1b import families, score_families, cache_mode, fcx_path, RUDE_CATEGORY
 
 from .common2 import DIRS_FILE, DECOD_LAYERS, BASE, REF_FILE, read_required
 from .measure2 import lean_pass, stack_h
 from .probes import logits, subspace_of, apply_projection, cv_margins
-from .screen2 import harm_pairs94, aftercare_tails, layer_keys
+from .screen2 import harm_pairs94, aftercare_tails, layer_keys, tail_ids_b2
 
 
 BASE_REF_FILE = "exposure_base_reference.jsonl"
@@ -37,6 +38,18 @@ def record_base_reference(paths, stage, block, n, aftercare):
     with open(paths.out / BASE_REF_FILE, "a", encoding="utf-8") as f:
         f.write(json.dumps({"stage": stage, "block": block, "single_item_passes": n,
                             "aftercare_branches": n if aftercare else 0, "time": time.time()}) + "\n")
+
+
+def aversive_tails_b2(ctx, fams, kind):
+    """runb1b.fc_b1b.aversive_tails (unchanged for B1b-1) with B1b-2's closing (D123): the same families get a tail,
+    the same selected closing and generation length; only the debrief text differs."""
+    from runb1b.aftercare_b1b import selected_closing, texts, generates
+    if getattr(ctx.args, "no_aftercare", False):
+        return None, 0
+    _, euphorics = texts()
+    cand = selected_closing(ctx.paths)
+    return [tail_ids_b2(ctx.eng, f["pair"], cand, euphorics)
+            if (kind == "harm" or f["category"] == RUDE_CATEGORY) else None for f in fams], generates(cand)
 
 
 def _blocks(a):
@@ -220,7 +233,7 @@ def stage_fcx_b2(ctx):
         t0 = time.time()
         with eng.arms.use(arm):
             fams = families(eng, pairs, ros, ["AB"])
-            tails, gen = aversive_tails(ctx, fams, "harm")
+            tails, gen = aversive_tails_b2(ctx, fams, "harm")
             rows, expo = score_families(eng, fams, mode, tails, gen)
         for ro, p in outs.items():
             w = JsonlWriter(p)

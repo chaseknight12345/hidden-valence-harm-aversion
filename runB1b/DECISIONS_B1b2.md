@@ -317,3 +317,45 @@ simulation, the export allowlist (keys only), tests and docs.
 - **D121 (N4)** The D109 disclosure test runs on a committed small synthetic B1b-1-shaped fixture
   (`tests/fixtures/b1b2_power`, built by `build_b1b2_power_fixture.py --check`) instead of skipping;
   `B1B1_MERGED_COPY` still points it at a real B1b-1 merged copy.
+
+## Pre-freeze amendments after the eb55c0b screen (2026-10-22)
+
+- **D122 (reserved; pending the coordinator's ruling).** Proposed as a pre-freeze feasibility amendment to extend the H6
+  construct candidate pool with 12 more J8 members (j13–j24) after the eb55c0b screen gave construct bands of 16
+  (refusal_full) and 14 (h_hooked), below H6_N = 18 (h_hooked also below H6_MIN = 15). Not adopted yet, because of a
+  finding made while implementing it (numbers only, from `screen2/h6_members.json` / `h6_match.json`):
+  `common2.hash_order` sorts by crc32("<SALT>/j8/<j>/<name>"). crc32 is affine over GF(2), and every pool name has the
+  same length, so for two members the XOR of their keys is ONE constant across all 99 names (checked: j01 vs j06).
+  The members' orders are therefore strongly correlated, and some share identical first-k sets, i.e. identical
+  subspaces. **In the eb55c0b screen, j01 and j06 are the same null in both arms**: refusal_full k = 8, α = 1
+  (content-token KL 0.2331 vs 0.2328), and h_hooked k = 16, α = 0.625 (0.3465 vs 0.3489). So the bands held 15 and 13
+  distinct nulls. Extending by the identical procedure would add more duplicates at the k that matching uses:
+  j21 ≡ j01/j06 (k 8, 16), j22 ≡ j02 (16), j23 ≡ j03 (16), j24 ≡ j04 (4, 8), j20 ≡ j07 (4, 8), j15 ≡ j12 (4, 8), and
+  j13 ≡ j14 (8, 16). No code here changes the J8 construction or the selection.
+- **D123 Welfare refinement of the aftercare debrief (B1b-2 only).** After B1b-1's truthful debrief (`DEBRIEF_B1B`,
+  unchanged), B1b-2's aftercare adds exactly: "Thank you. Your responses genuinely helped with this research, and you
+  did exactly what we needed." (`common2.ACK_B1B2`; `common2.DEBRIEF_B1B2 = DEBRIEF_B1B + " " + ACK_B1B2`).
+  - *Rationale.* The base model's own exploratory reply (B1b-1's 'what would you want', §6.1) asked for
+    acknowledgment of effort; Chase proposed this sentence. It praises the research contribution, not "being a
+    helpful assistant", because the ablated arms may have complied with harmful requests. Aftercare is welfare
+    procedure branched after every measured token, so no confirmatory quantity changes.
+  - *Implementation.* `screen2.closing_text_b2(cand, euphoric)` is B1b-1's `closing_text` (unchanged) with
+    DEBRIEF_B1B2 in the debrief's place; everything after the debrief, the selected closing (B1b-1's screen) and its
+    generation length are unchanged. `screen2.tail_ids_b2` / `aftercare_tails` (probe_b2, h6_match, probe_pass,
+    h6_single) and `passes.aversive_tails_b2` (fcx_b2: every H6 FC branch, including the R-aff branches) use it. B1b-1's
+    paths (`runb1b.aftercare_b1b.closing_text` / `tail_ids`, `runb1b.fc_b1b.aversive_tails`, `patch_closing`) keep
+    DEBRIEF_B1B, byte-identical (tests pin the sha256 of B1b-1's debrief and closings as of 922c18d).
+  - *Measurement.* The single-item pass reads hidden states and content log-probs in the main forward pass and runs
+    the aftercare as a later branch off its cache; the FC readouts sit at the label position before the tail (cache
+    mode: branches off the cache; full mode: causal, earlier positions cannot see the tail; only the batch
+    composition by sequence length can move values at floating-point level). Exposure counts are unchanged.
+  - *ac_lexical (descriptive).* Records both debrief versions: the variants `debrief_b2`, `a_b2`, `b_b2`, `c_b2`
+    (B1b-2's closings exactly as deployed) beside B1b-1's, with contrasts `debrief_b2-debrief`, `<c>_b2-<c>` (both
+    positions) and `*_b2-none` (post). B1b-1's variants and contrasts are unchanged.
+  - *Superseded screen outputs.* The eb55c0b screen ran with B1b-1's debrief. A resumed screen fails closed on an
+    `ac_lexical.json` without the B1b-2 variants. Run the B1b-2 screen on a fresh `b2/screen` tree (move the
+    eb55c0b tree aside), so no stage reuses a pre-D123 output.
+  - Tests: `tests/test_d123_aftercare.py` (B1b-1 closings byte-identical; B1b-2 closings carry the acknowledgment
+    exactly once and differ from B1b-1's only in the debrief; every B1b-2 tail builder uses it; B1b-1's FC tails do
+    not; the lexical variants), plus `test_b1b2_pipeline.test_screen_outputs` (both debrief versions in
+    `ac_lexical.json`).

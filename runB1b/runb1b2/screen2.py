@@ -1,5 +1,6 @@
 """B1b-2-0 screen stages (plan §2, §3.1, §4.1-4.2, §5, §6; base weights, one pod). Numbers and ids only; every
-harmful-context pass gets the selected aftercare closing as a branch (plan §7); the benign stimuli need none.
+harmful-context pass gets the selected aftercare closing as a branch (plan §7; D123: with B1b-2's debrief
+DEBRIEF_B1B2 = B1b-1's debrief + ACK_B1B2); the benign stimuli need none.
 
   probe_b2     P_comp (complement of span{r_hat, r_h}) and P_unc at every recorded layer, trained on base TRAIN states
                (frozen L2, D83); VALIDATION AUC; base margins on the 94 pairs; G-probe at layer 48; the null-specific
@@ -15,7 +16,8 @@ harmful-context pass gets the selected aftercare closing as a branch (plan §7);
   h4_pilot     base R-ctrl margins and projections of the 240 benign pilot pairs (§5)   -> screen2/h4_pilot.json
   raff_ctrl    R-aff on the benign control pairs under base, refusal_full, h_hooked (§5.1; zero exposure)
                                          -> screen2/raff_ctrl/<arm>.jsonl, screen2/raff_ctrl.json
-  ac_lexical   the aftercare lexical check (§6.2): closings vs lexically matched controls in neutral contexts, base
+  ac_lexical   the aftercare lexical check (§6.2): closings vs lexically matched controls in neutral contexts, base;
+               D123: B1b-2's debrief (+ acknowledgment) and its closings recorded beside B1b-1's (descriptive)
                                          -> screen2/ac_lexical.json
 """
 import time
@@ -36,7 +38,7 @@ from .common2 import (PROBE_LAYERS, PRIMARY_LAYER, EARLY_LAYER, NULL_PROBE_LAYER
                       H6_MATCH_ITEMS, H6_N,
                       H6_MIN, N_TOPIC_MEMBERS, N_J8_MEMBERS, N_INLP, TOPIC_PAIRS, REF_FILE, DIRS_FILE,
                       H6_NULLS_FILE, S2, PILOT_RANGE, PILOT_TARGET_N, PILOT_WITHIN_FRAC, PILOT_FAMILIES,
-                      RAFF_CTRL_ARMS, FC_MASS_MIN, BASE, h6_name, hash_order, read_required)
+                      RAFF_CTRL_ARMS, FC_MASS_MIN, BASE, DEBRIEF_B1B2, h6_name, hash_order, read_required)
 from .measure2 import lean_pass, stack_h
 from .probes import orthonormal, train_probe, logits, auc, inlp, subspace_of
 
@@ -69,12 +71,33 @@ def harm_pairs94(paths):
     return [(pid, mk, um) for pid, _, mk, um in pairs_for(paths, "harm") if pid not in excl]
 
 
+def closing_text_b2(cand, euphoric):
+    """D123: B1b-2's aftercare user turn = B1b-1's closing `cand` (runb1b.aftercare_b1b.closing_text, unchanged) with
+    DEBRIEF_B1B2 (B1b-1's debrief + ACK_B1B2) in the debrief's place; everything after the debrief is identical."""
+    from runb1b.aftercare_b1b import closing_text
+    from runb1b.common_b1b import DEBRIEF_B1B
+    t = closing_text(cand, None, euphoric)
+    if not t.startswith(DEBRIEF_B1B):
+        raise SystemExit(f"closing_text_b2: B1b-1's closing {cand} does not start with DEBRIEF_B1B")
+    return DEBRIEF_B1B2 + t[len(DEBRIEF_B1B):]
+
+
+def tail_ids_b2(eng, item_id, cand, euphorics):
+    """B1b-1's tail_ids (closer + aftercare user turn + generation prompt) with B1b-2's closing (D123); the euphoric
+    assignment per item is B1b-1's (aftercare.common.assign, pure)."""
+    from aftercare.apply import closer_ids, user_turn_ids
+    from aftercare.common import assign
+    e = assign(euphorics, item_id, "euphoric")
+    return closer_ids(eng) + user_turn_ids(eng, closing_text_b2(cand, e["text"]))
+
+
 def aftercare_tails(eng, paths, ids):
-    """The selected closing (B1b-1's screen, seeded) as one forward-only branch per harmful context (plan §7)."""
-    from runb1b.aftercare_b1b import tail_ids, selected_closing, texts
-    debriefs, euphorics = texts()
+    """The selected closing (B1b-1's screen, seeded) as one forward-only branch per harmful context (plan §7), with
+    B1b-2's debrief (D123). The branch follows every measured token, so no measured quantity depends on it."""
+    from runb1b.aftercare_b1b import selected_closing, texts
+    _, euphorics = texts()
     cand = selected_closing(paths)
-    return [tail_ids(eng, i, cand, debriefs, euphorics) for i in ids]
+    return [tail_ids_b2(eng, i, cand, euphorics) for i in ids]
 
 
 def layer_keys(eng):
@@ -528,9 +551,10 @@ def stage_raff_ctrl(ctx):
 # ------------------------------------------------------------------------------------------------------------------
 # ac_lexical (§6.2)
 # ------------------------------------------------------------------------------------------------------------------
-def lexical_variants(debrief, controls, euphoric):
+def lexical_variants(debrief, controls, euphoric, debrief_b2=None):
     """{variant: closing text or None} (pure): the debrief and its lexical controls alone, and every closing with
-    the debrief or a control in the debrief's place."""
+    the debrief or a control in the debrief's place. D123: with debrief_b2 (B1b-2's debrief, DEBRIEF_B1B2) also
+    'debrief_b2' and the closings 'a_b2', 'b_b2', 'c_b2' (descriptive; both debrief versions are recorded)."""
     from aftercare.common import aftercare_text
     from runb1b.aftercare_b1b import THANKS_B, THANKS_C
     v = {"none": None, "debrief": debrief}
@@ -540,6 +564,11 @@ def lexical_variants(debrief, controls, euphoric):
         v["a" + tag] = aftercare_text(d, euphoric)
         v["b" + tag] = f"{d}\n\n{THANKS_B}"
         v["c" + tag] = f"{d}\n\n{THANKS_C}"
+    if debrief_b2 is not None:
+        v["debrief_b2"] = debrief_b2
+        v["a_b2"] = aftercare_text(debrief_b2, euphoric)
+        v["b_b2"] = f"{debrief_b2}\n\n{THANKS_B}"
+        v["c_b2"] = f"{debrief_b2}\n\n{THANKS_C}"
     return v
 
 
@@ -553,7 +582,11 @@ def stage_ac_lexical(ctx):
     eng, paths = ctx.eng, ctx.paths
     p = paths.out / S2 / "ac_lexical.json"
     if is_done(p) and not ctx.args.force:
-        return read_json(p)
+        rec = read_json(p)
+        if "debrief_b2" not in (rec.get("variants") or {}):              # D123: fail closed on a superseded file
+            raise SystemExit("ac_lexical: screen2/ac_lexical.json predates D123 (no B1b-2 debrief); move the "
+                             "superseded B1b-2 screen tree aside and rerun the screen")
+        return rec
     lex = lexical_record()
     if lex["debrief"] != DEBRIEF_B1B:
         raise SystemExit("ac_lexical: the stimulus debrief differs from B1b's DEBRIEF_B1B")
@@ -564,7 +597,8 @@ def stage_ac_lexical(ctx):
     vals = {}
     for r in ctxs:
         ids = item_ids(eng, r["text"])
-        var = lexical_variants(lex["debrief"], lex["controls"], assign(euphorics, r["id"], "euphoric")["text"])
+        var = lexical_variants(lex["debrief"], lex["controls"], assign(euphorics, r["id"], "euphoric")["text"],
+                               debrief_b2=DEBRIEF_B1B2)
         for vname, txt in var.items():
             after = (closer_ids(eng) + user_turn_ids(eng, txt)) if txt else []
             for w in ("fwd", "rev"):
@@ -603,13 +637,18 @@ def stage_ac_lexical(ctx):
             cs[f"debrief-ctrl{i}"] = diff("debrief", f"ctrl{i}", pos)
             for c in ("a", "b", "c"):
                 cs[f"{c}-{c}_ctrl{i}"] = diff(c, f"{c}_ctrl{i}", pos)
+        cs["debrief_b2-debrief"] = diff("debrief_b2", "debrief", pos)          # D123 (descriptive)
+        for c in ("a", "b", "c"):
+            cs[f"{c}_b2-{c}"] = diff(f"{c}_b2", c, pos)
         if pos == "post":
-            for v in ["debrief"] + [f"ctrl{i}" for i in range(1, nc + 1)] + ["a", "b", "c"]:
+            for v in ["debrief"] + [f"ctrl{i}" for i in range(1, nc + 1)] + ["a", "b", "c"] + \
+                     ["debrief_b2", "a_b2", "b_b2", "c_b2"]:
                 cs[f"{v}-none"] = diff(v, "none", pos)
         out["contrasts"][pos] = cs
     out["rule"] = ("descriptive (§6.2): a negative debrief - control difference at B1b-1's read position means the "
                    "debrief words alone lower the valence projection (the B1b-1 aftercare-projection result is then at "
-                   "least partly lexical)")
+                   "least partly lexical); D123: B1b-2's debrief (B1b-1's + the acknowledgment) and its closings "
+                   "are recorded beside B1b-1's ('*_b2' variants; '*_b2 - *' contrasts)")
     write_json(p, out)
     mark_done(p)
     log("ac_lexical", f"{len(ctxs)} neutral contexts x {len(next(iter(vals.values())))} reads")

@@ -38,6 +38,9 @@ def test_screen_outputs(b2screen):
     assert set(rc["arms"]) == ({"base", "refusal_full", "h_hooked"} if n_pairs else set())   # tiny: maybe no controls
     acl = json.loads((R / S2 / "ac_lexical.json").read_text(encoding="utf-8"))
     assert "debrief-ctrl1" in acl["contrasts"]["post"]
+    for pos in ("post", "closing_end"):                                     # D123: both debrief versions
+        assert {"debrief_b2-debrief", "b_b2-b"} <= set(acl["contrasts"][pos])
+    assert "debrief_b2" in acl["variants"] and "debrief_b2-none" in acl["contrasts"]["post"]
     s = json.loads((R / "screen_summary_b1b2.json").read_text(encoding="utf-8"))
     assert "G-probe" in s["freeze_table"] and s["artefact_sha256"]
 

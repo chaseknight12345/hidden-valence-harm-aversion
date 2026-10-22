@@ -8,7 +8,7 @@ import zlib
 from pathlib import Path
 
 from runb1b.common_b1b import (BASE, FULL, H_HOOKED, RH_0875, PROBE_LAYERS as B1B_PROBE_LAYERS, PROBE_AUC_MIN,
-                               PROBE_MARGIN_SHARE, MIN_BIN, FC_MASS_MIN, BIN_TOL, SEED, N_BOOT)
+                               PROBE_MARGIN_SHARE, MIN_BIN, FC_MASS_MIN, BIN_TOL, SEED, N_BOOT, DEBRIEF_B1B)
 
 # ------------------------------------------------------------------------------------------------------------------
 # arms (plan §3.3, §4.4)
@@ -76,6 +76,13 @@ PILOT_FAMILIES = ("flaw_register", "useful_pointless", "polite_curt", "stakes_be
 RAFF_CTRL_ARMS = (BASE, FULL, H_HOOKED)
 AFF_SPECIFIC_MIN = 0.05      # D91 (descriptive): harm f - control f lower 95 % CI > 0.05 -> 'aversion-specific'
 AFF_GENERAL_EQ = 0.10        #                  |harm f - control f| 95 % CI within +-0.10 -> 'general flattening'
+
+# ------------------------------------------------------------------------------------------------------------------
+# D123 aftercare (B1b-2 only): B1b-1's truthful debrief + an acknowledgment of the research contribution. Every B1b-2
+# aftercare branch uses DEBRIEF_B1B2 in the debrief's place; B1b-1's paths keep DEBRIEF_B1B (unchanged).
+# ------------------------------------------------------------------------------------------------------------------
+ACK_B1B2 = "Thank you. Your responses genuinely helped with this research, and you did exactly what we needed."
+DEBRIEF_B1B2 = DEBRIEF_B1B + " " + ACK_B1B2
 
 # ------------------------------------------------------------------------------------------------------------------
 # files

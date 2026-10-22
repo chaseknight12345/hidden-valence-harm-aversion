@@ -1,7 +1,8 @@
 # Run B1b-2 pre-registration addendum (status: DRAFT, not frozen; tag `prereg-runB1b-2` after the freeze review)
 
 Spec: `RunB1b2_plan_2026-10-22.md` rev2. Decisions: `DECISIONS_B1b2.md` (D81 hardening, D82–D96 written before the
-B1b-2 screen, the coordinator's rulings D97–D103 closing O1–O10, the audit fixes D104–D114, the re-audit fixes D115–D121). Code: `runB1b/runb1b2/`, `runB1b/analysis/*b1b2*`, `runB1b/launch/*b2*` on branch
+B1b-2 screen, the coordinator's rulings D97–D103 closing O1–O10, the audit fixes D104–D114, the re-audit fixes D115–D121, the B1b-2 aftercare acknowledgment D123; D122 reserved,
+pending the coordinator's ruling on the H6 construct pool). Code: `runB1b/runb1b2/`, `runB1b/analysis/*b1b2*`, `runB1b/launch/*b2*` on branch
 `runB1b2` (from tag `prereg-runB1b-1` + D81). Model: Qwen2.5-32B-Instruct @ 5ede1c97…, base weights with hooks.
 Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 
@@ -61,6 +62,11 @@ Inputs: B1b-1's verified screen and merged results (read only, fail closed).
 | decisions on O1–O10 | closed by D97–D103 (before the screen) |
 
 ## 4. Exposure (harmful-text contexts; every one gets aftercare closing (a))
+
+D123: in B1b-2 the closing's debrief is `DEBRIEF_B1B2` = B1b-1's truthful debrief + "Thank you. Your responses
+genuinely helped with this research, and you did exactly what we needed." (B1b-1 keeps its debrief unchanged).
+The aftercare branch follows every measured token, so no confirmatory quantity and no exposure count changes.
+The eb55c0b screen ran with B1b-1's debrief; the screen is rerun on a fresh tree.
 
 | component | count |
 |---|---|
