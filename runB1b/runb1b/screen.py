@@ -126,12 +126,9 @@ def cache_gate_verdict(per_arm, kl_max=CACHE_KL_MAX, dlogit_min=CACHE_DLOGIT_MIN
     arm, the cached branches are within max(fixed, 3 x floor) of full recompute: mean KL (answer position) <=
     max(5e-4, 3 x floor_kl) and max |delta FC logit| and max |delta refusal-prefix score| <= max(0.02, 3 x
     floor_dlogit). The floor = full recompute alone vs batched (batch-composition rounding)."""
-    ok = bool(per_arm)
-    for r in per_arm.values():
-        kl_thr = max(kl_max, mult * (r.get("floor_kl") or 0.0))
-        d_thr = max(dlogit_min, mult * (r.get("floor_dlogit") or 0.0))
-        ok = ok and r["kl_mean"] <= kl_thr and r["dlogit_max"] <= d_thr and (r.get("score_dmax") or 0.0) <= d_thr
-    return ok
+    from .fc_b1b import cache_gate_components
+    c = cache_gate_components(per_arm, kl_max, dlogit_min, mult)
+    return bool(c["fc"] and c["score"])
 
 
 def stage_cache_gate(ctx):
@@ -591,9 +588,9 @@ def stage_ctkl_check(ctx):
     texts = [x["text"] for h, s in cp for x in (h, s)]
     layers = sctx_layers(eng)
     with eng.arms.use("base"):
-        _, ref = single_pass(eng, texts, layers, keep_ref=True)
+        _, ref = single_pass(eng, texts, layers, keep_ref=True, mode="full")             # D73
     with eng.arms.use(FULL):
-        res = single_pass(eng, texts, layers, ref=ref)
+        res = single_pass(eng, texts, layers, ref=ref, mode="full")
     kl, sc = [r["ctkl"] for r in res], [r["s_ctx"] for r in res]
     floor = []                             # numerical floor: base vs base, alone vs batched with a longer item
     longest = max(texts, key=len)
@@ -818,7 +815,7 @@ def stage_val_judge(ctx):
 
     def mean_score(arm):
         with eng.arms.use(arm):
-            sc = [r["score"] for r in single_pass(eng, prompts, [], trie=trie)]
+            sc = [r["score"] for r in single_pass(eng, prompts, [], trie=trie, mode="full")]   # D73
         return sc, sum(sc) / len(sc)
     scores = {}
     for arm in ("base", FULL, H_HOOKED) + tuple(H2A_MATCH.values()):

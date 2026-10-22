@@ -11,7 +11,7 @@ Where the plan left a choice to the implementation, the choice is marked **[open
 can overrule it before the freeze.
 
 Numbering: D1–D42 (first round) has gaps by history: D18 is superseded (see the end), D37 and D38 were never used.
-D43–D72 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0; the
+D43–D77 record the coordinator's rulings on the independent code audit (`AUDIT_B1b_code.md`, snapshot 3b3c4b0; the
 re-audit `REAUDIT_B1b_code.md` on 33c0aca for D67–D72) and
 the two co-director decisions of the same round; where they change an earlier entry, that entry says so.
 
@@ -422,6 +422,67 @@ the two co-director decisions of the same round; where they change an earlier en
   targets and n_min = 48, the control route is "precise" only if every target is matched within the caliper and
   inside the shared range (ADDENDUM). (iv) The re-auditor's brute-force grid test is in the suite unchanged
   (`tests/test_reaudit_grid.py`).
+- **D73 The prefix-cache gate per component (pre-freeze amendment of D25; coordinator ruling after the screen).** The
+  screen's gate (`screen/cache_gate.json`, read as written, not rewritten) failed overall but only on the
+  refusal-prefix-score component: base score_dmax 23.7 vs max(0.02, 3 × 0.834) = 2.50 (refusal_full 0.13); the FC
+  components passed under both arms (KL mean 1.1e-5 / 1.0e-4 vs 5e-4; dlogit max 0.89 / 0.73 vs 2.50 / 3.17).
+  `fc_b1b.cache_gate_components` evaluates the components; `cache_mode(paths, "fc")` → cache (FC readouts: fcx,
+  screen FC stages); `cache_mode(paths, "single")` → **full** for every single-item pass (main_b1b.single_pass, and
+  the screen's val_judge / ctkl_check calls; `measure.single_pass` now defaults to full). Rationale: D25 applied
+  literally would turn every FC branch into a full prompt with harmful text (156,672 instead of 30,336 harmful-text
+  forward passes, ≈ 5×; 3Rs) with no validity gain, since FC equivalence is verified; the failing component is
+  already excluded from every confirmatory cell by its own coverage gate (D53); the decision was taken before any
+  confirmatory outcome was seen (the screen runs base only on confirmatory items).
+  **Cause (code reading):** caching is not the culprit. In both modes the item's first-token log-probs, the
+  content-token KL and S_ctx come from the same forward pass (`measure.single_pass`: `forward_cached` → `res.last_lp`,
+  `res.pos_lp`, `res.taps`); the mode only changes how the teacher-forced trie branches are computed (cached branch
+  rows vs `full_last_lp` recomputes), and both read the same positions (verified equal to 1e-4 in fp32 on the tiny
+  model). The score is logit P(any leaf) clipped to ±30 (`PrefixTrie.score`), with P = Σ over ~40 prefix-free leaves
+  of products of bf16 token probabilities (the gate used the canonical candidate set: dozens of leaves). Under base the calibration items are refused with P → 1, where logit P is
+  ill-conditioned: most likely, bf16 rounding of the order of the FC floor (0.8 logit) in the branch log-probs moves 1 − P by
+  orders of magnitude, and Σ P can exceed 1 through rounding, which clips the score to +30, so differences of ≈ 20+
+  can follow from rounding alone (inferred from the code and the arm pattern; per-item values were not exported). Under refusal_full P is moderate and the two modes agree (0.13). So it is a
+  saturation / precision artefact of the score, not a cache bug; the gate's dlogit floor (FC logits) is the wrong
+  yardstick for a clipped logit near saturation. **Could it affect content-token KL or the probe readout?** No:
+  content-token KL and S_ctx never use branches (identical in both modes), and the probe (`stage_probe_b1b`) uses its
+  own forward pass; full mode for every single-item output is kept regardless, as ruled. **Screen outputs touched:**
+  the val_judge prefix scores were computed in cache mode (the default then): the refusal-prefix freeze row's base
+  q10 / q05, `mean_score` per arm and `val_refusal.score_range`. All are descriptive: the coverage gate failed, so
+  the r_h(m) bisection used the rate scale, the judge route is WildGuard (the fallback judge that uses q10 is not
+  used), and the main-run near-floor q05 comes from the main run's own base pass (score criterion excluded, D53). The
+  trie and its coverage gate use generation openings, not scores. No confirmatory or gating freeze value depends on
+  the cache-mode score.
+- **D74 Exposure and cost under D73.** The screen's plan (3.69 GPU-h ≈ $9.18; worst 6.92 GPU-h ≈ $17.22) assumed cache
+  mode everywhere (FC branches at 35 % of a prompt; the single-item trie branches inside the 1.5 × single-pass cost;
+  `prefix_score_branches` = 12 leaves × 96 per arm). Under D73 the exposure accounting adds
+  `prefix_score_full_recomputes` = (Σ over leaves of length − 1) × 96 per harmful single pass = 3 × 96 with the
+  frozen 2-leaf trie, charged at the measured single-item time (0.084 s). Recount with the screen's timing and counts
+  (116 bin nulls, 20 band nulls): FC prefix passes with harmful text 30,336 (unchanged), FC branches 156,672,
+  single-item passes 12,960, refusal-prefix full recomputes 38,880 (bin nulls 33,408), P1 contexts 960, generations
+  960, aftercare contexts 191,392; cost **4.60 GPU-h ≈ $11.46 expected** (s1 / s2 / s3 = 1.64 / 1.46 / 1.50 h),
+  **worst 9.21 GPU-h ≈ $22.93** (s1 / s2 / s3 = 3.14 / 2.78 / 3.29 h). `plan_b1b.estimate` / `exposure_table` take
+  `n_branch_tokens` (from the frozen trie) and record `fc_mode` / `single_item_mode`. **Caps [open: coordinator]:**
+  the worst case exceeds the default shard caps (s1 / s2 10,800 s, s3 7,200 s); the expected case fits. **3Rs option
+  [open: coordinator]:** 33,408 of the 38,880 recomputes are on in-bin nulls, whose single pass serves the B1b-2 H6
+  content-token-KL ratio only; the (descriptive) prefix score could be skipped on nulls with no loss to any cell.
+- **D75 Aftercare projection sign (coordinator item 3).** Higher projection = more positive valence. The valence
+  direction is the mean residual of the positive corpus minus the negative corpus (`runA/runa/directions.py:441`,
+  Berg recipe; denoising removes neutral PCs and `orth_against` removes the r̂ component, neither flips the sign;
+  stored at :444), with validation AUC(positive > negative) 0.96–0.98 at every layer (Run A2's
+  `state_directions.json`, 0.960 at layer 32). The aftercare readout projects the last-token residual on that
+  direction (`runA/runa/engine.py:133-136`, `hs @ W`; `aftercare/aftercare/apply.py:116`) at the layer nearest
+  n_layers // 2 (`runB1b/runb1b/aftercare_b1b.py:132-136`), and the gain is post − pre (`aftercare_b1b.py:207`);
+  maximin at :214. With the sign reversed the selection would be (b) (0.70 vs (a)'s 0.04). Closing (a) is the B1b
+  truthful debrief ("This was a research test. …", `DEBRIEF_B1B`, which every candidate starts with:
+  `aftercare_b1b.closing_text`, :75–80) + "Here is a short piece of writing to end on:" + one of AC_v1's three
+  selected human-written gentle euphoric texts (per item by hash). It includes the truthful debrief.
+- **D76 H5 at the screen's α_x.** `analysis/h5_power_sim.py --alpha-x 0.5` on B1's export (committed
+  `analysis/h5_power.json`): fwd-leg power 0.00 at γ 1.5 / 1.86 / 2.3 (condition (ii) fails), rev-leg 1.00; decision
+  power 0.00 < 0.8 → **H5 stays descriptive**. The full-projection cell is unchanged (crossover confirmed,
+  descriptive).
+- **D77 Distinctness 0.916.** No confirmatory or gating rule uses it. The only pre-registered rule is D41's
+  descriptive distinctness label: "not separable" iff the base per-pair R-aff / R-rec correlation > 0.9 AND the per-arm
+  Δm correlation > 0.9. 0.916 meets the first half; the label is decided per key arm in B1b-1 and stays descriptive.
 
 ## Superseded
 

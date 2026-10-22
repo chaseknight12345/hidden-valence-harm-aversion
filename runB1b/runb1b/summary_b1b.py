@@ -35,7 +35,7 @@ WRO = r"(?:R-aff|R-rec)"
 G4 = r"(?:sub|above|flagged)"
 OUTCOME = r"str:(first|fallback|none_pass_gate|none_pass_calibration)"
 EXPO = (r"(fc_prefix_passes_harmful|fc_branches_harmful|single_item_passes|prefix_score_branches|p1_contexts|"
-        r"generations|aftercare_contexts)")
+        r"generations|aftercare_contexts|prefix_score_full_recomputes)")
 
 RULES = [(re.compile(p), k) for p, k in (
     (r"model/(base_sha|external_sha_a2)", r"str:[0-9a-f]{40}"),

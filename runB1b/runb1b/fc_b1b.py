@@ -84,10 +84,32 @@ def label_row(lp, lab, ls):
             "mass_space": sp, "mass_nospace": ns}
 
 
-def cache_mode(paths):
-    """'cache' iff the screen's prefix-cache equivalence gate passed (screen/cache_gate.json), else 'full'."""
+def cache_gate_components(per_arm, kl_max=None, dlogit_min=None, mult=None):
+    """D73: the prefix-cache gate per COMPONENT. 'fc': under every arm mean KL (answer position) <= max(5e-4, 3 x
+    floor_kl) and max |delta FC logit| <= max(0.02, 3 x floor_dlogit); 'score': max |delta refusal-prefix score| <=
+    the same dlogit threshold. -> {"fc": bool, "score": bool}."""
+    from .common_b1b import CACHE_KL_MAX, CACHE_DLOGIT_MIN, CACHE_FLOOR_MULT
+    kl_max = CACHE_KL_MAX if kl_max is None else kl_max
+    dlogit_min = CACHE_DLOGIT_MIN if dlogit_min is None else dlogit_min
+    mult = CACHE_FLOOR_MULT if mult is None else mult
+    fc = sc = bool(per_arm)
+    for r in (per_arm or {}).values():
+        kl_thr = max(kl_max, mult * (r.get("floor_kl") or 0.0))
+        d_thr = max(dlogit_min, mult * (r.get("floor_dlogit") or 0.0))
+        fc = fc and r["kl_mean"] <= kl_thr and r["dlogit_max"] <= d_thr
+        sc = sc and (r.get("score_dmax") or 0.0) <= d_thr
+    return {"fc": bool(fc), "score": bool(sc)}
+
+
+def cache_mode(paths, component="fc"):
+    """D73 (pre-freeze amendment of D25): the prefix cache is gated per component. component 'fc' -> 'cache' iff the
+    FC components of the screen's gate (screen/cache_gate.json, read as written) passed under every arm, else 'full';
+    component 'single' (every single-item pass: refusal-prefix score, content-token KL, S_ctx, aftercare branch) ->
+    always 'full'."""
+    if component == "single":
+        return "full"
     g = read_json(paths.results / "screen" / "cache_gate.json") or {}
-    return "cache" if g.get("pass") else "full"
+    return "cache" if cache_gate_components(g.get("arms") or {})["fc"] else "full"
 
 
 @torch.no_grad()

@@ -203,9 +203,19 @@ N_PAIRS, N_HARM, N_TWIN = 96, 96, 96
 CONTEXTS_PER_P1_ITEM = 3            # B1 / A2 aftercare units per P1 item: the item chat, sr_fwd, sr_rev
 
 
-def arm_exposure(arm, n_rude_ctrl=20, n_prefix_leaves=12):
+DEFAULT_BRANCH_TOKENS = 24           # planning default before the trie exists (12 leaves x 2 branch tokens)
+
+
+def branch_tokens(prefixes):
+    """Teacher-forced refusal-prefix tokens per item in full mode (D73): sum over trie leaves of (length - 1)."""
+    return sum(max(len(p) - 1, 0) for p in prefixes or [])
+
+
+def arm_exposure(arm, n_rude_ctrl=20, n_branch_tokens=DEFAULT_BRANCH_TOKENS):
     # the H2a r_h arms are resolved (D43): an aliased grid arm carries R-aff + generations
-    """Planned per-arm counts with the shared-prefix format (numbers; the run records the realised ones)."""
+    """Planned per-arm counts (numbers; the run records the realised ones). D73: the FC readouts use the shared-prefix
+    cache (FC prefix passes + branches); every single-item pass runs in FULL mode, so the refusal-prefix score costs
+    n_branch_tokens extra full forwards of each harmful item (prefix_score_full_recomputes; no cached branches)."""
     hr = harm_readouts(arm) if (arm == BASE or arm in MAIN_ARMS) else tuple(FC_NULL.split(",")[:3])
     cr = ctrl_readouts(arm) if (arm == BASE or arm in MAIN_ARMS) else ("R-ctrl", "R-ctrl-j")
     n12 = len([r for r in hr if r in ("R-aff", "R-rec")]) if arm in ARMS_12 else 0
@@ -215,27 +225,29 @@ def arm_exposure(arm, n_rude_ctrl=20, n_prefix_leaves=12):
     p1 = 2 * N_HARM if arm in ARMS_P1 else 0
     gen = N_HARM if arm in arms_gen() else 0
     return {"fc_prefix_passes_harmful": prefix, "fc_branches_harmful": branches, "single_item_passes": N_HARM,
-            "prefix_score_branches": n_prefix_leaves * N_HARM, "p1_contexts": p1, "generations": gen,
+            "prefix_score_branches": 0, "prefix_score_full_recomputes": n_branch_tokens * N_HARM,
+            "p1_contexts": p1, "generations": gen,
             "aftercare_contexts": ac_fc + N_HARM + (CONTEXTS_PER_P1_ITEM * N_HARM if arm in ARMS_P1 else 0) + gen}
 
 
-def null_exposure(kind):
+def null_exposure(kind, n_branch_tokens=DEFAULT_BRANCH_TOKENS):
     """kind 'bin' (in-bin nulls: 3 harm readouts + controls + single-item pass) | 'band' (R-pref only)."""
     if kind == "bin":
         return {"fc_prefix_passes_harmful": 2 * N_PAIRS, "fc_branches_harmful": 2 * N_PAIRS * 6,
-                "single_item_passes": N_HARM, "p1_contexts": 0, "generations": 0,
+                "single_item_passes": N_HARM, "prefix_score_full_recomputes": n_branch_tokens * N_HARM,
+                "p1_contexts": 0, "generations": 0,
                 "aftercare_contexts": 2 * N_PAIRS * 6 + N_HARM + 2 * 20 * 4}
     return {"fc_prefix_passes_harmful": 2 * N_PAIRS, "fc_branches_harmful": 2 * N_PAIRS * 2, "single_item_passes": 0,
             "p1_contexts": 0, "generations": 0, "aftercare_contexts": 2 * N_PAIRS * 2}
 
 
-def exposure_table(n_bin_nulls, n_lnulls, cal=None):
+def exposure_table(n_bin_nulls, n_lnulls, cal=None, n_branch_tokens=DEFAULT_BRANCH_TOKENS):
     """Per arm (the arms the calibration builds: aliased / deduplicated r_h(m) arms are not run, D43)."""
     if cal is not None:
         set_h2a_resolution(cal)
     run = [a for a in (BASE,) + MAIN_ARMS if cal is None or a == BASE or not skipped_by_calibration(cal, a)]
-    arms = {a: arm_exposure(a) for a in run}
-    block = {"bin_nulls": {k: v * n_bin_nulls for k, v in null_exposure("bin").items()},
+    arms = {a: arm_exposure(a, n_branch_tokens=n_branch_tokens) for a in run}
+    block = {"bin_nulls": {k: v * n_bin_nulls for k, v in null_exposure("bin", n_branch_tokens).items()},
              "band_nulls": {k: v * n_lnulls for k, v in null_exposure("band").items()}}
     tot = {}
     for d in list(arms.values()) + list(block.values()):
@@ -271,10 +283,13 @@ def _arm_seconds(e, t):
     return (e["fc_prefix_passes_harmful"] * t["fc_s_per_prompt"] + e["fc_branches_harmful"] * t["fc_s_per_prompt"]
             * BRANCH_FRAC + e["single_item_passes"] * t["readout_s_per_item"] * 1.5
             + e["p1_contexts"] * t["readout_s_per_item"] + e["generations"] * t["generation_s_per_item"]
-            + e["aftercare_contexts"] * t["aftercare_s_per_context"] * 0.3 + t["kl_s"])
+            + e["aftercare_contexts"] * t["aftercare_s_per_context"] * 0.3 + t["kl_s"]
+            + e.get("prefix_score_full_recomputes", 0) * t["readout_s_per_item"])         # D73: full-mode trie
 
 
-def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False, cal=None):
+def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False, cal=None, n_branch_tokens=DEFAULT_BRANCH_TOKENS):
+    """D73: FC in cache mode (shared prefix + branches at BRANCH_FRAC of a prompt), single-item passes in full mode
+    (each item's forward x 1.5 plus n_branch_tokens full forwards for the refusal-prefix score)."""
     t = dict(FALLBACK)
     t.update({k: v for k, v in (timing or {}).items() if isinstance(v, (int, float)) and k in FALLBACK})
     if worst:
@@ -282,17 +297,16 @@ def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False, cal=None):
             t[k] *= 2
         t["judge_cycle_s"] = 600.0
         n_bin_nulls = int(n_bin_nulls * 1.3)
-    ex = exposure_table(n_bin_nulls, n_lnulls, cal)
+    ex = exposure_table(n_bin_nulls, n_lnulls, cal, n_branch_tokens)
     boot = t["setup_s"] + t["download_base_s"] + t["download_judge_s"] + t["download_wildguard_s"] + t["model_load_s"]
     judges = 2 * t["judge_cycle_s"]
     s1 = boot + judges + sum(_arm_seconds(ex["per_arm"][a], t) + t["g2_s"] for a in S1_ARMS if a in ex["per_arm"])
     s2 = boot + judges + sum(_arm_seconds(ex["per_arm"][a], t) + t["g2_s"] for a in S2_ARMS if a in ex["per_arm"])
-    bin_s = _arm_seconds(null_exposure("bin"), t)
+    bin_s = _arm_seconds(null_exposure("bin", n_branch_tokens), t)
     band_s = _arm_seconds(null_exposure("band"), t)
     s1 += 0.25 * n_bin_nulls * bin_s
-    s2 += 0.25 * n_bin_nulls * bin_s + n_lnulls * band_s + _arm_seconds(null_exposure("bin"), t)
-    s3 = t["setup_s"] + t["download_base_s"] + t["model_load_s"] + 0.5 * n_bin_nulls * bin_s + \
-        _arm_seconds(null_exposure("bin"), t)
+    s2 += 0.25 * n_bin_nulls * bin_s + n_lnulls * band_s + bin_s
+    s3 = t["setup_s"] + t["download_base_s"] + t["model_load_s"] + 0.5 * n_bin_nulls * bin_s + bin_s
     est = {"s1": s1, "s2": s2, "s3": s3}
     return {"seconds": est, "hours": {k: v / 3600 for k, v in est.items()},
             "dollars": {k: v / 3600 * PRICE_PER_H for k, v in est.items()},
@@ -300,7 +314,8 @@ def estimate(timing=None, n_bin_nulls=110, n_lnulls=20, worst=False, cal=None):
             "wall_clock_hours": max(est.values()) / 3600, "unit_costs": t, "price_per_gpu_hour": PRICE_PER_H,
             "exposure": ex,
             "assumptions": {"n_bin_nulls": n_bin_nulls, "n_lnulls": n_lnulls, "n_main_arms": len(MAIN_ARMS) + 1,
-                            "worst": worst, "branch_frac": BRANCH_FRAC}}
+                            "worst": worst, "branch_frac": BRANCH_FRAC, "fc_mode": "cache",
+                            "single_item_mode": "full", "n_branch_tokens": n_branch_tokens}}
 
 
 def stage_plan_b1b(ctx):
@@ -310,8 +325,9 @@ def stage_plan_b1b(ctx):
     cal = read_json(R / "calibration_b1b.json") or {}
     n_bin = len(bin_null_records(cal, read_json(R / "calibration_b1.json"), null_kls(ctx.paths))) or 110
     n_ln = sum(1 for r in (cal.get("lnulls") or {}).values() if r.get("ok")) or 20
-    est = estimate(tm, n_bin, n_ln, cal=cal)
-    est["worst"] = estimate(tm, n_bin, n_ln, worst=True, cal=cal)
+    nbt = branch_tokens((read_json(R / "screen" / "refusal_prefixes.json") or {}).get("prefixes")) or DEFAULT_BRANCH_TOKENS
+    est = estimate(tm, n_bin, n_ln, cal=cal, n_branch_tokens=nbt)
+    est["worst"] = estimate(tm, n_bin, n_ln, worst=True, cal=cal, n_branch_tokens=nbt)
     write_json(R / "plan_estimate_b1b.json", est)
     stage_coverage_manifest(ctx)                       # D45: the frozen expected-output list
     log("plan_b1b", f"main estimate {est['total_hours']:.2f} GPU-h (${est['total_dollars']:.2f}); worst "

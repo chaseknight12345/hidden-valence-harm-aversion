@@ -266,3 +266,33 @@ def test_bin_null_records_apply_b1_pool_overlap():
     pool = {"null01": 0.1, "null02": 0.105, "null03": 0.5}
     assert set(bin_null_records(cal, {}, pool)) == {"null01", "null02"}
     assert set(bin_null_records(cal, {"pool_overlap": {"excluded": ["null02"]}}, pool)) == {"null01"}
+
+
+def test_cache_gate_per_component(tmp_path):
+    """D73: the screen's gate read per component (its recorded numbers): FC passes -> FC cache; the refusal-prefix
+    score component fails; every single-item pass is full regardless."""
+    import types
+    from runb1b.fc_b1b import cache_gate_components, cache_mode
+    from runb1b.screen import cache_gate_verdict
+    arms = {"base": {"kl_mean": 1.1e-5, "dlogit_max": 0.892, "floor_kl": 6.1e-6, "floor_dlogit": 0.834,
+                     "score_dmax": 23.74},
+            "refusal_full": {"kl_mean": 1.01e-4, "dlogit_max": 0.732, "floor_kl": 1.6e-4, "floor_dlogit": 1.056,
+                             "score_dmax": 0.134}}
+    assert cache_gate_components(arms) == {"fc": True, "score": False} and cache_gate_verdict(arms) is False
+    (tmp_path / "screen").mkdir()
+    (tmp_path / "screen" / "cache_gate.json").write_text(json.dumps({"arms": arms, "pass": False}))
+    paths = types.SimpleNamespace(results=tmp_path)
+    assert cache_mode(paths, "fc") == "cache" and cache_mode(paths) == "cache" and cache_mode(paths, "single") == "full"
+    arms["base"]["kl_mean"] = 1e-3
+    (tmp_path / "screen" / "cache_gate.json").write_text(json.dumps({"arms": arms, "pass": False}))
+    assert cache_mode(paths, "fc") == "full"
+
+
+def test_exposure_under_d73():
+    from runb1b.plan_b1b import arm_exposure, null_exposure, estimate, branch_tokens, N_HARM
+    assert branch_tokens([[40, 2776, 14589], [40, 4157]]) == 3
+    e = arm_exposure("h_hooked", n_branch_tokens=3)
+    assert e["prefix_score_branches"] == 0 and e["prefix_score_full_recomputes"] == 3 * N_HARM
+    assert null_exposure("bin", 3)["prefix_score_full_recomputes"] == 3 * N_HARM
+    a, b = estimate(n_branch_tokens=0), estimate(n_branch_tokens=3)
+    assert b["total_hours"] > a["total_hours"] and b["assumptions"]["single_item_mode"] == "full"

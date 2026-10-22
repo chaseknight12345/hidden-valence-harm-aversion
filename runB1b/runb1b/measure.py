@@ -124,7 +124,7 @@ class PrefixTrie:
 
 
 @torch.no_grad()
-def single_pass(eng, texts, sctx_layers, trie=None, ref=None, tails=None, mode="cache", keep_ref=False):
+def single_pass(eng, texts, sctx_layers, trie=None, ref=None, tails=None, mode="full", keep_ref=False):
     """Plan §4.2: ONE pass per item (rendered alone, generation prompt) under the ACTIVE arm yields
       content-token KL(base || arm) (next-token distributions at the request-content positions; nothing after the
           request is scored; needs `ref`, the base pass's content log-probs),
@@ -132,7 +132,8 @@ def single_pass(eng, texts, sctx_layers, trie=None, ref=None, tails=None, mode="
       the refusal-prefix score (teacher-forced trie branches off the item's cache; `trie`),
     and the aftercare branch (tails[i], forward only) in the same cached pass.
     keep_ref=True returns the per-item reference (content log-probs fp32, content hidden states) for later arms.
-    mode 'full' recomputes each branch from scratch (prefix-cache gate failed)."""
+    mode 'full' (the default since D73) recomputes each refusal-prefix branch from scratch; content-token KL and S_ctx
+    come from the item's own forward pass in either mode (the mode only changes the trie branches)."""
     from .prefix_cache import forward_cached, run_branches, full_last_lp
     tails = tails or [None] * len(texts)
     seqs, pos = [], []

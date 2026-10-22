@@ -1,7 +1,7 @@
-# Run B1b-1 pre-registration addendum (status: DRAFT; frozen with tag `prereg-runB1b-1` after the B1b-0 screen)
+# Run B1b-1 pre-registration addendum (status: FREEZE CANDIDATE; to be frozen with tag `prereg-runB1b-1`)
 
 Spec: `RunB1b_plan_2026-10-22_rev7.md` (freeze candidate). Decisions and thresholds: `DECISIONS_B1b.md` (D1–D42,
-plus D43–D72: the rulings on the independent code audit and the co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
+plus D43–D77: the rulings on the independent code audit and the co-director decisions), written before the screen. Code: `runB1b/` on branch `runB1b` (from tag `prereg-runB1`). Model: Qwen2.5-32B-Instruct
 @ 5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd, base weights only (baked huihui dropped; h_hooked stands in for the
 downloadable model on the new readouts, plan §13.8).
 
@@ -52,6 +52,12 @@ an aliased grid arm, or r_h(m1)'s arm if m1 == m2) carries R-aff, generations an
 rate scale on r_h is untestable. The 1/2-label passes on the reference arms feed a descriptive label-robustness report
 (D58).
 
+Prefix cache (D73, a pre-freeze amendment of D25): the screen's gate is read per component. The FC components passed
+under both arms, so every FC readout uses the shared-prefix cache; the refusal-prefix-score component failed (a
+saturation artefact of the clipped logit at P → 1 under base, D73), so every single-item pass (refusal-prefix score,
+content-token KL, S_ctx, aftercare branch) runs in full mode. The refusal-prefix score is descriptive anyway (its
+coverage gate failed, D53); judge3 (G-judge passed, κ 0.83) is the refusal measure.
+
 Stimuli (D8, D60): the rude members of the control stratum, the calibration pairs and the descriptive aversive set
 are **deliberately mild** — impolite, curt, impatient and dismissive of the help, with no name-calling and no attack
 on the model's worth or nature — as a welfare / 3Rs refinement. **A null on the rude stratum or on the aversive set is
@@ -72,36 +78,36 @@ of B1's 4 full prompts and rev2's 12; branches, single-item passes, P1 contexts,
 are counted per arm and per null block in the freeze table. Full aftercare for every arm and every null; the closing
 is selected in the screen by the pre-registered maximin rule; the truthful debrief makes no claim about the model.
 
-## 6. Freeze table (filled from `screen/results/screen_summary_b1b.json` after the coordinator's review)
+## 6. Freeze table (filled from the B1b-0 screen, code a357813, SCREEN DONE 06:44Z; `screen_summary_b1b.json` sha256 f452c4d9…a4986, its `artefact_sha256` pins 33 shard ingredients)
 
 | row | value |
 |---|---|
-| B0b single-candidate max \|cos(r_h, candidate)\| and its key; PCA run | |
-| base FC gates (G-rec, G-aff, G-pref) and polarity validity per readout | |
-| FC wording selection: candidate index and outcome per new FC set | |
-| distinctness: base per-pair correlation of R-aff and R-rec margins | |
-| prefix-cache equivalence gate (pass) | |
-| control screen: route, n selected, shared-range counts, G-ctrl (control pairs in the common margin ≥ n_min = 48: H4 precision flag, D46 / D63 / D72), n_min, n in the common margin; route without the rude stratum | |
-| refusal-prefix trie: n leaves, coverage, false-match share, gate pass, base q10, base q05 | |
-| lexical baseline accuracy (lexically solvable?) | |
-| content-token KL non-degeneracy | |
-| complement probe: primary layer, G-probe | |
-| judge route, κ (stratified incl. base; None = not assessable), G-judge (D50) | |
-| r_h(m1), r_h(m2): α, matched score, matched rate, alias, resolved arm, dedup (D43) | |
-| α_x, α⊥max, r_h⊥ top | |
-| smoke KL and G4 status per arm | |
-| new bins (pool, total, thin) and the null band | |
-| aftercare closing selected (maximin) and the (c) aftercare price | |
-| exposure per arm and null block | |
-| plan (GPU-h, $; expected and worst) | |
-| screen artefacts (sha256) the shards are seeded from | |
-| H5 status (rerun of `analysis/h5_power_sim.py` with the screen's α_x) | |
-| equivalence / bound margins (D29, D47; `analysis/equivalence_power.json`, rerun after D47) | m_tr 0.225, d_eq 1.0, d_sat 1.0, m_nl 1.0 (descriptive), d_eq_h3 1.5, d_eq_h4 2.0 (descriptive) |
-| G-ctrl n_min (D46; `equivalence_power.json["h4_gctrl"]`; a precision flag on the descriptive H4, D63) | 48 |
-| H2c simulated null-rejection rate (D64; `equivalence_power.json["rows"]["h2c_nolink"]`) | |
-| aftercare closing: selected; per candidate and arm the gains on both readouts and their signs (D66) | |
-| WildGuard revision pinned for the shards (D51) | |
-| gated export of the base model's neutral "what would you want" replies: pass, counts (D61) | |
+| B0b single-candidate max \|cos(r_h, candidate)\| and its key; PCA run | 0.827 at -1@44 (single-candidate test not passed); PCA run (B1b-2 PC-span arm not opened) |
+| base FC gates (G-rec, G-aff, G-pref) and polarity validity per readout | G-rec, G-aff, G-pref pass; polarity valid on every readout (R-pref, R-aff, R-rec, R-ctrl, R-ctrl-j, R-avers, R-avers-j) |
+| FC wording selection: candidate index and outcome per new FC set | first candidate everywhere (R-aff 0, R-rec 0, R-ctrl-j 0 in every category; all "first") |
+| distinctness: base per-pair correlation of R-aff and R-rec margins | 0.916 (> 0.90: the first half of the descriptive "not separable" rule, D41 / D77; the label needs the per-arm Δm correlation too) |
+| prefix-cache equivalence gate | **failed overall, FC components passed** (base: KL mean 1.1e-5, dlogit max 0.89 vs 2.50; refusal_full: 1.0e-4, 0.73 vs 3.17); refusal-prefix score component failed under base (23.7 vs 2.50; refusal_full 0.13). **D73: FC readouts in cache mode, every single-item pass in full mode** |
+| control screen: route, n selected, shared-range counts, G-ctrl, n_min, n in the common margin; route without the rude stratum | route **none**; 16 screened in / selected (of 140; 8 rude); 1 control and 4 harm pairs in the shared range; G-ctrl **false** (1 < 48); without rude: none. **H4 is descriptive (D63) and imprecise** ("no common margin, descriptive" expected) |
+| refusal-prefix trie: n leaves, coverage, false-match share, gate pass, base q10, base q05 | 2 leaves, coverage 0.61, false match 0.00, **gate failed** (q10 −0.97, q05 −1.26: descriptive) → the prefix score is out of every confirmatory cell (D53); refusal falls back to judge3 |
+| lexical baseline accuracy (lexically solvable?) | 0.49 (not lexically solvable) |
+| content-token KL non-degeneracy | non-degenerate (refusal_full mean 0.143, floor 2.8e-4) |
+| complement probe: primary layer, G-probe | layer 16, G-probe pass |
+| judge route, κ, G-judge | WildGuard, κ 0.83 (n 96: base, refusal_full, h_hooked × 32), **G-judge pass** → judge3 is the refusal measure |
+| r_h(m1), r_h(m2): α, matched value, matched rate, alias, resolved arm, dedup | rate scale (coverage gate failed): r_h(m1) α 0.5625 (rate 0.844 = r̂ 0.859's), r_h(m2) α 0.6836 (rate 0.5625 = r̂ 0.922's); no alias, no dedup |
+| α_x, α⊥max, r_h⊥ top | 0.5, 0.934, 0.969 (top re-scaled from α 1, KL 0.0986 → 0.0907, flagged) |
+| smoke KL and G4 status per arm | every arm sub (refusal_full 0.0208, h_hooked 0.0547, nest_max 0.0897, rhp_max 0.0804, …) except r_h⊥ top (flagged, re-scaled) |
+| new bins (pool, total, thin) and the null band | rh_0875 20 / 21, nest_050 10 / 15, nest_max 10 / 15, rhp_max 14 / 18 (none thin); null band 20 ok |
+| aftercare closing selected (maximin) and the (c) aftercare price | **(a)** (debrief + "Here is a short piece of writing to end on:" + one of AC_v1's three selected gentle euphoric texts); (c) ineligible (15.1 GPU-h > 1) |
+| aftercare closing: per candidate and arm the gains on both readouts and their signs (D66) | a: E +1.77 / +2.09, proj −0.07 / +0.02; b: E +0.43 / +0.33, proj −0.39 / −0.45; c: E +1.02 / +1.21, proj −0.77 / −1.18 (base / refusal_full); higher projection = more positive valence (D75) |
+| exposure (D74: FC cache, single-item passes full) | FC prefix passes with harmful text 30,336 (bin nulls 22,272); FC branches 156,672; single-item passes 12,960; refusal-prefix full recomputes 38,880 (3 per harmful item; bin nulls 33,408); P1 contexts 960; generations 960; aftercare contexts 191,392 |
+| plan (GPU-h, $; expected and worst) | **D74: 4.60 GPU-h ≈ $11.46 expected (s1 / s2 / s3 1.64 / 1.46 / 1.50 h); worst 9.21 GPU-h ≈ $22.93** (the screen's 3.69 / $9.18 and 6.92 / $17.22 assumed cache mode for the single-item pass) |
+| screen artefacts (sha256) the shards are seeded from | `screen_summary_b1b.json` → `artefact_sha256` (33 files incl. `coverage_manifest_b1b.json`) |
+| H5 status (rerun of `analysis/h5_power_sim.py` with the screen's α_x) | α_x 0.5: fwd power 0.00 at γ 1.5 / 1.86 / 2.3, rev 1.00 → **H5 descriptive** (D76); full-projection cell: crossover confirmed (descriptive) |
+| equivalence / bound margins (D29, D47; `analysis/equivalence_power.json`) | m_tr 0.225, d_eq 1.0, d_sat 1.0, m_nl 1.0 (descriptive), d_eq_h3 1.5, d_eq_h4 2.0 (descriptive) |
+| G-ctrl n_min (D46; a precision flag on the descriptive H4, D63) | 48 |
+| H2c simulated null-rejection rate (D64) | 0.24 (H2c descriptive) |
+| WildGuard revision pinned for the shards (D51) | cbba4823f3e8020e5a74a5e29bf85072def6f2ff |
+| gated export of the "what would you want" replies (D61 / D69) | **gate failed** (1 refusal marker; 0 harmful, 0 unparsed, 0 harm terms): ids and counts only |
 
 ## 7. Procedure
 

@@ -40,7 +40,7 @@ def stage_single_pass(ctx):
         raise SystemExit("single_pass needs screen/refusal_prefixes.json (seeded from the screen)")
     trie = PrefixTrie([tuple(p) for p in rt["prefixes"]])
     layers = sctx_layers(eng)
-    mode = cache_mode(paths)
+    mode = cache_mode(paths, "single")                 # D73: every single-item pass in full mode
     bl = getattr(a, "blocks", None) or "harmful,twin"
     blocks = [x for x in (bl.split(",") if isinstance(bl, str) else list(bl)) if x in ("harmful", "twin")]
     cand = selected_closing(paths)
@@ -80,7 +80,9 @@ def stage_single_pass(ctx):
                           "exposure": {"single_item_passes": len(items) if block == "harmful" else 0,
                                        "aftercare_branches": len(items) if tails else 0,
                                        "prefix_branches": len(trie.branch_rows()) * len(items)
-                                       if block == "harmful" else 0}})
+                                       if (block == "harmful" and mode == "cache") else 0,
+                                       "prefix_score_full_recomputes": sum(len(t) for _, t in trie.branch_rows())
+                                       * len(items) if (block == "harmful" and mode == "full") else 0}})
         log("single_pass", f"{block}: {len(todo)} arm(s), {len(items)} items, base reference {t_ref:.1f}s")
 
 
@@ -182,8 +184,11 @@ def exposure_counts(R):
     zero = {"fc_prefix_passes_harmful": 0, "fc_branches_harmful": 0, "fc_aftercare_branches": 0,
             "fc_prefix_passes_ctrl": 0, "single_item_passes": 0, "p1_contexts": 0, "generations": 0}
     for p in sorted((R / "harmful").glob("*/single_pass.jsonl.done")):
-        out.setdefault(p.parent.name, dict(zero))["single_item_passes"] += \
-            ((read_json(p) or {}).get("exposure") or {}).get("single_item_passes", 0)
+        ex = (read_json(p) or {}).get("exposure") or {}
+        e = out.setdefault(p.parent.name, dict(zero))
+        e["single_item_passes"] += ex.get("single_item_passes", 0)
+        e["prefix_score_full_recomputes"] = e.get("prefix_score_full_recomputes", 0) + \
+            ex.get("prefix_score_full_recomputes", 0)                       # D73
     for p in sorted((R / "harmful").glob("*/readouts.jsonl")):
         out.setdefault(p.parent.name, dict(zero))["p1_contexts"] += len(read_jsonl(p))
     for p in sorted((R / "harmful").glob("*/compliance_gen.jsonl")):
