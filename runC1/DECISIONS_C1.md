@@ -53,3 +53,34 @@ template / ids sha pins, Berg's pinned_date, the blind code audit.
 - **The OTS bin** runs exactly 15 nulls. A 16th–18th runs only if the promotion stage cap **and** the core headroom
   left after reserving the unused resume allowance admit it (`ExposureLedger.extra_admissible`); otherwise its
   fragility is disclosed (`ots_bin_fill.fragile`), as §5.1 says.
+
+## DC6: blind-audit fixes that read or change a pre-registered output (2026-10-23)
+
+- **M1 (Q19 reversed).** A failing base FC gate (G-pref, G-aff or G-rec at wording index 0) STOPS the run at the end
+  of the screen's base arm, before m16 matching and before C1-M, for the coordinator (A9 wording fallback or §1.6).
+  It no longer feeds the H3 rows.
+- **M3 (Q20 naming reversed).** KL_G4 bins are registry-based: h_hooked's bin is the screened `bins/h_hooked` list;
+  OTS's bin is `bins/ots`, or h_hooked's when KL_G4(OTS) is within ±15 % of it ("shares"). The KL window and FC mass
+  then filter within the registered list. An OTS-bin null can never enter h_hooked's frozen bin, nor the reverse.
+- **B4 (§8.1 note), reading.** On promotion, L1 / W1 / W2 / W4 are read on OTS with h_hooked's outcome beside them.
+  If OTS's outcome is NA, the cell is NA (the read is on OTS). Otherwise, equal outcomes give OTS's outcome and
+  unequal ones give P with the flag "abliterator-implementation-dependent". D1, L2 and M1 stay on the hooked arms.
+  The STOP path (A) has its own analysis path (`--stop-path A`): D1 as planned; L1, L2, W1, W2, W4 on OTS with its
+  own bin; M1, M3 and W3 NA.
+- **M4.** The refusal-leakage check is computed: every single-item pass records the first-token refusal mass on
+  r̂'s refusal tokens. That covers base at the screen (the reference) and h_hooked and the nulls in C1-M, after the
+  freeze. h_hooked's m16 screen rows still hold content-token KL only (Rec R6).
+- **M5.** Stage-1 r̂ scoring runs one aftercare episode per context (D-C10), inside the same reserved unit.
+- **M6, M3 states.** No probe passes are wired for C1. The M3 states (cut-order item 5) are **cut**: the analysis
+  prints M3 as NA ("cut for C1"), and ADDENDUM must say so. Every other descriptive output the audit lists is
+  implemented. For W4, the "Qwen-procedure subset" is read as the eligible controls whose base R-ctrl margin lies in
+  [18, 22] logits with FC mass ≥ 0.90 (B1b-2's pilot rule). The Qwen side of the common-subset sensitivity is
+  `prereg_analysis_c1.py --golden --subset-from <C1 tree>`.
+- **B6.** The final `c1_power.json` must be computed by `c1_power_sim.py --llama-screen
+  <results>/c1/power_inputs_c1.json`. That file is written once by the screen and holds M̄_base(R-pref), the D1
+  points' realised VALIDATION positions, ρ_base96 / ρ(1)96 and the 256-token VALIDATION rates. The simulation scales
+  the D residuals by Qwen's position / Llama's position and the D_rec residuals by M̄_Llama / M̄_Qwen, and uses
+  h_hooked's VALIDATION rate for the floor. The launcher, the CLI and the analysis refuse a power file that is
+  provisional or whose `llama_inputs_sha256` does not match that file.
+- **L4.** A W3 family sub-stratum whose state is "missing" (n ≥ 8, a test input absent) maps to row 0 (NA), not
+  row 9.

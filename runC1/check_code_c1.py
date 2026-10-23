@@ -25,7 +25,8 @@ GROUPS = [
     ("c1_core", RUNC1, ["tests/test_golden_regression.py", "tests/test_decisions_c1.py", "tests/test_exposure.py",
                         "tests/test_safety_guards.py", "tests/test_modules_c1.py", "tests/test_stages_c1.py",
                         "tests/test_profile.py"]),
-    ("c1_tiny_llama", RUNC1, ["tests/test_tiny_llama.py", "tests/test_pod_units_c1.py"]),
+    ("c1_tiny_llama", RUNC1, ["tests/test_tiny_llama.py", "tests/test_pod_units_c1.py",
+                              "tests/test_exposure_paths_c1.py"]),
     ("c1_pod_dryrun", RUNC1, ["tests/test_pod_c1.py"]),
     ("frozen_b1b_decisions", REPO / "runB1b", ["tests/test_decisions_b1b.py", "tests/test_b1b2_decisions.py"]),
 ]

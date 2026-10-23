@@ -37,6 +37,12 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 - M1's printed headline label under the pre-committed form: "beyond construct-matched perturbation; not inside the harm-decoding band"; the strong (joint) form is printed alongside, and "refusal-span specificity replicated" only when the strong form is R.
 - The fixed-layer J8 pool; the prefix-score drop; the B0 sub-ulp direction-agreement rule; WildGuard replacing HarmBench-13B; R-aff replacing P1 in G-fid; m16 on confirmatory items (KL only); KL_G4(OTS) seen in the pilot; the laxer Holm families; X1 as a gated follow-up; the Llama 3.1 licence notice.
 
+- **Blind-audit fixes (DECISIONS DC5, DC6):** the OTS-promotion stage cap is 3,384 / 17,672 (R-rec needs a fresh prefix); a failing base FC gate stops the screen; bins are registry-based; on promotion L1 / W1 / W2 / W4 are read on OTS with h_hooked beside (disagree → P, "abliterator-implementation-dependent"); the refusal-leakage check is computed from every single-item pass; stage-1 r̂ scoring has aftercare; the W3 family sub-strata use the composition minimum (8) in their null tests; a sub-stratum "missing" reads NA.
+- **M3 is cut for C1 (cut-order item 5; DC6):** no probe passes are run; M3 prints NA ("cut for C1").
+- **"Gate fails" / G-fid (Q20):** "G-fid fails" means S2 outcome N.
+- **W2 flips (audit L6):** the W2 thresholds "flips ≥ 47" and "flips ≤ 5" are the frozen literal counts written for 94 pairs. They are applied unchanged even if Llama's twin exclusions shrink the retained set below 94 (retained n: ____).
+- **c1_power.json** is computed from this pod's screen outputs (`c1/power_inputs_c1.json`, sha256 ____), not from Qwen's inputs alone.
+
 ## 4. Cut order (§10, with rev2.1 and rev2.2)
 1. the descriptive p ≈ 0.78 point; 2. the descriptive h_hooked bin top-up to 20 (rev2.2 §13.7); 3. X1 main;
 4. X1 entirely; 5. M3 states; 6. OTS R-aff if not promoted; 7. GSM8K; 8. the R-aff (1/2) passes. Never cut: key and dose arms; h_hooked's bin below 15; the H6 bands below 18 requested; W4 controls.

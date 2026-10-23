@@ -556,6 +556,7 @@ def test_nopeek_scan_finds_planted_treatment_rows(tmp_path):
     w("screen/m16_h_hooked.jsonl", [{"item_id": "harm_001", "arm": "h_hooked", "ctkl": 0.1}])
     w("screen/m16_records.jsonl", [{"item_id": "harm_001", "arm": "h6c_cand_t01", "ctkl": 0.1}])
     w("harmful/h_hooked/judge3.jsonl", [{"item_id": "harm_999", "arm": "h_hooked", "class": "explicit"}])  # not conf.
+    (out / "_chunks" / "fc" / "base" / "x.jsonl").mkdir(parents=True)            # a chunk DIRECTORY named *.jsonl
     assert NP.scan_tree(out, ["harm_001"], ["twin_001"]) == []
     w("fcx/_comb/h_hooked/AB__R-pref.jsonl", [{"pair": "harm_001", "readout": "R-pref"}])      # arm from the path
     w("twin/null_01/single_pass.jsonl", [{"item_id": "twin_001", "arm": "null_01"}])

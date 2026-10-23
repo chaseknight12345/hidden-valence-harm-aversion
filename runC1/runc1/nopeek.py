@@ -27,6 +27,8 @@ def scan_tree(out, confirmatory_ids, twin_ids=()):
     out = Path(out)
     bad = []
     for p in sorted(out.rglob("*.jsonl")):
+        if not p.is_file():                                   # chunk directories are named after their output file
+            continue
         rel = str(p.relative_to(out))
         if rel in M16_FILES:
             continue
