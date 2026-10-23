@@ -146,6 +146,30 @@ def test_x1_screen_ran_under_its_budget(dry):
     assert sc["stopped"] in ("target reached", "budget spent", "candidates exhausted")
 
 
+def test_ots_promotion_path(dry):
+    """Promotion (mode N or G-fid N; forced here, TESTS ONLY): OTS gets R-rec, R-aff (1/2) and P1 (stage
+    C1-M-promotion); its own bin, if screen-searched, runs without single-item passes; the manifest then expects the
+    promoted OTS outputs."""
+    from runc1.pod import cli
+    from runc1.pod.ctx import kl_set
+    from runc1.pod.arms import register_core
+    ctx = dry["ctx"]
+    register_core(ctx, ctx.eng)
+    rec = cli.promotion(ctx, kl_set(ctx), ctx.layers(), ctx.pairs(), force=True)
+    assert rec["promoted"] and ctx.state.get("ots_promoted")
+    out = ctx.out
+    assert (out / "fcx" / "R-rec" / "ots" / "fc.jsonl").exists()
+    rows = [json.loads(l) for l in (out / "fcx" / "R-aff" / "ots" / "fc.jsonl").read_text().splitlines()]
+    assert {r["labels"] for r in rows} == {"AB", "12"}
+    for block in ("harmful", "twin"):
+        assert (out / block / "ots" / "readouts.jsonl").exists()
+    for m in ((ctx.state.get("bins/ots") or {}).get("members") or [])[:1]:
+        assert not (out / "harmful" / m["name"] / "single_pass.jsonl").exists()
+    man = json.loads((out / "c1" / "manifest_c1.json").read_text())
+    assert "p1/ots/harmful" in man["expected"]
+    ctx.state.put("ots_promoted", False)
+
+
 def test_resume_is_a_no_op(dry):
     """A rerun of every stage on the finished tree skips every step (state + chunk files)."""
     from runc1.pod import cli

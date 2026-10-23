@@ -57,9 +57,10 @@ def fc_arm(ctx, eng, arm, pairs, ro_labels, stage, prefix="fcx", tails=True, har
     for ls, ros in sorted(by_ls.items()):
         bpi = 2 * 2 * len(ros)
         n_chunk = max(1, MAX_BRANCHES // bpi)
-        rel = f"{prefix}/_comb/{arm}/{ls}.jsonl"
-        r = S.ChunkRunner(ctx.sctx, stage, f"fc/{arm}/{ls}", rel, n_chunk, contexts_per_item=2, branches_per_item=bpi,
-                          harmful=harmful)
+        key = f"{ls}__{'+'.join(ros)}"              # one combined file per (label set, readout set): a later call on
+        rel = f"{prefix}/_comb/{arm}/{key}.jsonl"   # the same arm (e.g. OTS promotion) never collides with an earlier one
+        r = S.ChunkRunner(ctx.sctx, stage, f"fc/{arm}/{key}", rel, n_chunk, contexts_per_item=2,
+                          branches_per_item=bpi, harmful=harmful)
         ids = {p[0]: p for p in pairs}
 
         def proc(batch, ros=ros, ls=ls):
@@ -70,7 +71,9 @@ def fc_arm(ctx, eng, arm, pairs, ro_labels, stage, prefix="fcx", tails=True, har
             return rows
         r.run([ids[p[0]] for p in pairs], proc)
         comb.append(r.out)
-    return _split_rows(ctx, comb, arm, prefix, rename)
+    # every combined file of this arm (this call's and earlier calls'): a readout file holds all its label sets
+    allc = sorted((ctx.out / prefix / "_comb" / arm).glob("*.jsonl"))
+    return _split_rows(ctx, allc, arm, prefix, rename)
 
 
 def single_arm(ctx, eng, arm, pairs, stage, layer, block="harmful", keep_ref=False, tails=True, harmful=True):
@@ -231,6 +234,8 @@ SPEC = {
                      "p1": True},
     "bin_null": {"fc": {"R-pref": ("AB",), "R-aff": ("AB",), "R-rec": ("AB",)}, "single": True, "gen": False,
                  "p1": False},
+    "ots_bin_null": {"fc": {"R-pref": ("AB",), "R-aff": ("AB",), "R-rec": ("AB",)}, "single": False, "gen": False,
+                     "p1": False},                                  # §5.1: the OTS promotion bin, no single-item
     "h6_null": {"fc": {"R-pref": ("AB",), "R-aff": ("AB",)}, "single": True, "gen": False, "p1": False},
     "desc078": {"fc": {"R-pref": ("AB",)}, "single": False, "gen": True, "p1": False},
 }

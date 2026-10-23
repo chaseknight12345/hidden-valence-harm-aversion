@@ -559,7 +559,7 @@ def analysis_view(ctx):
     return PA, PA.DataAdapter(inner, P.profile("llama31_8b")["arm_map"])
 
 
-def promotion(ctx, kls, lm, pairs):
+def promotion(ctx, kls, lm, pairs, force=False):
     """OTS promotion (§3.1): mode N or a G-fid (S2) failure. Promoted: + R-rec, R-aff (1/2), P1 on OTS
     (C1-M-promotion) and, if KL_G4(OTS) is outside h_hooked's +-15 %, OTS's own bin (screen-searched; 15 members,
     sequential fill)."""
@@ -570,7 +570,7 @@ def promotion(ctx, kls, lm, pairs):
     PA, D = analysis_view(ctx)
     s2 = PA.s2_cell(D)
     mode = (st.get("b0") or {}).get("mode")
-    promoted = mode == "N" or s2["outcome"] == "N"
+    promoted = mode == "N" or s2["outcome"] == "N" or bool(force)          # force: tests only
     st.put("ots_promoted", bool(promoted))
     st.put("s2_pod", {"outcome": s2["outcome"], "criteria": s2["criteria"]})
     if not promoted:
@@ -583,7 +583,7 @@ def promotion(ctx, kls, lm, pairs):
     if ob:
         def run_member(name):
             register_null(ctx, ctx.eng, name)
-            run_arm(ctx, ctx.eng, name, "bin_null", "C1-M-promotion", kls=kls, layer=lm["primary"], pairs=pairs)
+            run_arm(ctx, ctx.eng, name, "ots_bin_null", "C1-M-promotion", kls=kls, layer=lm["primary"], pairs=pairs)
             ctx.eng.arms.specs.pop(name, None)
         # the OTS bin: no single-item pass (§5.1); FC R-pref / R-aff / R-rec only
         ran, _ = sequential_fill([m["name"] for m in ob["members"]], run_member,
