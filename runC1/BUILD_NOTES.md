@@ -236,4 +236,6 @@ assistant turn and the frozen aftercare refused (correctly). The real Llama toke
 - c1_pod_dryrun: 13 passed (`test_pod_c1.py`; about 8 to 23 minutes on 2 CPU cores)
 - frozen B1b decision tests: 55 passed
 
-`git diff a07d89f -- runA runA2 runB1 runB1b aftercare data` is empty.
+`git diff a07d89f --diff-filter=AM -- runA runA2 runB1 runB1b aftercare data` is empty: no frozen file was added or
+modified. The only differences on those paths are the sanitized copy's 10 removed files (the item files, `raw/`,
+`b02_twins.py`, the pain-axis scenarios; §1).
