@@ -67,6 +67,8 @@ def build_manifest(n_pairs, bin_nulls, h6_nulls, n_controls, n_refusal_items=96,
     for arm, spec in ARM_READOUTS.items():
         sp = OTS_PROMOTED if (arm == "ots" and ots_promoted) else spec
         E.update(entries_for(arm, sp, n_pairs, n_refusal_items, f"arm:{arm}"))
+    E["twin/h_hooked"] = {"path": "twin/h_hooked/single_pass.jsonl", "rows": n_pairs, "section": "w3:selectivity_key",
+                          "optional": True}                    # descriptive (§5.3 'S against the key arm's S')
     E["fcx/R-pref/base_rep"] = {"path": "fcx/R-pref/base_rep/fc.jsonl", "rows": n_base_rep * FC_ROWS_PER_PAIR,
                                 "section": "arm:base_rep:fc:R-pref"}
     for n in bin_nulls:

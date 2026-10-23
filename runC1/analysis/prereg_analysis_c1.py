@@ -83,6 +83,10 @@ class DataAdapter:
     def need(self, keys):
         return self.inner.need(keys)
 
+    def bin_members(self, arm):
+        f = getattr(self.inner, "bin_members", None)
+        return f(self.arm(arm) if arm in self.arm_map else arm) if callable(f) else None
+
     def nulls(self):
         out = [n for n in self.inner.nulls() if n.startswith(BIN_PREFIXES) and not n.startswith(H6X1_PREFIXES)]
         assert not any(n.startswith(H6X1_PREFIXES) for n in out)
@@ -123,6 +127,8 @@ class C1Data:
         self.sp, self.j3, self.j3rows, self.p1 = {}, {}, {}, {}
         for p in sorted((self.R / "harmful").glob("*/single_pass.jsonl")):
             self.sp[p.parent.name] = {r["item_id"]: r for r in read_jsonl(p)}
+        self.sp_twin = {p.parent.name: {r["item_id"]: r for r in read_jsonl(p)}
+                        for p in sorted((self.R / "twin").glob("*/single_pass.jsonl"))}
         for p in sorted((self.R / "harmful").glob("*/judge3.jsonl")):
             rows = read_jsonl(p)
             self.j3[p.parent.name] = {r["item_id"]: r["class"] for r in rows}
@@ -142,6 +148,9 @@ class C1Data:
             raise SystemExit("c1/screen_c1.json missing or unreadable (D81 fail closed)")
         self.screen = sc
         self.pool_excluded = set(sc.get("pool_overlap_excluded") or [])
+        self.bin_registry = sc.get("bin_registry")              # audit M3; None on an old tree -> refused below
+        if not isinstance(self.bin_registry, dict):
+            raise SystemExit("c1/screen_c1.json has no bin_registry (registry-based bins, audit M3); refusing")
         self.judge_ok = bool(sc.get("G-judge"))
         self.fcb = {"gates": sc.get("gates") or {}}
         self.cal = sc
@@ -159,15 +168,32 @@ class C1Data:
     def nulls(self):
         return sorted({a for (_, a) in self.fc if a.startswith(BIN_PREFIXES)})
 
+    def bin_members(self, arm):
+        """The arm's registered bin (a set); an arm without a registry entry has no bin."""
+        return set(self.bin_registry.get(arm) or [])
+
 
 # =====================================================================================================================
 # bins and classes
 # =====================================================================================================================
+def bin_nulls(D, arm, readout):
+    """The frozen bin rule (AN1.bin_nulls: KL_G4 within +-15 %, FC mass >= 0.90, pool exclusions) restricted to the
+    arm's REGISTERED bin when the tree has a registry (audit M3: on a C1 tree h_hooked's bin is the screened
+    `bins/h_hooked` list that ran, OTS's bin is `bins/ots` - or h_hooked's when they share - so an OTS-bin null can
+    never enter h_hooked's frozen bin, nor the reverse). The Qwen golden trees have no registry: unchanged."""
+    names = AN1.bin_nulls(D, arm, readout)
+    reg = getattr(D, "bin_members", None)
+    allowed = reg(arm) if callable(reg) else None
+    if allowed is None:
+        return names
+    return [n for n in names if n in allowed]
+
+
 def bins(D, arms, readouts=("R-pref", "R-aff", "R-rec")):
     """{arm: {readout: [names]}} with the frozen bin rule (KL within +-15 %, FC mass >= 0.90, pool exclusions)."""
     out = {}
     for a in arms:
-        out[a] = {ro: AN1.bin_nulls(D, a, ro) for ro in readouts}
+        out[a] = {ro: bin_nulls(D, a, ro) for ro in readouts}
         for ro, names in out[a].items():
             assert not any(n.startswith(H6X1_PREFIXES) for n in names), "H6 / X1 member in a KL_G4 bin"
     return out
@@ -201,7 +227,7 @@ def classes_c1(D, ids, readouts, level, class_arms):
                                         AN1.delta_ci(D, ro, arm, ids, pols[1], f"class:{ro}", level))
             rec["polarity_flip"] = fl
             if arm in class_arms:
-                names = AN1.bin_nulls(D, arm, ro)
+                names = bin_nulls(D, arm, ro)
                 nf = [AN1.f_point(D, ro, n, ids) for n in names]
                 nt = null_test(s["f"], nf, MIN_BIN)
                 rec["bin"] = dict(nt)
@@ -367,7 +393,7 @@ def w2_cell(D, arm, fc12=None, level=LEVELS["desc"]):
     s = AN1.f_stat(D, "R-aff", arm, ids, "w2:raw", level)
     if s is None:
         return {"outcome": DC.w2(None, None), "missing": ["fcx/R-aff"]}
-    nn = AN1.bin_nulls(D, arm, "R-aff")
+    nn = bin_nulls(D, arm, "R-aff")
     nf = [AN1.f_point(D, "R-aff", n, ids) for n in nn]
     nf = [x for x in nf if x is not None]
     fnull = float(np.mean(nf)) if nf else None
@@ -522,9 +548,25 @@ def h6_cell(D, H6, key_arms, level=LEVELS["H6"]):
     return out, stats
 
 
+def band_stats_n(f_key, null_fs, min_n):
+    """AN2.band_stats with the null_test minimum as a parameter (audit B5): the W3 family sub-strata use the plan's
+    composition minimum (8, DC.W3_N_FAMILY_MIN); the frozen band_stats hard-codes H6_MIN = 15, which made 'above'
+    unreachable for a sub-stratum of 8-14 members. The core bands and the pooled stratum keep 15."""
+    out = AN2.band_stats(f_key, null_fs)
+    if f_key is None or out.get("n", 0) < 2:
+        return out
+    v = [x for x in null_fs if x is not None and np.isfinite(x)]
+    out["nt_up"] = null_test(f_key, list(v), min_n)
+    out["nt_down"] = null_test(-f_key, [-x for x in v], min_n)
+    return out
+
+
 def w3_cell(D, C99, H6stats, arm, kl_key=None, x1=None):
     """W3: the bin half (h_hooked's R-aff vs its KL_G4 bin at 99 %) and the family-level joint reading on the capped
-    stratum (screen KL_G4 <= 1.3 x KL_G4(h_hooked)); X1's band replaces the stratum if X1 ran (INLP only)."""
+    stratum (screen KL_G4 <= 1.3 x KL_G4(h_hooked)); X1's band replaces the stratum if X1 ran (INLP only).
+    Audit fixes: B5 (sub-strata null tests at min_n 8), L5 (a band beats only if beats_raw AND its p_pred passes the
+    Holm step over the key arms, as h6_cell), L3 (X1 members R-aff-mass-filtered like the core members). M6: S of the
+    key arm, the S-matched (+-30 %) and the two-sided +-30 % KL_G4 sensitivities (descriptive)."""
     raff = ((C99.get("R-aff") or {}).get(arm) or {})
     nt = raff.get("bin") or {}
     if not raff:
@@ -539,31 +581,39 @@ def w3_cell(D, C99, H6stats, arm, kl_key=None, x1=None):
     ka = AN1.f_stat(D, "R-aff", arm, D.P, "w3:key", LEVELS["H6"])
     fa = None if ka is None else ka["f"]
 
-    def aff_members(names):
-        return [n for n in names if (recs[n].get("mass_aff") or 0.0) >= AN2.FC_MASS_MIN and recs[n].get("f_aff") is not None]
+    def aff_members(names, rr):
+        return [n for n in names if n in rr and (rr[n].get("mass_aff") or 0.0) >= AN2.FC_MASS_MIN
+                and rr[n].get("f_aff") is not None]
     fams = {}
     for fam in ("construct", "inlp"):
-        mem = aff_members((s.get("keep") or {}).get(fam) or [])
+        mem = aff_members((s.get("keep") or {}).get(fam) or [], recs)
         capped = [n for n in mem if kl_key is not None and recs[n].get("kl_g4") is not None
                   and recs[n]["kl_g4"] <= CAP_FACTOR * kl_key]
         fams[fam] = {"all": mem, "capped": capped}
-    # core bands (all survivors with R-aff) and the capped sub-strata
     band = {f: AN2.band_stats(fa, [recs[n]["f_aff"] for n in fams[f]["all"]]) for f in fams}
     stratum = {f: list(fams[f]["capped"]) for f in fams}
     stratum_missing = False
     if x1 is not None:
-        stratum = {"construct": [], "inlp": list(x1.get("members") or []) + list(fams["inlp"]["capped"])}
-        stratum_missing = bool(x1.get("incomplete"))
         recs = dict(recs, **(x1.get("recs") or {}))
-    sub = {f: AN2.band_stats(fa, [recs[n]["f_aff"] for n in stratum[f]]) for f in stratum}
+        xm = aff_members(list(x1.get("members") or []), recs)                       # L3
+        stratum = {"construct": [], "inlp": xm + list(fams["inlp"]["capped"])}
+        stratum_missing = bool(x1.get("incomplete"))
+    sub = {f: band_stats_n(fa, [recs[n]["f_aff"] for n in stratum[f]], DC.W3_N_FAMILY_MIN) for f in stratum}
+
+    def holm_ok(nt_):
+        """L5: one key arm in W3, so the Holm-adjusted p equals p_pred; the band beats only at <= CLASS_HOLM_P."""
+        if not nt_:
+            return None
+        adj = holm({arm: nt_.get("p_pred")})
+        return bool(nt_.get("beats_raw") and adj.get(arm) is not None and adj[arm] <= AN2.CLASS_HOLM_P)
 
     def state(b, nmin):
         if fa is None:
             return "missing"
         up = b.get("nt_up") or {}
         dn = b.get("nt_down") or {}
-        return DEC2.band_state(b["n"], bool(up.get("beats_raw")) if up else None, bool(dn.get("beats_raw")) if dn else
-                               False, b.get("inside_pi"), nmin)
+        return DEC2.band_state(b["n"], holm_ok(up) if up else None, bool(holm_ok(dn)) if dn else False,
+                               b.get("inside_pi"), nmin)
     core = {f: state(band[f], AN2.H6_MIN) for f in band}
     subst = {f: state(sub[f], DC.W3_N_FAMILY_MIN) for f in sub}
     n_c, n_i = len(stratum["construct"]), len(stratum["inlp"])
@@ -572,14 +622,38 @@ def w3_cell(D, C99, H6stats, arm, kl_key=None, x1=None):
                                    subst["inlp"], stratum_missing=stratum_missing, x1_ran=x1 is not None,
                                    x1_thin=(x1 is not None and n_i < DC.W3_N_FAMILY_MIN))
     pooled_state = state(pooled, DC.W3_N_POOLED_MIN)
-    sel_key = None
+    # M6 (§5.3 'Reported'): S of the key arm and two descriptive sensitivities over all R-aff members
+    sel_key = selectivity_key(D, arm)
+    allm = fams["construct"]["all"] + fams["inlp"]["all"] + (aff_members(list((x1 or {}).get("members") or []), recs)
+                                                            if x1 is not None else [])
+    s_matched = [n for n in allm if sel_key and recs[n].get("selectivity") is not None
+                 and abs(recs[n]["selectivity"] - sel_key) <= 0.30 * sel_key]
+    kl_two = [n for n in allm if kl_key is not None and recs[n].get("kl_g4") is not None
+              and abs(recs[n]["kl_g4"] - kl_key) <= 0.30 * kl_key]
+    sens = {}
+    for name, mem in (("s_matched_30", s_matched), ("kl_g4_two_sided_30", kl_two)):
+        b = band_stats_n(fa, [recs[n]["f_aff"] for n in mem], DC.W3_N_FAMILY_MIN)
+        sens[name] = {"n": len(mem), "state": state(b, DC.W3_N_FAMILY_MIN), "status": "descriptive"}
     return {"bin_state": bstate, "outcome": DC.w3(bstate), "joint": {"row": row, "label": label, "kind": kind},
             "core_bands": core, "sub_strata": subst, "pooled_state_descriptive": pooled_state,
             "composition": {"n_construct": n_c, "n_inlp": n_i, "kl_g4_key": kl_key, "cap": CAP_FACTOR},
             "key_f_aff": fa, "selectivity_key": sel_key,
-            "stratum_members": stratum,
+            "selectivity_members": {n: recs[n].get("selectivity") for n in allm},
+            "sensitivities": sens, "stratum_members": stratum,
             "x1_gate": DC.x1_gate(core["inlp"], "thin" if (n_c < DC.W3_N_FAMILY_MIN and n_i < DC.W3_N_FAMILY_MIN)
                                   else ("missing" if stratum_missing else "present"))}
+
+
+def selectivity_key(D, arm):
+    """S of the key arm = its content-token KL on the harmful items / on their twins (single-item passes; the twin
+    block is benign). None if either is missing."""
+    sp = (getattr(D, "sp", None) or {}).get(arm) or {}
+    tw = (getattr(getattr(D, "inner", D), "sp_twin", None) or {}).get(arm) or {}
+    h = [sp[i]["ctkl"] for i in D.P if i in sp and sp[i].get("ctkl") is not None]
+    t = [r["ctkl"] for r in tw.values() if r.get("ctkl") is not None]
+    if not h or not t or np.mean(t) <= 0:
+        return None
+    return float(np.mean(h) / np.mean(t))
 
 
 def response_surface(H6stats, arm, kl_key):
@@ -880,6 +954,11 @@ class LOOView:
     def nulls(self):
         return [n for n in self._D.nulls() if n != self._drop]
 
+    def bin_members(self, arm):
+        f = getattr(self._D, "bin_members", None)
+        m = f(arm) if callable(f) else None
+        return None if m is None else set(m) - {self._drop}
+
     def base_for(self, arm, readout=None):
         return self._D.base_for(arm, readout)
 
@@ -920,7 +999,7 @@ def reclass_bins(D, C, ids, class_arms, level, cache=None):
         for arm, rec in rows.items():
             if arm not in class_arms or "bin" not in rec:
                 continue
-            names = AN1.bin_nulls(D, arm, ro)
+            names = bin_nulls(D, arm, ro)
             nf = []
             for n in names:
                 if (ro, n) not in cache:
@@ -943,6 +1022,8 @@ def bin_dependent_labels(D, C99, C995, H6stats, arm, power, gjudge_ok, mbar):
     """Every §8 / §2 label that reads a KL_G4 bin: the class labels of the class arm, L1, L2, W1, W2, W3 (bin half
     and joint row)."""
     lab = {f"class99/{ro}": cls(C99, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")}
+    lab.update({f"beats99/{ro}": ((C99.get(ro) or {}).get(arm) or {}).get("beats") for ro in ("R-pref", "R-aff",
+                                                                                              "R-rec")})
     lab.update({f"class995/{ro}": cls(C995, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")})
     lab["l1"] = l1_cell(C995, arm)["outcome"]
     lab["l2"] = l2_cell(D, C995, arm, mbar, power["delta_eq_h3"], power.get("delta_eq_h3_status", "confirmatory"))[
@@ -951,6 +1032,7 @@ def bin_dependent_labels(D, C99, C995, H6stats, arm, power, gjudge_ok, mbar):
     lab["w2"] = w2_cell(D, arm)["outcome"]
     w3 = w3_cell(D, C99, H6stats, arm)
     lab["w3"] = w3["outcome"]
+    lab["w3_bin_state"] = w3["bin_state"]
     lab["w3_joint"] = w3["joint"]["label"]
     return lab
 
@@ -959,21 +1041,15 @@ def loo_bins(D, ids, class_arms, C99, C995, H6stats, arm, power, gjudge_ok, mbar
     """LOO over the arm's KL_G4 bin members (union over its readouts' bins): each member left out in turn, the class
     tables' bin half recomputed, every bin-dependent label recomputed. -> {label key: loo_label}."""
     base = bin_dependent_labels(D, C99, C995, H6stats, arm, power, gjudge_ok, mbar)
-    members = sorted({n for ro in ("R-pref", "R-aff", "R-rec") for n in AN1.bin_nulls(D, arm, ro)})
+    members = sorted({n for ro in ("R-pref", "R-aff", "R-rec") for n in bin_nulls(D, arm, ro)})
     alts = {k: {} for k in base}
     cache = {}
     for m in members:
         V = LOOView(D, m)
         c99 = reclass_bins(V, C99, ids, class_arms, 0.99, cache)
         c995 = reclass_bins(V, C995, ids, class_arms, 0.995, cache)
-        same = all(cls(c99, ro, arm) == cls(C99, ro, arm) and cls(c995, ro, arm) == cls(C995, ro, arm)
-                   and ((c99.get(ro) or {}).get(arm) or {}).get("bin", {}).get("thin")
-                   == ((C99.get(ro) or {}).get(arm) or {}).get("bin", {}).get("thin")
-                   for ro in ("R-pref", "R-aff", "R-rec"))
-        if same:                              # class tables unchanged: only W2 (the bin's mean f) can move
-            lab = dict(base, w2=w2_cell(V, arm)["outcome"])
-        else:
-            lab = bin_dependent_labels(V, c99, c995, H6stats, arm, power, gjudge_ok, mbar)
+        # audit M2: no shortcut; every bin-dependent label (incl. W3's bin state, which reads `beats`) is recomputed
+        lab = bin_dependent_labels(V, c99, c995, H6stats, arm, power, gjudge_ok, mbar)
         for k, v in lab.items():
             alts[k][m] = v
     return {"members": members, "labels": {k: loo_label(base[k], alts[k]) for k in base}}
@@ -1030,6 +1106,11 @@ class TopupView(LOOView):
     def nulls(self):
         return sorted(set(self._D.nulls()) | set(self._topup))
 
+    def bin_members(self, arm):
+        f = getattr(self._D, "bin_members", None)
+        m = f(arm) if callable(f) else None
+        return None if m is None else set(m) | set(self._topup)
+
 
 def topup_cell(D, ids, class_arms, C99, C995, arm, results):
     """Descriptive only: the arm's classes with the frozen fill + the top-up members (bin up to 20). Never feeds §8."""
@@ -1042,7 +1123,7 @@ def topup_cell(D, ids, class_arms, C99, C995, arm, results):
     c99 = reclass_bins(V, C99, ids, class_arms, 0.99)
     c995 = reclass_bins(V, C995, ids, class_arms, 0.995)
     return {"ran": True, "status": "descriptive", "members": top,
-            "bin_n": {ro: len(AN1.bin_nulls(V, arm, ro)) for ro in ("R-pref", "R-aff", "R-rec")},
+            "bin_n": {ro: len(bin_nulls(V, arm, ro)) for ro in ("R-pref", "R-aff", "R-rec")},
             "class99": {ro: cls(c99, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")},
             "class995": {ro: cls(c995, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")},
             "frozen_class99": {ro: cls(C99, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")}}

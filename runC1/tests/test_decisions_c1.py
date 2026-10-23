@@ -240,7 +240,7 @@ def test_verdict_all_625():
 
 
 # ---------------------------------------------------------------- w3_joint per family (incl. missing, inside both)
-FAM = ("above", "inside", "between", "below", "thin")
+FAM = ("above", "inside", "between", "below", "thin", "missing")
 
 
 def test_w3_joint_enumerated():
@@ -260,7 +260,7 @@ def test_w3_joint_enumerated():
                                         seen.add(row)
                                         ecs = cs if nc >= 8 else "thin"
                                         eis = is_ if ni >= 8 else "thin"
-                                        if bs in ("thin", "missing") or sm:
+                                        if bs in ("thin", "missing") or sm or "missing" in (ecs, eis):
                                             assert row == 0
                                         elif bs != "above":
                                             assert row == 1
@@ -286,6 +286,9 @@ def test_w3_inside_both_and_labels():
     assert DC.w3_joint("above", "above", "between", 8, 8, "between", "between")[0] == 9
     # the 'missing' stratum -> NA
     assert DC.w3_joint("above", "above", "above", 8, 8, "above", "above", stratum_missing=True)[0] == 0
+    # audit L4: a sub-stratum 'missing' with n >= 8 -> NA (row 0), never row 9
+    assert DC.w3_joint("above", "above", "between", 8, 8, "missing", "between")[0] == 0
+    assert DC.w3_joint("above", "above", "between", 3, 8, "missing", "between")[0] != 0      # n < 8 reads thin
     # both thin and X1 not run -> unresolved
     assert DC.w3_joint("above", "inside", "between", 2, 3, "thin", "thin")[0] == 8
 

@@ -190,6 +190,8 @@ def build_tree(root, model_dir, n_controls=16):
     gj = JC.gjudge(classes, marker_mem["base"])
     (out / "c1").mkdir(parents=True, exist_ok=True)
     (out / "c1" / "screen_c1.json").write_text(json.dumps({
+        "bin_registry": {"h_hooked": [f"null{i:03d}" for i in range(1, N_BIN + 1)],
+                         "ots": [f"null{i:03d}" for i in range(1, N_BIN + 1)]},
         "gates": {"G-rec": True, "G-aff": True, "G-pref": True}, "G-judge": gj["pass"], "gjudge": gj,
         "pool_overlap_excluded": [], "dose": {"guard_ok": True, "alphas": [0.5, 0.8]}, "b0_mode": "G-unit",
         "m16": m16, "m16_sha256": m16_sha}))

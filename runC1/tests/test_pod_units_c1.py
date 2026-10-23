@@ -360,3 +360,82 @@ def test_residency_keeps_only_the_named_models_and_loads_lazily():
     assert r.on_gpu == {"base"} and base.where == "cuda:0"
     r.drop("judge")
     assert "judge" not in r.objs
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# audit B5 / L5 / L3 / M2 / M3 (analysis inputs)
+# ---------------------------------------------------------------------------------------------------------------------
+def _w3_inputs(n_inlp, f_key_aff=0.9, seed=3):
+    """A fake tree: h_hooked's R-aff f ~ f_key_aff; n_inlp capped INLP members with f_aff ~ 0.1 (far below)."""
+    import numpy as np
+    D = FakeD(15, f_arm=f_key_aff)
+    rng = np.random.default_rng(seed)
+    recs = {f"h6i_hh_{k:02d}": {"f_aff": float(rng.normal(0.1, 0.02)), "mass_aff": 1.0, "kl_g4": 1.0,
+                                "selectivity": 2.0} for k in range(1, n_inlp + 1)}
+    con = {f"h6c_hh_{k:02d}": {"f_aff": float(rng.normal(f_key_aff, 0.05)), "mass_aff": 1.0, "kl_g4": 5.0,
+                               "selectivity": 1.0} for k in range(1, 16)}          # uncapped; the key arm inside
+    recs.update(con)
+    H6stats = {"h_hooked": {"keep": {"construct": sorted(con), "inlp": sorted(k for k in recs if k.startswith("h6i"))},
+                            "recs": recs}}
+    C99 = {"R-aff": {"h_hooked": {"bin": {"thin": False}, "beats": True, "class": "E"}}}
+    return D, H6stats, C99
+
+
+def test_w3_family_substratum_far_above_reads_above_at_n10():
+    """B5: with 10 capped INLP members and the key arm far above them, the sub-stratum reads 'above' (the frozen
+    band_stats' min_n 15 made it 'between'), and the joint reading reaches row 6 / 7, not row 9."""
+    import prereg_analysis_c1 as PA
+    import prereg_analysis_b1b2 as AN2
+    import decisions_b1b2 as DEC2
+    import numpy as np
+    vals = list(np.random.default_rng(1).normal(0.1, 0.02, 10))
+    old = AN2.band_stats(0.9, vals)
+    assert DEC2.band_state(old["n"], old["nt_up"]["beats_raw"], False, old["inside_pi"], 8) == "between"
+    new = PA.band_stats_n(0.9, vals, 8)
+    assert DEC2.band_state(new["n"], new["nt_up"]["beats_raw"], False, new["inside_pi"], 8) == "above"
+    D, H6stats, C99 = _w3_inputs(10)
+    w = PA.w3_cell(D, C99, H6stats, "h_hooked", kl_key=1.0)
+    assert w["sub_strata"]["inlp"] == "above" and w["composition"]["n_inlp"] == 10
+    assert w["core_bands"]["construct"] == "inside"
+    assert w["joint"]["row"] == 6, w["joint"]
+    assert w["sensitivities"]["kl_g4_two_sided_30"]["n"] == 10
+
+
+def test_w3_x1_members_are_raff_mass_filtered():
+    """L3: an X1 member below the R-aff mass floor never enters the stratum."""
+    import prereg_analysis_c1 as PA
+    D, H6stats, C99 = _w3_inputs(0)
+    xr = {f"x1_{k:02d}": {"f_aff": 0.1, "mass_aff": 1.0 if k > 1 else 0.5, "kl_g4": 1.0} for k in range(1, 10)}
+    w = PA.w3_cell(D, C99, H6stats, "h_hooked", kl_key=1.0, x1={"members": sorted(xr), "recs": xr})
+    assert "x1_01" not in w["stratum_members"]["inlp"] and len(w["stratum_members"]["inlp"]) == 8
+
+
+def test_bins_are_registry_based():
+    """M3: an in-window null outside the arm's registered bin never enters it (OTS-bin nulls vs h_hooked's bin)."""
+    import prereg_analysis_c1 as PA
+    D = FakeD(16)
+    assert len(PA.bin_nulls(D, "h_hooked", "R-aff")) == 16             # no registry (the Qwen golden trees)
+    D.bin_members = lambda arm: {f"null_{k:02d}" for k in range(1, 16)} if arm == "h_hooked" else set()
+    assert len(PA.bin_nulls(D, "h_hooked", "R-aff")) == 15
+    assert PA.bin_nulls(D, "ots", "R-aff") == []
+    V = PA.LOOView(D, "null_03")
+    assert "null_03" not in V.bin_members("h_hooked") and len(PA.bin_nulls(V, "h_hooked", "R-aff")) == 14
+
+
+def test_loo_compares_beats_not_just_class(monkeypatch):
+    """M2: a deletion that flips the bin test's `beats` while the class stays I is a flip of W3's bin state."""
+    import prereg_analysis_c1 as PA
+    D = FakeD(18, f_arm=0.25, seed=5)
+    D.fc[("R-aff", "null_18")] = {i: {"M": 2.0 * (1 - 0.9), "mass": 1.0} for i in D.P}   # one outlier above f
+    C = {"R-aff": {"h_hooked": {"f": PA.AN1.f_point(D, "R-aff", "h_hooked", D.P), "ci": [0.10, 0.40],
+                                "polarity_flip": False, "bin": {}, "bin_n": 0}}}
+    C0 = PA.reclass_bins(D, C, D.P, ("h_hooked",), 0.99)
+    C1 = PA.reclass_bins(PA.LOOView(D, "null_18"), C0, D.P, ("h_hooked",), 0.99)
+    a, b = C0["R-aff"]["h_hooked"], C1["R-aff"]["h_hooked"]
+    assert a["class"] == b["class"] == "I" and a["beats"] is False and b["beats"] is True
+    for f in ("l1_cell", "l2_cell", "w1_cell", "w2_cell"):
+        monkeypatch.setattr(PA, f, lambda *x, **k: {"outcome": "R"})
+    lab0 = PA.bin_dependent_labels(D, C0, C0, {}, "h_hooked", {"delta_eq_h3": 1.5}, True, 20.0)
+    lab1 = PA.bin_dependent_labels(D, C1, C1, {}, "h_hooked", {"delta_eq_h3": 1.5}, True, 20.0)
+    assert lab0["w3_bin_state"] == "not above" and lab1["w3_bin_state"] == "above"
+    assert PA.loo_label(lab0["w3_bin_state"], {"null_18": lab1["w3_bin_state"]})["fragile"]

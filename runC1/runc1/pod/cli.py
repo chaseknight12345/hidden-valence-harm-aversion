@@ -445,7 +445,10 @@ def write_screen_summary(ctx):
     st = ctx.state
     b0 = st.get("b0") or {}
     gj = st.get("gjudge") or {}
-    rec = {"gates": st.get("fc_base_gates") or {}, "G-judge": bool(gj.get("pass")), "gjudge": gj,
+    hb = [m["name"] for m in (st.get("bins/h_hooked") or {}).get("members") or []]
+    ob = [m["name"] for m in (st.get("bins/ots") or {}).get("members") or []]
+    rec = {"bin_registry": {"h_hooked": hb, "ots": ob if st.get("bins/ots") else hb},      # audit M3
+           "gates": st.get("fc_base_gates") or {}, "G-judge": bool(gj.get("pass")), "gjudge": gj,
            "pool_overlap_excluded": st.get("pool_overlap_excluded") or [], "dose": st.get("dose") or {},
            "b0_mode": b0.get("mode"), "m16": st.get("m16"), "m16_sha256": st.get("m16_sha256"),
            "rhat": {k: v for k, v in (st.get("rhat") or {}).items() if k != "refusal_tokens"},

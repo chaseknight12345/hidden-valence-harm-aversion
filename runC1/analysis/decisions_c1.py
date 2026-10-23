@@ -368,7 +368,8 @@ def sub_stratum_state(n, beats_up, inside_pi, beats_down=False):
 def w3_joint(bin_state, construct_band, inlp_band, n_construct, n_inlp, construct_sub, inlp_sub,
              stratum_missing=False, x1_ran=False, x1_thin=False):
     """-> (row, label, outcome-class) of the W3 joint reading. Rows in order (first match):
-    0 bin missing or thin, or the stratum 'missing' (X1 ran, outputs incomplete) -> NA;
+    0 bin missing or thin, or the stratum 'missing' (X1 ran, outputs incomplete), or a family sub-stratum 'missing'
+      with n >= 8 (audit L4, F6's missing -> NA) -> NA;
     1 bin not above;
     2 construct band above AND INLP band above AND neither sub-stratum inside;
     'both' (§13.4a) both sub-strata inside -> 'inside both: (a) and (c) not separable' (inconclusive; neither (a) nor
@@ -387,8 +388,8 @@ def w3_joint(bin_state, construct_band, inlp_band, n_construct, n_inlp, construc
     ni = n_inlp or 0
     cs = construct_sub if nc >= W3_N_FAMILY_MIN else "thin"
     is_ = inlp_sub if ni >= W3_N_FAMILY_MIN else "thin"
-    if bs in ("missing", "thin", None) or stratum_missing:
-        return 0, W3_LABELS[0], "NA"
+    if bs in ("missing", "thin", None) or stratum_missing or "missing" in (cs, is_):
+        return 0, W3_LABELS[0], "NA"            # audit L4: a sub-stratum 'missing' (n >= 8, a test input absent) -> NA
     if bs != "above":
         return 1, W3_LABELS[1], "N"
     if construct_band == "above" and inlp_band == "above" and cs != "inside" and is_ != "inside":
