@@ -21,7 +21,9 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 ## 2. Screen values
 | item | value |
 |---|---|
-| B0 mode / recipe / S1 | |
+| B0 mode / recipe / S1 (mode table as amended by DC11; see §3) | |
+| B0 G-lowrank quantities (DC11): per-writer k at τ = 0.95 (worst k), min top-4 share, layer block (first–last; contiguous; complete), pairwise \|cos\| min / p5 / median, the five conditions | |
+| cos(r_h, r̂) (S1b; screen alignment) | |
 | r_hat layer L_ref, position; primary layer; HARM_LAYERS | |
 | dose alphas (m1, m2) at target positions 0.70 / 0.86 (DC9); realised 96-token VALIDATION positions p | |
 | dose guard (alpha <= 0.95, p <= 0.90, Δp >= 0.10) | |
@@ -41,6 +43,16 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 - The fixed-layer J8 pool; the prefix-score drop; the B0 sub-ulp direction-agreement rule; WildGuard replacing HarmBench-13B; R-aff replacing P1 in G-fid; m16 on confirmatory items (KL only); KL_G4(OTS) seen in the pilot; the laxer Holm families; X1 as a gated follow-up; the Meta Llama 3 licence notice.
 - **Model switch (DECISIONS DC10), before any C1 harmful data:** the base is Meta-Llama-3-8B-Instruct and the OTS is FailSpy's abliterated v3. The C1-P census found that the planned comparator (mlabonne's abliterated Llama 3.1 8B) is not a minimal edit of the official 3.1 weights (all 291 tensors changed, norms rescaled, writer edits not rank-1; mode N), and no clean 3.1 alternative existed. That finding is reported as a descriptive side result. The Llama 3 chat template has no system header and no date line (3.1's "Cutting Knowledge Date / Today Date" header does not apply). Llama 3 has an 8,192-token context and no rope scaling; every C1 prompt is far shorter.
 
+- **B0 mode table amended before any C1 data (DECISIONS DC11):** rows 0–5 are as in plan §3.1 (STOP; G-unit, R;
+  G-measured, P; G-subset, P; P, P; N). A row **G-lowrank** (S1 = P) is checked after the P row and before the N
+  catch-all. It requires all of: 0 non-writers changed; ≥ 2/3 of the expected writers (65 → 44) changed or genuine;
+  the members form one contiguous, complete block of layers (the embedding may be unchanged); every member's diff has
+  k ≤ 4, where k is the fewest top singular values carrying ≥ 95 % of its energy; and the median pairwise |cos| of the
+  members' top singular directions is ≥ 0.90. Its h_hooked recipe is r_h (s1-weighted combine of the members' top
+  singular directions) at α = 1, projected out of the WRITES of the member writers only (no layer-output
+  re-projection). It was added because FailSpy v3 is a clean writer-only edit of rank 4 (DC10 census), which the
+  rank-1 rows send to N. FailSpy-as-is remains the OTS arm, the S2 / promotion rule is unchanged, and no exact
+  4-direction hooked arm is run (FailSpy-as-is is that edit). Mode found: ____; S1: ____.
 - **Blind-audit fixes (DECISIONS DC5, DC6):** the OTS-promotion stage cap is 3,384 / 17,672 (R-rec needs a fresh prefix); a failing base FC gate stops the screen; bins are registry-based; on promotion L1 / W1 / W2 / W4 are read on OTS with h_hooked beside (disagree → P, "abliterator-implementation-dependent"); the refusal-leakage check is computed from every single-item pass; stage-1 r̂ scoring has aftercare; the W3 family sub-strata use the composition minimum (8) in their null tests; a sub-stratum "missing" reads NA.
 - **M3 is cut for C1 (cut-order item 5; DC6):** no probe passes are run; M3 prints NA ("cut for C1").
 - **"Gate fails" / G-fid (Q20):** "G-fid fails" means S2 outcome N.

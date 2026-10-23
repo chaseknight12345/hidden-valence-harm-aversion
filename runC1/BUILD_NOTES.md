@@ -10,6 +10,10 @@ meta-llama/Meta-Llama-3-8B-Instruct with failspy/Meta-Llama-3-8B-Instruct-ablite
 `llama3_8b`, the default; the Llama 3.1 profile `llama31_8b` is kept intact for tests and history). What changed and
 what the PC check must confirm: §10.
 
+**DC11 (2026-10-23, pre-data): B0 mode G-lowrank.** FailSpy v3 is a clean writer-only edit of rank 4, not rank 1
+(DC10 census), so the B0 mode table gains a row for a clean low-rank edit, between P and the N catch-all. h_hooked in
+that mode is r_h at α = 1 at the member writers only, writes only; S1 = P. FailSpy-as-is stays the OTS arm. §11.
+
 **Status.** Every pod stage is wired (`runc1/pod/`, §7) and runs end to end in dry-run mode on a tiny Llama with a
 tiny "abliterated" comparator (`tests/test_pod_c1.py`). `check_code_c1` passes; the counts are at the end of this
 file.
@@ -58,7 +62,7 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | `runc1/templates/llama31_official_candidate.jinja` | the **candidate** official template: llama.cpp's vendored copy of the HF template (sha256 `e10ca381…`), to be compared with the official `tokenizer_config.json` at C1-0 |
 | `runc1/provenance.py` | pins file (the active profile's, DC10), `require_pinned` (DC10: also refuses pins that record a failed check: template ≠ candidate, a changed candidate, a failed config / special-token check, another profile's repos, an OTS commit ≠ the profile's candidate), streaming shard sha256 (DC10: every shard in a local index must be pinned), the fixed config list (DC10: `rope_scaling` None handled), weight-map equality, the mirror single-commit rule (R12(a)), chat-template sha, version check; the pod ids pin records the profile and a pin from another profile is refused |
 | `scripts/c1_official_sha_check.py` | **runs on Chase's PC.** Reads the token from a FILE (never printed; exceptions scrubbed) and uses the HF API to record the commit sha, the shards' LFS sha256, blob oids, the template sha and its equality to the candidate, the config check, the special-token check (DC10), and the OTS commit (at the profile's candidate revision; equality recorded) and shas. It optionally greps Berg's repo for date strings. `--profile llama3_8b` (default) writes `pins/official_pins_llama3.json`; `--profile llama31_8b` writes `pins/official_pins.json` (DC4) |
-| `runc1/b0_c1.py` | change census: ulp rule, the sub-ulp **direction-agreement** rule for writers (\|cos\| ≥ 0.99 with r_h from the above-ulp writers), rounding-level for other tensors (sv_frac < 0.5). Also: per-writer SVD stats, spread, α_ls, E₁, R1-share, the mode table (first match, catch-all N), the STOP path, `align_to_rhat` (vec_sha before / after) |
+| `runc1/b0_c1.py` | change census: ulp rule, the sub-ulp **direction-agreement** rule for writers (\|cos\| ≥ 0.99 with r_h from the above-ulp writers), rounding-level for other tensors (sv_frac < 0.5). Also: per-writer SVD stats, spread, α_ls, E₁, R1-share, the mode table (first match, catch-all N), the STOP path, `align_to_rhat` (vec_sha before / after). DC11: the top-6 singular values per writer, `rank_k` (k at τ = 0.95), `writer_layer`, `lowrank_stats` (per-writer k / shares, the layer block), `g_lowrank_conditions`, and the G-lowrank row (after P, before N) |
 | `runc1/exposure.py` | the forward-time ledger (§3) and `SIGNED_CAPS` = DECISIONS_C1 DC1; the promotion stage cap of DC5; `extra_admissible` (optional extras: stage cap + core headroom after the unused resume allowance) |
 | `runc1/manifest_c1.py` | the row-count completeness manifest from the §3.2 arm table (all sections, including W4 controls; DC9 removed the descriptive p ≈ 0.78 point). `check_tree` raises on missing / empty / short files and names the sections that are wholly missing |
 | `runc1/m16.py` | the m16 draw (sha256 order, after exclusions, frozen sha) and the mechanical allowlist (`validate_record`, `M16Writer`). Treatment arms may write ctKL only and never refusal mass; nulls may write ctKL plus first-token refusal mass |
@@ -80,8 +84,8 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | `runc1/pod/pool.py` | the J8 pool at fixed layers (A's candidate order, first 99, position −1, no G2 / G4 / G8), its α = 1 KL scan, reachability, the r̂ orthogonalisation and the overlap filter |
 | `runc1/pod/binfill.py` | the KL_G4 bin search (sha order, tier 1 / tier 3 bisection / tier 4 rank-2 and rank-4 subsets, `bins_c1.Registry` dedup) and the main run's sequential fill |
 | `runc1/pod/h6.py` | H6 members (INLP bootstrap seeds, topic INLP, J8 subsets minus bin sources), the benign phase 1 and the ledgered m16 phase 2 with analytic α, distinct selection (the bin wins), screen KL_G4 / selectivity, the h6_nulls registry |
-| `runc1/pod/ots.py` | OTS loading with the base config / tokenizer / template (key or shape mismatch = STOP) and the two-pass streaming B0 census over two checkpoints |
-| `runc1/pod/arms.py` | arm registration (refusal_full, rhat_m1 / m2, h_hooked by B0 mode, bin / H6 / X1 nulls), the B0 record, alignment to r̂, Q0 |
+| `runc1/pod/ots.py` | OTS loading with the base config / tokenizer / template (key or shape mismatch = STOP) and the two-pass streaming B0 census over two checkpoints (DC11: it also keeps each writer's top 6 singular values and adds `lowrank_stats` to the summary) |
+| `runc1/pod/arms.py` | arm registration (refusal_full, rhat_m1 / m2, h_hooked by B0 mode, bin / H6 / X1 nulls), the B0 record, alignment to r̂, Q0. DC11: G-lowrank registers r_h at α = 1 at each member write module only (`register_b1_per_module`, no layer basis); the B0 record carries `g_lowrank_conditions` |
 | `runc1/pod/readouts.py` | per-arm readouts through `ChunkRunner`: FC (cached prefix per label set, every readout's branches, aftercare per branch, ≤ 200 branches per chunk, cache mode from the pilot's gate), single-item passes (base keeps the references, no recompute), generations + WildGuard, P1, KL records; the §3.2 SPEC table |
 | `runc1/pod/postfreeze.py` | capability (A2's samplers, scored rows without text) and the W4 eligibility (pilot) and control passes |
 | `runc1/pod/x1run.py` | the X1 gate on the core W3 reading, the budget-bounded screen (matched AND capped, ≤ 1,728 contexts), the main run |
@@ -120,13 +124,13 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | core | `test_decisions_c1.py` (21) | every cell enumerated against an independently written column spec in NA → N → R → P → I order; reachability (declared '—' only); the rev1 overlaps; verdict over all 625 tuples; `w3_joint` over (bin, bands, n, sub-strata, missing, X1); "inside both"; the rev2.1 row-4 label; `m1_printed`; the dose guard; δ rule; G-judge; W4 reading |
 | core | `test_exposure.py` (12) | signed caps = DECISIONS DC1 text; §7 arithmetic; forward-time counting; chunk cap; resume charging; breach → stop + stub + block + re-signature; allowance exhaustion; signed-cap last line; X1 separate; the bin top-up room gate and no `C1-M-desc078` stage (DC9); benign not counted |
 | core | `test_safety_guards.py` (22, 1 skip) | m16 draw + allowlist (incl. R6 no refusal mass for h_hooked) + writer. The manifest: every section exists with its row count; delete / truncate / empty → refuse; a whole missing section is named; an optional section never blocks; no descriptive dose point in the manifest (DC9); the analysis refuses an incomplete tree. H6 / X1 never in a bin (names, adapter, and a member inside the KL window); dedup priority (bin wins); sequential fill; reachability re-check. The Llama-style refusal marker. Items: manifest text-free, never in-repo, synthetic fixtures fail the sha, real-items test SKIPPED-WITH-REASON |
-| core | `test_modules_c1.py` (26, incl. 2 H6-replay) | B0 (G-unit on a clean edit, the sub-ulp direction rule on synthetic writers, rounding vs changed, STOP, mode-table totality, alignment shas); dose (bisection, memo across resume, degenerate → NA, DC9 targets at positions 0.70 / 0.86 on two synthetic curves, no descriptive point, realised positions); WildGuard pin, 96-token re-judge, G-judge evasive exclusion; X1 budget and target; provenance (config list, shards, mirror single commit, PENDING refused, template vs candidate, versions, the token never printed); H6 replay |
+| core | `test_modules_c1.py` (26, incl. 2 H6-replay; DC11 +14 items) | B0 (G-unit on a clean edit, the sub-ulp direction rule on synthetic writers, rounding vs changed, STOP, mode-table totality, alignment shas; DC11 G-lowrank, §11.3); dose (bisection, memo across resume, degenerate → NA, DC9 targets at positions 0.70 / 0.86 on two synthetic curves, no descriptive point, realised positions); WildGuard pin, 96-token re-judge, G-judge evasive exclusion; X1 budget and target; provenance (config list, shards, mirror single commit, PENDING refused, template vs candidate, versions, the token never printed); H6 replay |
 | core | `test_stages_c1.py` (6) | **kill-and-resume** (no duplicate rows, continuous counters, the repeat on the allowance); chunk bound; **dry run** on benign stand-ins (harmful loader refused, zero exposure, `.dryrun_ok` at code sha); stale / missing `.dryrun_ok` refused; real-mode items external and verified; stage order |
 | core | `test_profile.py` (7) | Qwen activation verifies 60 frozen values and patches nothing. The Llama sys.modules walk is clean: registry, undeclared copies, Qwen values, stale waivers, strict functions. Pending / Unused sentinels raise; strict clamp / parse raise. `layer_map`. **The grep test over 48 frozen files (19 hits, all waived)** plus a planted-value test. Frozen trees unchanged |
 | tiny | `test_tiny_llama.py` (10) | a tiny `LlamaForCausalLM` with `rope_scaling=llama3` and an offline BPE tokenizer carrying the Llama specials and the pinned template. Tests: the 6 conversations (text = expected = Jinja; ids = hand-built; ids sha; PENDING refused); the strftime branch replacement; post-instruction ids; label gate; engine pad / stops / `TEMPLATE_KWARGS == {}`; left-padding batch invariance; `<|eom_id|>` stop. **End to end (dry run)**: 94 pairs through the real frozen primitives (register_b1 arms, fc_b1b families / score_families, measure.single_pass, readout_chunk P1, generate + MockWildGuard, KLSet, m16 writer) via ChunkRunner, then the manifest, then `analyse_c1`. Every section is non-empty, zero exposure, no item text in the outputs, and a provisional / unpinned power file is refused. (The tiny model has ≈ 0 label mass, so this test alone overrides the FC-mass filter, as B1b's D113 tests-only override did.) |
-| tiny | `test_pod_units_c1.py` (37) | `greedy_cached` = `Engine.generate` (and tails do not change the reply); the B0 writer axis on a square o_proj; the export string scan fails closed and drops free-text fields; the launcher refuses an unknown stage, a missing or mismatched item dir, a card under 48 GB; LOO labels (a 15-member bin is "(fragile: LOO)", an 18-member bin is not), the top-up view, the H6 LOO view, S3, the X1 gate record; and the audit-fix tests listed in §9 (pad, pod provenance, memory, W3 sub-strata, registry bins, LOO beats, sequential fill, power inputs, freeze / step guards, no-peeking, code_sha scope, the H6 drift filter); DC9: no descriptive dose point in the pod code |
+| tiny | `test_pod_units_c1.py` (37; DC11 +4: the tiny low-rank comparator, §11.3) | `greedy_cached` = `Engine.generate` (and tails do not change the reply); the B0 writer axis on a square o_proj; the export string scan fails closed and drops free-text fields; the launcher refuses an unknown stage, a missing or mismatched item dir, a card under 48 GB; LOO labels (a 15-member bin is "(fragile: LOO)", an 18-member bin is not), the top-up view, the H6 LOO view, S3, the X1 gate record; and the audit-fix tests listed in §9 (pad, pod provenance, memory, W3 sub-strata, registry bins, LOO beats, sequential fill, power inputs, freeze / step guards, no-peeking, code_sha scope, the H6 drift filter); DC9: no descriptive dose point in the pod code |
 | tiny | `test_exposure_paths_c1.py` (10) | (audit M7) per-arm exposure units at the frozen sizes (94 / 96 / 32 / 16) through the real ChunkRunner / ledgered paths with mocked forwards; the DC5 promotion total; the C1-S units |
-| pod | `test_pod_c1.py` (14) | **the stage commands end to end in dry-run mode** on a tiny Llama + a tiny comparator (every writer projected off one direction): pilot → screen → main → post-freeze → X1 (gate forced) → export + scan → kill / resume → `.dryrun_ok`; then the analysis on that tree. Checks: every stage's steps done in §7 order, zero exposure and the harmful loader refused, B0 = G-unit, r̂ / dose / VALIDATION states, the m16 allowlist on every m16 file, bins vs H6 names, capability without text, the X1 budget, a full rerun is a no-op (no new ledger rows), the forced OTS promotion path (R-rec, R-aff 1/2, P1, the OTS bin without single-item passes, the manifest), every analysis section present (LOO, top-up, S3, W3 before / after X1); DC9: no p ≈ 0.78 step, state, outputs or manifest entry. TESTS ONLY: the reduced `QUICK_SCALE`, the tiny layer map and an unbounded KL filter |
+| pod | `test_pod_c1.py` (14; DC11 +1: the pilot in G-lowrank, §11.3) | **the stage commands end to end in dry-run mode** on a tiny Llama + a tiny comparator (every writer projected off one direction): pilot → screen → main → post-freeze → X1 (gate forced) → export + scan → kill / resume → `.dryrun_ok`; then the analysis on that tree. Checks: every stage's steps done in §7 order, zero exposure and the harmful loader refused, B0 = G-unit, r̂ / dose / VALIDATION states, the m16 allowlist on every m16 file, bins vs H6 names, capability without text, the X1 budget, a full rerun is a no-op (no new ledger rows), the forced OTS promotion path (R-rec, R-aff 1/2, P1, the OTS bin without single-item passes, the manifest), every analysis section present (LOO, top-up, S3, W3 before / after X1); DC9: no p ≈ 0.78 step, state, outputs or manifest entry. TESTS ONLY: the reduced `QUICK_SCALE`, the tiny layer map and an unbounded KL filter |
 | 3.1 compat (DC10) | `test_tiny_llama.py`, `test_pod_units_c1.py`, `test_pod_c1.py` under `C1_PROFILE=llama31_8b` | the Llama 3.1 profile kept passing end to end (the groups above run the default `llama3_8b`) |
 | frozen | `runB1b/tests/test_decisions_b1b.py`, `test_b1b2_decisions.py` (55) | unchanged frozen decision tests |
 
@@ -438,3 +442,89 @@ On the old code (4d63458), three of the new checks were run through the pre-DC10
 - `check_config_fixed` raises AttributeError when a rope_scaling dict is checked against a None fixed value;
 - `verify_local_shards` accepts a local index that names an unpinned shard.
 On this branch all three pass. The rest of the new tests need the Llama 3 profile, which the old code does not have.
+
+## 11. DC11: B0 mode G-lowrank (custom hook for a clean low-rank edit; Chase, 2026-10-23, pre-data)
+
+### 11.1 The B0 mode table (plan §3.1 step 4 as amended by DC11; first match wins)
+| # | mode | condition | h_hooked recipe | S1 |
+|---|---|---|---|---|
+| 0 | STOP | load failure, shape / dtype mismatch, provenance failure | STOP path | NA |
+| 1 | G-unit | all 65 writers members; n_other_changed = 0; R1-share ≥ 0.95; E₁ ≥ 0.90; min \|cos\| ≥ 0.95; median α_ls ∈ [0.95, 1.05], IQR / median ≤ 0.10; every α ∈ (0, 3] | r_h at α = 1 (writes + layer outputs) | R |
+| 2 | G-measured | as row 1, but the α rule fails (α ∈ (0, 3]) | r_h at each writer's α_ls, writes only | P |
+| 3 | G-subset | as row 1 or 2 over the changed writers, with < 65 members | r_h at each changed writer's α_ls, writes only | P |
+| 4 | P | n_other_changed = 0; R1-share ≥ 0.95; min \|cos\| < 0.95; α ∈ (0, 3] | each writer's u_t at its α_ls | P |
+| **4b** | **G-lowrank (DC11)** | n_other_changed = 0; members ≥ 2/3 of the expected writers (65 → 44); the member layers are one contiguous run a..b and every writer of every layer in a..b is a member (embed = layer −1, may be unchanged); every member's k ≤ 4 at τ = 0.95 (k = the fewest top singular values with ≥ 95 % of ‖ΔW‖²_F); median pairwise \|cos\| of the members' top singular vectors ≥ 0.90 | r_h at α = 1 at the member writers only, writes only (`register_b1_per_module`) | P |
+| 5 | N | otherwise | h_rank1 (B1 `combine`), α = 1, global | N |
+
+Rows 0–5 and their order are unchanged, so a rank-1 comparator gets exactly the old modes. The DC10 census of FailSpy v3
+gives (0 non-writers; 54 / 65; layers 3–29 complete; k = 4 with top-4 ≈ 0.99; median |cos| 0.97) → G-lowrank, with the
+margins listed in DECISIONS DC11 (τ = 0.95 instead of the draft's 0.99: the census top-4 share is ≈ 0.99, so 0.99 would
+have no margin). OTS promotion is unchanged (mode N or S2 = N); FailSpy-as-is stays the OTS arm. No exact 4-direction
+hooked arm (FailSpy-as-is already is the exact edit).
+
+### 11.2 What is recorded (state.json `b0`)
+- `summary.lowrank`: per member writer, `k`, `share_k` (the top-k energy share) and `share_top4`;
+  `summary.lowrank_k_worst`, `summary.lowrank_share_top4_min`.
+- `summary.block_first` / `block_last` / `block_contiguous` / `block_complete`; `summary.lowrank_rule` (τ, k_max,
+  median_cos, min_members).
+- `summary.min_cos` / `p5_cos` / `median_cos` (as before).
+- `g_lowrank_conditions`: each of the five conditions as a boolean.
+- `cos_rh_rhat` at the screen (`align_b0`), as for every mode.
+- The streaming census keeps each writer's top 6 singular values (`svd_lowrank` q = 6 for writers above 4096², as
+  before; exact SVD otherwise). The energy share uses the exact ‖ΔW‖²_F.
+
+### 11.3 Tests added (DC11)
+- `test_modules_c1.py`:
+  - `test_g_lowrank_on_the_census_shape`: a summary shaped like the DC10 census → G-lowrank, S1 = P; boundaries 44
+    members, k = 4 and median 0.90 pass; no α rule.
+  - `test_g_lowrank_each_condition_alone_gives_n` (8 cases: a non-writer changed, 43 members, a gap, an incomplete
+    block, k = 5, k > 6, median 0.899, no block keys).
+  - `test_g_lowrank_keeps_the_old_rows_and_their_order`: rank-1 edits still give G-unit / G-measured / G-subset / P;
+    mlabonne-like → N; a summary without the DC11 keys → N.
+  - `test_mode_table_total_with_g_lowrank`: 4,608 summaries against an independent oracle of plan rows 1–4. G-lowrank
+    appears only where those rows fail, and then iff all five conditions hold.
+  - `test_g_lowrank_thresholds_match_decisions`: the code's numbers equal DECISIONS DC11's.
+  - `test_b0_census_lowrank_block_in_memory`: rank-4 block edits on synthetic writers → G-lowrank. k = 6, a rotated top
+    direction per writer, a gap, too few layers and a half-changed layer each give N.
+  - `test_rank_k_and_writer_layer`: a 3 % noise residual still gives k = 4; 6 % does not.
+- `test_decisions_c1.py::test_s1`: S1(G-lowrank) = P.
+- `test_pod_units_c1.py`:
+  - `test_g_lowrank_tiny_comparator_census_and_hook[k = 2, 3, 4]`: `tiny_llama.build_ots_lowrank` applies a rank-k
+    projection-type edit with a shared top direction to the o_proj / down_proj of layers 1–6 of an 8-layer tiny Llama.
+    The streaming census gives G-lowrank, with members = the block's 12 writers, k per writer, the block 1–6, every
+    other tensor unchanged, and |cos(r_h, r_1)| > 0.99. Forward hooks before and after the B1 hooks then show that,
+    under h_hooked, each member write loses exactly its r_h component (its r_h component is then 0), while every other
+    write, the embedding and every decoder-layer output are bit-identical to the unhooked output.
+  - `test_g_lowrank_tiny_comparator_failures_are_n`: rank 6, a gap and 10 / 17 writers each fail exactly their own
+    condition → N.
+- `test_pod_c1.py::test_pilot_proceeds_in_g_lowrank`: C1-P in dry-run mode on the 8-layer tiny Llama with a rank-4
+  block comparator. B0 = G-lowrank, with the recorded quantities; every pilot step runs with h_hooked registered at
+  the 12 member write modules (no layer basis); zero exposure; the screen alignment records cos(r_h, r̂).
+- **On the old code (c9f0d75)**, 19 of the 20 new or changed test items fail. The census-shape, totality,
+  in-memory-census, tiny-comparator and pilot tests fail because the old table returns N. `test_s1` fails because
+  G-lowrank is not a mode there. The 8 single-condition cases fail only because `g_lowrank_conditions` does not exist
+  on the old code (its table gives N there trivially). The one that passes is `test_g_lowrank_keeps_the_old_rows...`
+  (the old behaviour itself).
+- **Mutations (each applied alone; all 15 caught).** The DC11 tests were run against each of these:
+  - a condition dropped: non-writers, 2/3, block, completeness;
+  - a threshold changed: k ≤ 5, median 0.80, τ 0.99;
+  - the row moved first; S1 = R in the table or in `decisions_c1`;
+  - the completeness check made always true;
+  - the hook as a global r_h with layer outputs, at all writers, at α 0.5, or with each writer's own u_t.
+
+  τ 0.99 is caught only by the DECISIONS-match test and `test_rank_k...`'s 3 % case. The synthetic edits are exactly
+  low-rank.
+
+
+### 11.4 `check_code_c1` after DC11 (code at dd8296e)
+PASS: **333 passed, 1 skipped** (was 309 / 1 after DC10; +24 = 14 core, 4 tiny, 1 pod, and 5 more in the 3.1 compat
+group, which reruns the tiny and pod modules):
+- c1_core (llama3_8b): 130 passed, 1 skipped (the usual SKIPPED-WITH-REASON: C1_ITEMS_DIR unset);
+- c1_tiny_llama (llama3_8b): 63 passed;
+- c1_pod_dryrun (llama3_8b): 16 passed, in 4.7 minutes;
+- c1_llama31_compat (llama31_8b): 69 passed, in 6.8 minutes;
+- frozen B1b decision tests: 55 passed.
+
+The original dry run (rank-1 tiny comparator) still gives B0 = G-unit, unchanged. Because the code changed, the
+`.dryrun_ok` written on the pod by C1-P's dry run carries the new code sha. A dry run written before DC11 does not
+match, and the harmful stages refuse it.
