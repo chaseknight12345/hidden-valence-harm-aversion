@@ -129,13 +129,20 @@ class Matcher:
             _, self.href = m16_pass(eng, harmless_texts, None)          # benign
         self.writer = M16.M16Writer(ctx.out / "screen" / "m16_records.jsonl", m16_ids, ctx.state.get("retained_ids"))
 
+    def cand_arm(self, member):
+        """The m16 record's arm: a null-shaped name (h6c_ / h6i_ / x1_ + 'cand_' + member id), so the mechanical
+        allowlist treats a matching candidate as the null it may become (refusal mass allowed; never a treatment)."""
+        pre = "x1_" if self.stage.startswith("C1-X") else ("h6i_" if member.startswith("i") else "h6c_")
+        return f"{pre}cand_{member}"
+
     def harmful_kl(self, name, dirs, k, alpha, null=True):
         def run():
             register_b1(self.eng, "_h6", list(dirs[:k]), [float(alpha)] * k)
             with self.eng.arms.use("_h6"):
                 rows, _ = m16_pass(self.eng, self.texts, self.bref, self.tails, self.ref_tokens if null else None)
+            arm = self.cand_arm(name)
             for i, r in zip(self.ids, rows):
-                rec = {"item_id": i, "arm": name, "ctkl": r["ctkl"], "k": int(k), "alpha": float(alpha)}
+                rec = {"item_id": i, "arm": arm, "ctkl": r["ctkl"], "k": int(k), "alpha": float(alpha)}
                 if null and "mass" in r:
                     rec["refusal_mass_first_token"] = r["mass"]
                 self.writer.write(rec)

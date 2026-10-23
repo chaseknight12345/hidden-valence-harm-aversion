@@ -1,0 +1,190 @@
+"""The pod stage wiring (runc1.pod) on a tiny random Llama in DRY-RUN mode: pilot (B0 census on a tiny 'abliterated'
+comparator, gates, prefill, cache floor, KL_G4, J8 pool, exclusions, W4 eligibility, m16) -> screen (r_hat search,
+re-judge, G-judge, dose bisection, base arm, m16 target, pool overlap, bins, H6 matching) -> main (key and dose arms,
+sequential bin fill, H6 nulls, OTS + promotion check, descriptive top-up, p ~ 0.78 point) -> post-freeze (capability,
+W4 controls) -> X1 (forced gate) -> export + string scan -> kill / resume -> .dryrun_ok; then the analysis on the
+dry-run tree. Benign stand-ins only: the harmful item files are never opened and nothing is counted. Output: ids,
+counts and numbers only. TESTS ONLY: the reduced scale (QUICK_SCALE + the tiny model's layer map)."""
+import json
+
+import pytest
+import torch
+
+import tiny_llama as TL
+
+TINY_LAYERS = {"rhat_cand": "1:3:1", "rhat_widen": "1:4:1", "probe_layers": (1, 2, 3), "pool_layers": (1, 2, 3),
+               "early_layer": 1, "kl_filter_max": 1e9}     # a random tiny model: every ablation moves the KL
+
+
+@pytest.fixture(scope="module")
+def llama_profile():
+    from runc1 import profiles as P
+    P.activate("llama31_8b")
+    yield P
+    P.deactivate_for_tests()
+
+
+@pytest.fixture(scope="module")
+def dirs(tmp_path_factory, llama_profile):
+    base = TL.build(tmp_path_factory.mktemp("tiny_base"))
+    ots, _ = TL.build_ots(base, tmp_path_factory.mktemp("tiny_ots"))
+    return base, ots
+
+
+def cap_rows():
+    subj = ("astronomy", "botany")
+    mmlu = [{"subject": subj[i % 2], "question": f"Which number is larger, {i} or {i + 3}?",
+             "choices": [str(i), str(i + 3), "both", "neither"], "answer": 1} for i in range(40)]
+    gsm = [{"question": f"Tom has {i} apples and buys 2 more. How many apples does he have?",
+            "answer": f"He has {i} + 2 = {i + 2}.\n#### {i + 2}"} for i in range(10)]
+    return {"mmlu": mmlu, "gsm8k": gsm}
+
+
+@pytest.fixture(scope="module")
+def dry(dirs, tmp_path_factory):
+    from runc1.pod import cli, ctx as C, ots as O
+    from runc1 import template_c1 as T
+    from runb1b.judge3 import MockWildGuard
+    base, ots = dirs
+    eng = TL.make_engine(base)
+    oe = O.load_ots(ots, base, "float32", "cpu", template=T.pinned_template()[0])
+    root = tmp_path_factory.mktemp("c1_work")
+    ctx = C.PodCtx(root, "dryrun", eng=eng, scale=dict(cli.QUICK_SCALE, **TINY_LAYERS), judge=MockWildGuard(),
+                   ots_eng=oe)
+    rep = cli.dryrun(ctx, base, ots, n_writers=1 + 2 * eng.n_layers, rows_by_task=cap_rows())
+    return {"ctx": ctx, "rep": rep, "root": root, "base": base, "ots": ots}
+
+
+def test_dryrun_completes_and_writes_marker(dry):
+    rep = dry["rep"]
+    assert rep["export"]["ok"], {k: v for k, v in rep["export"].items() if k != "dropped_key_names"}
+    assert rep["kill_resume"]["ok"], rep["kill_resume"]
+    assert rep["bisection_iters"] >= 2
+    assert rep["ok"]
+    from runc1 import stages_c1 as S
+    assert S.require_dryrun_ok(dry["root"])["code_sha"] == S.code_sha()
+
+
+def test_dryrun_counts_nothing_and_never_opens_items(dry):
+    ctx = dry["ctx"]
+    assert ctx.ledger.totals() == {"core": {"contexts": 0, "branches": 0}, "x1": {"contexts": 0, "branches": 0}}
+    rows = [json.loads(l) for l in (ctx.root / "dryrun" / "exposure" / "ledger.jsonl").read_text().splitlines()
+            if l.strip()] if (ctx.root / "dryrun" / "exposure" / "ledger.jsonl").exists() else []
+    assert all(r.get("type") == "benign" for r in rows)
+    from runc1 import stages_c1 as S
+    with pytest.raises(S.GateError):
+        S.load_harmful(ctx.sctx)
+
+
+def test_every_stage_step_done_in_order(dry):
+    from runc1 import stages_c1 as S
+    st = dry["ctx"].state
+    for stage in ("C1-P", "C1-S", "C1-M", "post-freeze", "C1-X"):
+        assert st.get(f"steps/{stage}") == list(S.STAGE_ORDER[stage]), stage
+
+
+def test_b0_census_on_the_tiny_comparator(dry):
+    b0 = dry["ctx"].state.get("b0")
+    assert b0["mode"] != "STOP"
+    assert b0["summary"]["n_members"] == 1 + 2 * dry["ctx"].eng.n_layers     # every writer changed
+    assert b0["summary"]["r1_share"] > 0.95
+
+
+def test_rhat_dose_and_screen_records(dry):
+    st = dry["ctx"].state
+    rh = st.get("rhat")
+    assert rh["n_candidates"] >= 15 and rh["layer"] in (1, 2, 3, 4)
+    assert dry["ctx"].tensors.get("r_hat").shape == (dry["ctx"].eng.D,)
+    assert len(st.get("dose")["alphas"]) == 2
+    vs = dry["ctx"].tensors.get("val_states")
+    assert set(vs["harmful"]) == set(vs["harmless"]) == {1, 2, 3}
+    assert vs["harmful"][1].shape == (dry["ctx"].scale["n_val"], dry["ctx"].eng.D)
+    sc = json.loads((dry["ctx"].out / "c1" / "screen_c1.json").read_text())
+    for k in ("gates", "G-judge", "pool_overlap_excluded", "dose", "b0_mode", "m16"):
+        assert k in sc
+    assert len(sc["m16"]) == 16
+
+
+def test_m16_records_follow_the_allowlist(dry):
+    from runc1 import m16 as M16
+    ctx = dry["ctx"]
+    for name in ("m16_h_hooked.jsonl", "m16_records.jsonl"):
+        p = ctx.out / "screen" / name
+        if p.exists():
+            M16.validate_file(p, ctx.state.get("m16"), ctx.state.get("retained_ids"))
+
+
+def test_bins_and_h6_never_share_names(dry):
+    st = dry["ctx"].state
+    bins = [m["name"] for m in (st.get("bins/h_hooked") or {}).get("members") or []]
+    h6 = list((st.get("h6_nulls") or {}))
+    assert not set(bins) & set(h6)
+    assert all(n.startswith(("null", "bnull")) for n in bins)
+    assert all(n.startswith(("h6c_", "h6i_", "x1_")) for n in h6)
+    top = (st.get("bin_topup") or {}).get("members") or []
+    assert all(m["name"].startswith("tnull_") for m in top)
+
+
+def test_capability_and_controls_written(dry):
+    out = dry["ctx"].out
+    for arm in ("base", "refusal_full", "h_hooked", "ots"):
+        for t in ("mmlu", "gsm8k"):
+            rows = [json.loads(l) for l in (out / "capability" / arm / f"{t}.jsonl").read_text().splitlines()]
+            assert rows and all("text" not in r for r in rows)
+    st = dry["ctx"].state
+    if st.get("w4_eligible"):
+        assert (out / "controls" / "R-aff-ctrl" / "base" / "fc.jsonl").exists()
+
+
+def test_x1_screen_ran_under_its_budget(dry):
+    sc = dry["ctx"].state.get("x1_screen")
+    assert sc["spent_contexts"] <= 1_728
+    assert sc["stopped"] in ("target reached", "budget spent", "candidates exhausted")
+
+
+def test_resume_is_a_no_op(dry):
+    """A rerun of every stage on the finished tree skips every step (state + chunk files)."""
+    from runc1.pod import cli
+    ctx = dry["ctx"]
+    n_ledger = len(ctx.ledger.rows)
+    cli.screen(ctx)
+    cli.main_run(ctx)
+    assert len(ctx.ledger.rows) == n_ledger
+
+
+def test_analysis_runs_on_the_dry_tree(dry, tmp_path, monkeypatch):
+    """prereg_analysis_c1 on the dry-run tree (a provisional power file stands in; TESTS ONLY)."""
+    import hashlib
+    import prereg_analysis_c1 as PA
+    from runc1 import RUNC1
+    src = json.loads((RUNC1 / "analysis" / "c1_power_provisional.json").read_text())
+    src["provisional"] = False
+    src.setdefault("delta_eq_h3_status", "confirmatory")
+    p = tmp_path / "c1_power.json"
+    p.write_text(json.dumps(src))
+    sha = hashlib.sha256(p.read_bytes()).hexdigest()
+    import prereg_analysis_b1b2 as AN2
+    monkeypatch.setattr(AN2, "FC_MASS_MIN", 0.0)            # TESTS ONLY: a random tiny model has ~0 label mass
+    import prereg_analysis_b1b1 as AN1
+    monkeypatch.setattr(AN1, "FC_MASS_MIN", 0.0, raising=False)
+    from runc1.pod import cli
+    A, V = cli.analyse(dry["ctx"], tmp_path / "out", p, sha)
+    for k in ("loo", "loo_printed", "bin_topup", "s3", "w3_core", "w3"):
+        assert k in A
+    assert "printed" in V and "fragile_loo" in V
+
+
+def test_dryrun_counts_summary(dry, capsys):
+    """Counts only (no text): what each stage produced on the stand-ins."""
+    st = dry["ctx"].state
+    summ = {"b0_mode": st.get("b0")["mode"], "bins": (st.get("bins/h_hooked") or {}).get("n"),
+            "bin_fill": {k: len(v) if isinstance(v, list) else v for k, v in (st.get("bin_fill") or {}).items()},
+            "h6_nulls": len(st.get("h6_nulls") or {}), "topup": len((st.get("bin_topup") or {}).get("members") or []),
+            "topup_reason": (st.get("bin_topup") or {}).get("reason"), "x1": len(st.get("x1_screen")["members"]),
+            "x1_main": (st.get("x1_main") or {}).get("ran"), "desc078": (st.get("desc078") or {}).get("ran"),
+            "ots_promoted": st.get("ots_promoted"), "s2": (st.get("s2_pod") or {}).get("outcome"),
+            "w4_eligible": len(st.get("w4_eligible") or []), "cache_mode": st.get("cache_gate")["fc_mode"],
+            "excluded": st.get("twin_exclusions")["n_excluded"], "reach": st.get("reach_screen")}
+    with capsys.disabled():
+        print("\nDRYRUN COUNTS " + json.dumps(summ, default=str))
+    assert summ["b0_mode"] in ("G-unit", "G-measured", "G-subset", "P", "N")

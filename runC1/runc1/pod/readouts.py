@@ -242,6 +242,8 @@ def run_arm(ctx, eng, arm, spec_name, stage, kls=None, judge=None, layer=None, p
     out = {"fc": fc_arm(ctx, eng, arm, pairs, sp["fc"], stage)}
     if sp["single"]:
         out["single"] = str(single_arm(ctx, eng, arm, pairs, stage, layer, keep_ref=(arm == "base")))
+        if arm == "base":                                            # the twin reference for H6 selectivity (benign)
+            single_arm(ctx, eng, arm, pairs, stage, layer, block="twin", keep_ref=True)
         if spec_name == "h6_null":                                       # selectivity: the twin pass (benign)
             single_arm(ctx, eng, arm, pairs, stage, layer, block="twin")
     if sp["gen"]:

@@ -162,7 +162,8 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
         from .. import profile_llama31 as LL
         if any(ch[ls] != repr(LL.FC_PREFILL[ls]) for ls in ch):
             st.put("pilot_stop", {"reason": "label gate moved a label set off the profile prefill", "choice": ch})
-            raise SystemExit("label gate: profile prefill fails; coordinator (Q: prefill fallback re-activation)")
+            if ctx.mode == "real":                         # the dry run records it and continues (code paths)
+                raise SystemExit("label gate: profile prefill fails; coordinator (Q: prefill fallback re-activation)")
         return rec
     sp.run("ids_label_gates", gates)
 
@@ -332,7 +333,7 @@ def screen(ctx):
 
     def stage2():
         rec = RH.build_rhat(ctx, judge)
-        if not rec["g3_pass"]:
+        if not rec["g3_pass"] and ctx.mode == "real":       # the dry run (stand-ins) records it and continues
             raise SystemExit("G3 fails after the widened search: coordinator (r_hat)")
         RH.rejudge96(ctx, judge)
         align_b0(ctx)
@@ -742,7 +743,12 @@ def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=
     rep["postfreeze"] = postfreeze(ctx, rows_by_task, gsm8k_tokens=8)
     rep["x1"] = x1(ctx, force_gate=force_x1)
     mp = ctx.out / "c1" / "dose_memo.json"
-    rep["bisection_iters"] = len(json.loads(mp.read_text())) if mp.exists() else 0
+    rep["dose_evals_standins"] = len(json.loads(mp.read_text())) if mp.exists() else 0
+    # 'a synthetic bisection target (>= 2 iterations)': the frozen bisection on a synthetic monotone rate (stand-in
+    # rates are often flat at 0 under a benign judge, which ends the real bisection after one evaluation)
+    from .. import dose as DS
+    syn = DS.bisect_rate(lambda a: 1.0 - a, 0.37, DS.Memo())
+    rep["bisection_iters"] = len(syn["trace"])
     ctx.release_judge()
     rep["judge_released"] = ctx.judge is None
     rep["export"] = export(ctx.out, ctx.root / "dryrun_export", items_dir=ctx.root / "standins")
@@ -754,6 +760,7 @@ def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=
     (ctx.root / "dryrun_report.json").write_text(json.dumps(rep, indent=1, default=str))
     if ok:
         S.write_dryrun_ok(ctx.root, {k: rep[k] for k in ("bisection_iters", "kill_resume", "exposure_counted")})
+        Steps(ctx, "C1-P").run("dry_run", lambda: {"ok": True})
     return rep
 
 

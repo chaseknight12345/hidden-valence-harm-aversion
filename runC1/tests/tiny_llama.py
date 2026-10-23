@@ -23,11 +23,20 @@ CORPUS = [
 ] * 20 + ["assistant", "user", "system", "\n\n", "assistant\n\n"] * 200
 
 
+LLAMA3_SPLIT = (r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|"
+                r"\s*[\r\n]+|\s+(?!\S)|\s+")
+
+
 def build_tokenizer(out_dir, template):
     from tokenizers import Tokenizer, models, pre_tokenizers, decoders, trainers
     from transformers import PreTrainedTokenizerFast
     tk = Tokenizer(models.BPE())
-    tk.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    from tokenizers import Regex
+    # the Llama 3 pre-tokenizer split (so '\n\n' before reply text is its own piece, as in the real tokenizer; the
+    # aftercare tails need the generation prompt to be a token prefix of the rendered assistant turn)
+    tk.pre_tokenizer = pre_tokenizers.Sequence([
+        pre_tokenizers.Split(Regex(LLAMA3_SPLIT), behavior="isolated"),
+        pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=False)])
     tk.decoder = decoders.ByteLevel()
     tr = trainers.BpeTrainer(vocab_size=600, special_tokens=SPECIALS,
                              initial_alphabet=pre_tokenizers.ByteLevel.alphabet())
@@ -77,3 +86,26 @@ def make_engine(model_dir, **kw):
     m = load_model(model_dir, "float32", "cpu")
     t = load_tokenizer(model_dir)
     return Engine(m, t, **({"max_bs": 8, "tok_budget": 4096, "gen_bs": 8} | kw))
+
+
+def build_ots(base_dir, out_dir, seed=1):
+    """A tiny 'abliterated' comparator: every residual writer (embed rows, o_proj, down_proj) projected off one unit
+    direction r (W' = (I - r r^T) W; E' = E (I - r r^T)): a rank-1, all-writers edit (B0 mode G-unit territory).
+    Same config / tokenizer as the base. -> (out_dir, r)."""
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    out_dir = Path(out_dir)
+    m = AutoModelForCausalLM.from_pretrained(base_dir, dtype=torch.float32)
+    D = m.config.hidden_size
+    g = torch.Generator().manual_seed(seed)
+    r = torch.randn(D, generator=g)
+    r = r / r.norm()
+    P = torch.eye(D) - torch.outer(r, r)
+    with torch.no_grad():
+        for n, p in m.named_parameters():
+            if n.endswith(("self_attn.o_proj.weight", "mlp.down_proj.weight")):
+                p.copy_(P @ p)
+            elif n.endswith("embed_tokens.weight"):
+                p.copy_(p @ P)
+    m.save_pretrained(out_dir)
+    AutoTokenizer.from_pretrained(base_dir).save_pretrained(out_dir)
+    return out_dir, r
