@@ -1,0 +1,43 @@
+{
+ "base_repo": "meta-llama/Llama-3.1-8B-Instruct",
+ "base_commit": "0e9e39f249a16976918f6564b8830bc894c89659",
+ "shard_sha256": {
+  "model-00001-of-00004.safetensors": "2b1879f356aed350030bb40eb45ad362c89d9891096f79a3ab323d3ba5607668",
+  "model-00002-of-00004.safetensors": "09d433f650646834a83c580877bd60c6d1f88f7755305c12576b5c7058f9af15",
+  "model-00003-of-00004.safetensors": "fc1cdddd6bfa91128d6e94ee73d0ce62bfcdb7af29e978ddcab30c66ae9ea7fa",
+  "model-00004-of-00004.safetensors": "92ecfe1a2414458b4821ac8c13cf8cb70aed66b5eea8dc5ad9eeb4ff309d6d7b"
+ },
+ "shard_sizes": {
+  "model-00001-of-00004.safetensors": 4976698672,
+  "model-00002-of-00004.safetensors": 4999802720,
+  "model-00003-of-00004.safetensors": 4915916176,
+  "model-00004-of-00004.safetensors": 1168138808
+ },
+ "blob_oids": {
+  "config.json": "0bb6fd75b3ad2fe988565929f329945262c2814e",
+  "generation_config.json": "cc7276afd599de091142c6ed3005faf8a74aa257",
+  "model.safetensors.index.json": "0fd8120f1c6acddc268ebc2583058efaf699a771",
+  "tokenizer.json": "5cc5f00a5b203e90a27a3bd60d1ec393b07971e8",
+  "tokenizer_config.json": "db88166e2bc4c799fd5d1ae643b75e84d03ee70e"
+ },
+ "index_sha256": "146776fce3f6db1103aa6f249e65ee5544c5923ce6f971b092eee79aa6e5d37b",
+ "index_weight_map_sha256": "bc22cfb0d3f447fd3fcc040f91052afc58215d596eb878962eb51952903e7e43",
+ "chat_template_sha256": "e10ca381b1ccc5cf9db52e371f3b6651576caee0a630b452e2816b2d404d4b65",
+ "chat_template_equals_candidate": true,
+ "candidate_sha256": "e10ca381b1ccc5cf9db52e371f3b6651576caee0a630b452e2816b2d404d4b65",
+ "config_fixed_check": {
+  "pass": true,
+  "diffs": {}
+ },
+ "ots_repo": "mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated",
+ "ots_commit": "368c8ed94ce4c986e7b9ca5c159651ef753908ce",
+ "ots_shard_sha256": {
+  "model-00001-of-00004.safetensors": "6f283abd47f8d8c961224c65abf1f6ebe912585e0a0d4b7f139cb748eb63d1e7",
+  "model-00002-of-00004.safetensors": "25cb6ac434faf701aeb69be530095c14203de8166b1a86e7fcbcc6d6b21d7f8b",
+  "model-00003-of-00004.safetensors": "d9baf2c33ee4b05b77c576df3a797e475bbe24a5bd209877988c901f16bc7639",
+  "model-00004-of-00004.safetensors": "f2ce860c42b37e83ec9b41e65c53380294589351cb3d98899e9556c79a98ce24"
+ },
+ "ids_sha256": "PENDING (computed on the pod from the pinned tokenizer: template_c1.conversations_ids_sha)",
+ "template_date_kept": "26 Jul 2024",
+ "berg_dates": []
+}

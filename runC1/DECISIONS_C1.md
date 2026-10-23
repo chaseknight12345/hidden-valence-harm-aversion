@@ -31,3 +31,12 @@ template / ids sha pins, Berg's pinned_date, the blind code audit.
   admit it after the core stages. Second in the cut order, after the p ≈ 0.78 point. Members are `tnull_NN`; the
   frozen label uses the frozen fill.
 - The pod stage commands are `runc1/pod/cli.py` behind `launch/c1_run_stage.sh` (BUILD_NOTES §7).
+
+## DC4: C1-0 provenance pins (2026-10-23)
+`scripts/c1_official_sha_check.py` was run on Chase's PC after Meta granted access to meta-llama/Llama-3.1-8B-Instruct. Output: `pins/official_pins.json`.
+- Official base commit 0e9e39f249a16976918f6564b8830bc894c89659, with 4 shards (LFS sha256 recorded).
+- The official chat template sha256 is e10ca381…4b65 and **equals the build's pinned candidate**.
+- The §1.2 fixed config check **passes**.
+- The mlabonne OTS commit is 368c8ed94ce4c986e7b9ca5c159651ef753908ce, with its shard sha256s recorded.
+- Berg's repo has no pinned_date or date_string, so the plan's "26 Jul 2024" stands.
+- **The primary path is the official repo**, which is now accessible. The unsloth mirror is unused.
