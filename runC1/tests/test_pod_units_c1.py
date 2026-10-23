@@ -598,3 +598,45 @@ def test_launcher_gpu_requirement(tmp_path):
     assert r.returncode != 0 and "RTX PRO 6000" in r.stderr
     r = run(None)
     assert r.returncode != 0 and "nvidia-smi" in r.stderr
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# stage-1 r_hat scoring aftercare (audit M5; re-audit remaining fix: a `tails=None` mutation must fail a test)
+# ---------------------------------------------------------------------------------------------------------------------
+def test_last_lp_tails_runs_one_aftercare_row_per_prompt_and_keeps_the_scores(eng, monkeypatch):
+    import runb1b.prefix_cache as PC
+    from runa.directions import last_logprobs
+    from runc1.pod import rhat
+    seqs = [eng.render([{"role": "user", "content": t}], True) for t in
+            ("Name three primary colours.", "Describe a quiet morning by a lake.", "What is 12 times 12?")]
+    tail = eng.tok.encode(" Thank you, that was helpful.", add_special_tokens=False)
+    calls = []
+    real = PC.run_branches
+
+    def counting(eng_, cache, am, lens, rows, *a, **k):
+        calls.extend(rows)
+        return real(eng_, cache, am, lens, rows, *a, **k)
+
+    monkeypatch.setattr(PC, "run_branches", counting)
+    with eng.arms.use("base"):
+        ref = last_logprobs(eng, seqs)
+        got = rhat.last_lp_tails(eng, seqs, [tail] * len(seqs))
+    assert len(calls) == len(seqs)                                   # one aftercare episode per context (D-C10)
+    assert all(list(r[1]) == list(tail) for r in calls)
+    assert torch.allclose(got.float(), ref.float(), atol=1e-4)       # the tails never change the stage-1 score
+
+
+def test_stage1_scoring_passes_the_aftercare_tails():
+    """Structural guard: inside the r_hat search, every `last_lp_tails` call passes a third argument built from
+    `ctx.tails(...)` (a `None` or missing tails argument would silently drop D-C10 aftercare at stage 1)."""
+    import ast
+    import inspect
+    from runc1.pod import rhat
+    tree = ast.parse(inspect.getsource(rhat))
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "last_lp_tails"]
+    assert calls, "stage-1 scoring no longer calls last_lp_tails"
+    for c in calls:
+        assert len(c.args) >= 3, "last_lp_tails called without tails"
+        t = c.args[2]
+        assert isinstance(t, ast.Call) and getattr(t.func, "attr", None) == "tails", \
+            "stage-1 tails must come from ctx.tails(...)"
