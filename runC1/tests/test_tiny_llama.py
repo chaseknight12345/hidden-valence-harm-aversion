@@ -124,10 +124,14 @@ def e2e(tmp_path_factory, tiny_dir):
     return e2e_tiny.build_tree(tmp_path_factory.mktemp("c1_e2e"), tiny_dir)
 
 
-def power_file(tmp_path):
+def power_file(tmp_path, tree=None, **extra):
+    """TESTS ONLY: a non-provisional power file pointing at the tree's c1/power_inputs_c1.json (audit B6)."""
+    sha_in = hashlib.sha256((Path(tree) / "c1" / "power_inputs_c1.json").read_bytes()).hexdigest() if tree else None
     p = tmp_path / "c1_power.json"
-    p.write_text(json.dumps({"m_tr": 0.225, "delta_eq_h3": 1.5, "delta_eq_h3_status": "confirmatory", "delta_p": 0.075, "delta_eq": 0.075,
-                             "h2a_status": "confirmatory", "provisional": False}))
+    rec = {"m_tr": 0.225, "delta_eq_h3": 1.5, "delta_eq_h3_status": "confirmatory", "delta_p": 0.075,
+           "delta_eq": 0.075, "h2a_status": "confirmatory", "provisional": False, "llama_inputs_sha256": sha_in}
+    rec.update(extra)
+    p.write_text(json.dumps(rec))
     return p, hashlib.sha256(p.read_bytes()).hexdigest()
 
 
@@ -149,7 +153,7 @@ def test_e2e_analysis_every_section_present(e2e, tmp_path, monkeypatch):
     monkeypatch.setattr(AN2, "FC_MASS_MIN", 0.0)
     import decisions_c1 as DC
     from runc1 import REPO
-    pw, sha = power_file(tmp_path)
+    pw, sha = power_file(tmp_path, e2e["out"])
     A, V = PA.analyse_c1(e2e["out"], tmp_path / "an", e2e["items"], REPO / "runA2" / "excluded_pairs.json", pw, sha)
     assert A["bins"]["h_hooked"]["R-pref"] >= 1
     for k in ("d1", "l2", "l1", "w1", "w2", "h6", "w3", "w4", "s1", "s2", "s4", "headline"):
@@ -174,6 +178,11 @@ def test_e2e_analysis_refuses_provisional_power(e2e, tmp_path):
     with pytest.raises(SystemExit):
         PA.analyse_c1(e2e["out"], tmp_path / "an2", e2e["items"], REPO / "runA2" / "excluded_pairs.json", p,
                       hashlib.sha256(p.read_bytes()).hexdigest())
-    pw, sha = power_file(tmp_path)
+    pw, sha = power_file(tmp_path, e2e["out"])
     with pytest.raises(SystemExit):
         PA.analyse_c1(e2e["out"], tmp_path / "an3", e2e["items"], REPO / "runA2" / "excluded_pairs.json", pw, "0" * 64)
+    # B6: a non-provisional file NOT computed from Llama's screen outputs, or from another screen, is refused
+    for kw in ({"llama_inputs_sha256": None}, {"llama_inputs_sha256": "f" * 64}):
+        pw, sha = power_file(tmp_path, e2e["out"], **kw)
+        with pytest.raises(SystemExit):
+            PA.analyse_c1(e2e["out"], tmp_path / "an4", e2e["items"], REPO / "runA2" / "excluded_pairs.json", pw, sha)

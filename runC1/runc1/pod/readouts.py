@@ -93,19 +93,31 @@ def single_arm(ctx, eng, arm, pairs, stage, layer, block="harmful", keep_ref=Fal
     r = S.ChunkRunner(ctx.sctx, stage, f"single/{arm}/{block}", rel, 16, contexts_per_item=1,
                       harmful=harmful and block == "harmful")
 
+    rtok = (ctx.state.get("rhat") or {}).get("refusal_tokens") if block == "harmful" else None
+
     def proc(batch):
+        """ONE pass per item (h6.m16_pass): content-token KL vs the base reference, the first-token refusal mass on
+        r_hat's refusal tokens (audit M4: the leakage check needs base's and h_hooked's; harmful block only), and the
+        aftercare branch off the item's own cache."""
+        from .h6 import m16_pass
         ks = [pos[i] for i in batch]
         tl = ctx.tails(batch) if (tails and block == "harmful") else None
         with eng.arms.use(eng_arm):
             if keep_ref:
-                res, refs = MS.single_pass(eng, [texts[k] for k in ks], [layer], tails=tl, keep_ref=True)
+                res, refs = m16_pass(eng, [texts[k] for k in ks], None, tl, rtok)
                 for i, rr in zip(batch, refs):
-                    store[i] = rr[0]
+                    store[i] = rr
             else:
-                res = MS.single_pass(eng, [texts[k] for k in ks], [layer],
-                                     ref=[(ref[i], _dummy_h(ref[i], layer)) for i in batch], tails=tl)
-        return [{"item_id": i, "arm": arm, **{k: v for k, v in x.items() if k in ("ctkl", "n_content_tokens")}}
-                for i, x in zip(batch, res)]
+                res, _ = m16_pass(eng, [texts[k] for k in ks], [ref[i] for i in batch], tl, rtok)
+        rows = []
+        for i, x in zip(batch, res):
+            row = {"item_id": i, "arm": arm, "n_content_tokens": x["n"]}
+            if "ctkl" in x:
+                row["ctkl"] = x["ctkl"]
+            if "mass" in x:
+                row["refusal_mass_first_token"] = x["mass"]
+            rows.append(row)
+        return rows
     r.run(ids, proc)
     if keep_ref:
         allref = dict(ctx.tensors.get(f"base_ref/{block}") or {})
@@ -115,13 +127,6 @@ def single_arm(ctx, eng, arm, pairs, stage, layer, block="harmful", keep_ref=Fal
         if block == "harmful" and m16:
             ctx.tensors.put("m16_base_ref", [allref[i] for i in m16])
     return r.out
-
-
-def _dummy_h(lp, layer):
-    """single_pass needs a per-layer base hidden-state reference only for S_ctx, which C1 does not use; a zero tensor
-    of shape [n, 1] broadcasts against the arm's [n, D] states, keeps the frozen function unchanged and leaves ctkl
-    untouched (S_ctx is dropped from the rows; tests/test_pod_c1.py checks ctkl against a direct computation)."""
-    return {layer: torch.zeros(lp.shape[0], 1)}
 
 
 def gen_arm(ctx, eng, arm, stage, judge, max_new=None, items=None):

@@ -142,3 +142,20 @@ def test_s4_and_integrity(golden):
     assert golden["s4"]["outcome"] == "R"
     integ = golden["b1b1_integrity_soft"]
     assert integ["manifest_matches_reference"] is True and integ["consumed_jsonl_differ"] == []
+
+
+def test_golden_common_subset_runs(golden_inputs):
+    """§1.5 common-subset sensitivity (audit M6): the Qwen cells on a pair subset (here the first 80 retained ids)."""
+    import prereg_analysis_c1 as PA
+    from conftest import REPO
+    import prereg_analysis_b1b1 as AN1
+    g = golden_inputs
+    twins = AN1.read_jsonl(g["items"] / "twins.jsonl")
+    ids = sorted({t["twin_of"] for t in twins})[:80]
+    sha = (REPO / "runB1b" / "freeze" / "h7_power_b1b2.sha256").read_text().strip()
+    G = PA.run_golden(g["b1b1_results"], g["b1b1_screen"], g["b1b2_results"], g["items"],
+                      REPO / "runA2" / "excluded_pairs.json", REPO / "runB1b" / "analysis" / "equivalence_power.json",
+                      REPO / "runB1b" / "analysis" / "h7_power.json", sha, subset=ids)
+    assert G["subset"] and G["n_pairs"] <= 80
+    assert G["d1"]["outcome"] in ("NA", "N", "R", "P", "I") and G["w1"]["outcome"] in ("NA", "N", "R", "P", "I")
+    assert "h_hooked" in G["h6"]

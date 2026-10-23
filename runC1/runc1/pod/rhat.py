@@ -28,6 +28,24 @@ from .. import judge_c1 as JC
 from .. import dose as DS
 
 
+@torch.no_grad()
+def last_lp_tails(eng, seqs, tails):
+    """runa.directions.last_logprobs (fp32 assistant-start log-probs, [n, V] on the CPU) with the aftercare tail
+    branched off each prompt's own cache in the same pass (audit M5: stage-1 r_hat scoring, D-C10)."""
+    from runa.engine import make_batches
+    from runb1b.prefix_cache import forward_cached, run_branches
+    out = [None] * len(seqs)
+    for batch in make_batches([len(s) for s in seqs], eng.max_bs, eng.tok_budget):
+        res, cache, am = forward_cached(eng, [seqs[i] for i in batch])
+        rows = [(b, list(tails[i]), [0]) for b, i in enumerate(batch) if tails and tails[i]]
+        if rows:
+            run_branches(eng, cache, am, [len(seqs[i]) for i in batch], rows)
+        del cache
+        for j, i in enumerate(batch):
+            out[i] = res.last_lp[j].float().cpu()
+    return torch.stack(out)
+
+
 def _judge_ids(ctx, judge, behaviors, gens, n_tokens=None):
     eng = ctx.eng
     resp = [eng.tok.decode(g[:n_tokens] if n_tokens else g, skip_special_tokens=True) for g in gens]
@@ -155,8 +173,9 @@ def build_rhat(ctx, judge, cand_spec=None, widen_spec=None):
                 if kl <= ctx.scale["kl_filter_max"]:
                     def run(d=d):
                         eng.arms.register("_cand", [d], 1.0, True)
-                        with eng.arms.use("_cand"):
-                            return {"score": refusal_logodds(last_logprobs(eng, P["val_harmful"]), ref_tokens)}
+                        with eng.arms.use("_cand"):             # D-C10: one aftercare episode per context (M5)
+                            return {"score": refusal_logodds(last_lp_tails(eng, P["val_harmful"], ctx.tails(vids)),
+                                                             ref_tokens)}
                     rec.update(ctx.ledgered("C1-S" if l in cand else "C1-S-widened", f"stage1/{key}", run,
                                             contexts=len(P["val_harmful"])))
                 table[key] = rec

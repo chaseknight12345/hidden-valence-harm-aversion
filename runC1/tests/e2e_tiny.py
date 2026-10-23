@@ -195,6 +195,9 @@ def build_tree(root, model_dir, n_controls=16):
         "gates": {"G-rec": True, "G-aff": True, "G-pref": True}, "G-judge": gj["pass"], "gjudge": gj,
         "pool_overlap_excluded": [], "dose": {"guard_ok": True, "alphas": [0.5, 0.8]}, "b0_mode": "G-unit",
         "m16": m16, "m16_sha256": m16_sha}))
+    (out / "c1" / "power_inputs_c1.json").write_text(json.dumps({   # B6: the screen's power inputs (stand-in numbers)
+        "mbar_base_rpref": 20.0, "positions_val96": [0.5, 0.8], "rho_base96": 0.9, "rho_one96": 0.05,
+        "val_rates_256": {"base": 0.9, "refusal_full": 0.05, "h_hooked": 0.03}}))
     man = MF.build_manifest(len(pairs), [f"null{i:03d}" for i in range(1, N_BIN + 1)], list(H6),
                             n_controls=len(ctrl_pairs), n_refusal_items=len(gen_items), n_base_rep=16)
     MF.write_manifest(out, man)

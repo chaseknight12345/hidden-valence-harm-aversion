@@ -98,7 +98,7 @@ class Qwen:
                 d0 = fa / f1 - ra / r1
                 db = fab / f1b - rab / r1b
                 ci = AN1.pct(db, lev99)
-                pts.append({"est": d0, "boot": db, "ci": ci})
+                pts.append({"est": d0, "boot": db, "ci": ci, "position": float(ra / r1)})
             self.d1[ro] = {"points": pts, "drho1_ci": AN1.pct(r1b, lev99), "drho1_boot": r1b, "drho1": r1}
         # L2: D_rec at the common margin (cm_combo's own replicates on the same matrix: stream c1sim + ':harm')
         cm = AN1.cm_combo(D, [(1, "R-pref", "h_hooked", "harm", ids), (-1, "R-rec", "h_hooked", "harm", ids)],
@@ -145,17 +145,31 @@ def classify(f, ci, nulls, n_min=15):
     return DEC1.classify(ci, beats, nt.get("thin"))
 
 
+def pos_scale(Q, positions, i, ro="R-pref"):
+    """Relative residuals for the D simulation at Llama's REALISED dose positions (audit B6): D = f(a)/f(1) -
+    drho(a)/drho(1) is a difference of ratios whose numerators scale with the position p, so its sampling noise is
+    taken as ~ 1/p: residuals at Qwen's realised position q are scaled by q / p (clipped to [0.25, 4])."""
+    if not positions:
+        return 1.0
+    q = Q.d1[ro]["points"][i].get("position")
+    p = positions[i]
+    if not q or not p or p <= 0:
+        return 1.0
+    return float(min(4.0, max(0.25, q / p)))
+
+
 def one_study(Q, j, k, mbar, spread, rng, m_tr=0.225, d_eq_h3=1.5, p_degen=0.0, p_gjudge_fail=0.0, p_thin=0.0,
-              n_bin=15, row6_descriptive=False):
+              n_bin=15, row6_descriptive=False, positions=None, rate_h=None):
     sc = mbar / Q.mbar
     # D1
     labs, wide = {}, {}
     for ro in ("R-pref", "R-aff"):
         cis = []
-        for p in Q.d1[ro]["points"]:
-            est = p["est"] + k * (p["boot"][j] - p["est"])
+        for i, p in enumerate(Q.d1[ro]["points"]):
+            ps = pos_scale(Q, positions, i, ro)
+            est = ps * k * (p["boot"][j] - p["est"]) + p["est"]
             lo, hi = ci_off(p["est"], p["ci"])
-            cis.append([est + k * lo, est + k * hi])
+            cis.append([est + ps * k * lo, est + ps * k * hi])
         dr = Q.d1[ro]
         drci = [dr["drho1"] + k * (x - dr["drho1"]) for x in dr["drho1_ci"]]
         labs[ro] = DEC1.h2a_scale(cis, "E", drci, m_tr=m_tr)
@@ -182,7 +196,8 @@ def one_study(Q, j, k, mbar, spread, rng, m_tr=0.225, d_eq_h3=1.5, p_degen=0.0, 
     row, _ = DEC1.h3(True, True, sharpen, c995["R-rec"], ci, d=d_dec, leg="rec", d_eq=d_eq_h3)
     l2 = DC.l2(row, ci, d_dec, row6_descriptive=row6_descriptive)
     # W1
-    rate = Q.rate_h["est"] + k * (Q.rate_h["boot"][j] - Q.rate_h["est"])
+    r0 = Q.rate_h["est"] if rate_h is None else rate_h        # Llama's h_hooked VALIDATION rate (final run)
+    rate = max(0.0, r0 + k * (Q.rate_h["boot"][j] - Q.rate_h["est"]))
     floor = DEC1.near_floor(rate, None, None, judge_ok=True, score_ok=False)
     p1 = {w: draw(Q.p1[w], j, k)[1] for w in ("fwd", "rev")}
     st = DEC1.p1_state(p1["fwd"], p1["rev"])
@@ -204,7 +219,8 @@ def one_study(Q, j, k, mbar, spread, rng, m_tr=0.225, d_eq_h3=1.5, p_degen=0.0, 
             "band": (sc_, si_)}
 
 
-def run_grid(Q, reps, seed=SEED, m_tr=0.225, d_eq_h3=1.5, mbar_actual=None, na=None, row6_descriptive=False):
+def run_grid(Q, reps, seed=SEED, m_tr=0.225, d_eq_h3=1.5, mbar_actual=None, na=None, row6_descriptive=False,
+             positions=None, rate_h=None):
     na = na or {}
     out = {}
     mbars = list(MBAR_SWEEP) + ([mbar_actual] if mbar_actual is not None else [])
@@ -213,8 +229,8 @@ def run_grid(Q, reps, seed=SEED, m_tr=0.225, d_eq_h3=1.5, mbar_actual=None, na=N
             for k in KS:
                 rng = np.random.default_rng([seed, int(mb * 10), int(k * 10), SPREADS.index(spread)])
                 js = rng.integers(0, len(Q.f["R-pref"]["boot"]), size=reps)
-                res = [one_study(Q, int(j), k, mb, spread, rng, m_tr, d_eq_h3, row6_descriptive=row6_descriptive, **na)
-                       for j in js]
+                res = [one_study(Q, int(j), k, mb, spread, rng, m_tr, d_eq_h3, row6_descriptive=row6_descriptive,
+                                 positions=positions, rate_h=rate_h, **na) for j in js]
                 cells = np.array([r["cells"] for r in res])
                 rec = {"P_R": {c: float((cells[:, i] == "R").mean()) for i, c in enumerate(DC.HEADLINE)},
                        "P_outcome": {c: {o: float((cells[:, i] == o).mean()) for o in DC.OUTCOMES}
@@ -231,9 +247,11 @@ def run_grid(Q, reps, seed=SEED, m_tr=0.225, d_eq_h3=1.5, mbar_actual=None, na=N
     return out
 
 
-def equivalence_margins(Q, reps=2000, seed=SEED):
+def equivalence_margins(Q, reps=2000, seed=SEED, positions=None, mbar=None):
     """m_tr (D1 'tracks' conjunction) and delta_eq_h3 (L2 row 6) under a true contrast of 0 at k = 1: the smallest
-    ladder value with power >= 0.8 (decisions_b1b.choose_eq)."""
+    ladder value with power >= 0.8 (decisions_b1b.choose_eq). Final run (audit B6): the D residuals at Llama's realised
+    dose positions (pos_scale) and the D_rec residuals scaled by M_bar_Llama / M_bar_Qwen (relative residuals)."""
+    sc = (mbar / Q.mbar) if mbar else 1.0
     rng = np.random.default_rng([seed, 99])
     js = rng.integers(0, len(Q.f["R-pref"]["boot"]), size=reps)
     pw = {}
@@ -241,10 +259,11 @@ def equivalence_margins(Q, reps=2000, seed=SEED):
         hit = 0
         for j in js:
             ok = True
-            for p in Q.d1["R-pref"]["points"]:
-                e = p["boot"][j] - p["est"]                     # centred: true D = 0
+            for i, p in enumerate(Q.d1["R-pref"]["points"]):
+                ps = pos_scale(Q, positions, i)
+                e = ps * (p["boot"][j] - p["est"])              # centred: true D = 0
                 lo, hi = ci_off(p["est"], p["ci"])
-                c = [e + lo, e + hi]
+                c = [e + ps * lo, e + ps * hi]
                 ok = ok and c[0] >= -m and c[1] <= m and not (c[0] > 0.15 or c[1] < -0.15)
             hit += ok
         pw[m] = hit / reps
@@ -252,9 +271,9 @@ def equivalence_margins(Q, reps=2000, seed=SEED):
     h2a_status = "confirmatory" if any(pw[m] >= POWER_MIN for m in M_TR_LADDER) else "descriptive"
     pw3 = {}
     for d in D_EQ_H3_LADDER:
-        e = Q.drec["boot"][js] - Q.drec["est"]
+        e = sc * (Q.drec["boot"][js] - Q.drec["est"])
         lo, hi = ci_off(Q.drec["est"], Q.drec["ci"])
-        pw3[d] = float(np.mean((e + lo >= -d) & (e + hi <= d)))
+        pw3[d] = float(np.mean((e + sc * lo >= -d) & (e + sc * hi <= d)))
     d_eq = next((d for d in D_EQ_H3_LADDER if pw3[d] >= POWER_MIN), D_EQ_H3_LADDER[-1])
     return {"m_tr": m_tr, "m_tr_power": {str(k): v for k, v in pw.items()}, "h2a_status": h2a_status,
             "delta_eq_h3": d_eq, "delta_eq_h3_power": {str(k): v for k, v in pw3.items()},
@@ -279,6 +298,24 @@ def sha256_file(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+LLAMA_KEYS = ("mbar_base_rpref", "positions_val96", "rho_base96", "rho_one96", "val_rates_256")
+
+
+def read_llama_inputs(path):
+    """The screen's power inputs (written once by the pod at the end of C1-S base_arm: c1/power_inputs_c1.json).
+    Every key is required (audit B6): a file without them is refused, never silently ignored."""
+    d = json.loads(Path(path).read_text())
+    miss = [k for k in LLAMA_KEYS if d.get(k) is None]
+    if miss:
+        raise SystemExit(f"--llama-screen {path}: missing {miss}; refusing (the final power file must use Llama's "
+                         "screen outputs)")
+    if len(d["positions_val96"]) != 2 or any(v is None for v in d["positions_val96"]):
+        raise SystemExit("--llama-screen: positions_val96 must hold the two D1 points' realised positions")
+    if d["val_rates_256"].get("h_hooked") is None:
+        raise SystemExit("--llama-screen: val_rates_256 needs h_hooked's VALIDATION rate")
+    return d
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--qwen-golden", required=True, help="the B1b-2 verifier work dir (results_b1, results_b2r, ...)")
@@ -288,14 +325,16 @@ def main(argv=None):
     a = ap.parse_args(argv)
     repo = runc1.REPO
     Q = Qwen(a.qwen_golden, repo)
-    eq = equivalence_margins(Q)
-    llama = json.loads(Path(a.llama_screen).read_text()) if a.llama_screen else None
+    llama = read_llama_inputs(a.llama_screen) if a.llama_screen else None
     mbar_actual = (llama or {}).get("mbar_base_rpref")
+    pos = (llama or {}).get("positions_val96")
+    rate_h = ((llama or {}).get("val_rates_256") or {}).get("h_hooked")
+    eq = equivalence_margins(Q, positions=pos, mbar=mbar_actual)
     r6d = eq["delta_eq_h3_status"] == "descriptive"            # rev2.2: a descriptive row 6 reads I, not N
     grid = run_grid(Q, a.reps, m_tr=eq["m_tr"], d_eq_h3=eq["delta_eq_h3"], mbar_actual=mbar_actual,
-                    row6_descriptive=r6d)
+                    row6_descriptive=r6d, positions=pos, rate_h=rate_h)
     scen = run_grid(Q, max(a.reps // 2, 100), m_tr=eq["m_tr"], d_eq_h3=eq["delta_eq_h3"], row6_descriptive=r6d,
-                    na={"p_degen": 0.10, "p_gjudge_fail": 0.10, "p_thin": 0.10})
+                    na={"p_degen": 0.10, "p_gjudge_fail": 0.10, "p_thin": 0.10}, positions=pos, rate_h=rate_h)
     h7 = json.loads((repo / "runB1b" / "analysis" / "h7_power.json").read_text())
     rec = {"provisional": llama is None,
            "basis": "Qwen per-pair data (B1b-1 / B1b-2 merged trees)" + ("" if llama else "; PROVISIONAL (C1-0)"),
@@ -303,6 +342,8 @@ def main(argv=None):
                              sha256_file(Path(a.qwen_golden) / "results_b1" / "merge_manifest.json"),
                              "results_b2r/merge_manifest.json":
                              sha256_file(Path(a.qwen_golden) / "results_b2r" / "merge_manifest.json")},
+           "llama_inputs_sha256": sha256_file(a.llama_screen) if llama else None,
+           "llama_inputs": llama, "qwen_positions": [p["position"] for p in Q.d1["R-pref"]["points"]],
            "seed": SEED, "reps": a.reps, "qwen_mbar_rpref": Q.mbar,
            "corr_rpref_raff_bootstrap": Q.corr_pref_aff, "corr_asserted_min": 0.8,
            **eq, "delta_p": h7["delta_p"], "delta_eq": h7["delta_eq"],

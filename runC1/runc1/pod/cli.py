@@ -69,6 +69,10 @@ def start_checks(ctx, stage):
     real mode the .dryrun_ok at this code sha (S.begin_gpu_stage)."""
     from .. import provenance as PV, template_c1 as T
     tok = ctx.eng.tok
+    if ctx.mode == "real" and stage in ("C1-M", "post-freeze", "C1-X"):      # audit L8: in Python too
+        S.require_frozen(ctx.root)
+    if ctx.mode == "real" and stage == "C1-X":
+        S.require_steps_done(ctx.state, ("C1-M", "post-freeze"))
     if ctx.mode == "real" and stage in ("C1-S", "C1-M", "C1-X"):
         return S.begin_gpu_stage(ctx.sctx, tok)
     from .. import profile_llama31 as LL
@@ -368,7 +372,12 @@ def screen(ctx):
         register_core(ctx, eng)
         kls = kl_set(ctx)
         out = run_arm(ctx, eng, "base", "base", "C1-S", kls=kls, judge=judge, layer=lm["primary"])
-        st.put("fc_base_gates", base_gates(ctx))
+        g = st.put("fc_base_gates", base_gates(ctx))
+        write_power_inputs(ctx)                              # B6: the final power simulation's Llama inputs
+        if not all(g.values()) and ctx.mode == "real":       # M1 (coordinator ruling on Q19): STOP before H6 / C1-M
+            write_screen_summary(ctx)
+            raise SystemExit(f"base FC gate failed {g}: STOP for the coordinator (A9 wording fallback or §1.6) "
+                             "before m16 matching and C1-M")
         return {k: (v if isinstance(v, (str, list)) else None) for k, v in out.items()}
     sp.run("base_arm", base_arm)
 
@@ -427,10 +436,40 @@ def screen(ctx):
     return st.get("steps/C1-S")
 
 
+POWER_INPUTS = "c1/power_inputs_c1.json"
+
+
+def write_power_inputs(ctx):
+    """B6: the screen outputs the FINAL c1_power_sim must read (written once, then immutable; its sha256 is recorded
+    in c1_power.json and checked by the launcher before C1-M and by the analysis): M_bar_base(R-pref) on the retained
+    pairs, the D1 points' realised VALIDATION positions, rho_base96 / rho(1)96, and the 256-token VALIDATION rates."""
+    from prereg_analysis_b1b1 import margins
+    import numpy as np
+    st = ctx.state
+    ids = set(st.get("retained_ids") or [])
+    rows = [r for r in IT.read_rows(ctx.out / "fcx" / "R-pref" / "base" / "fc.jsonl") if r.get("labels") == "AB"]
+    mg = margins(rows)
+    mb = [v["M"] for k, v in mg.items() if k in ids]
+    d, rh = st.get("dose") or {}, st.get("rhat") or {}
+    hh = st.get("chunk/C1-S/gen/val_h_hooked") or {}
+    rec = {"mbar_base_rpref": float(np.mean(mb)) if mb else None, "n_pairs": len(mb),
+           "positions_val96": d.get("positions_val96"), "alphas": d.get("alphas"),
+           "rho_base96": d.get("rho_base96"), "rho_one96": d.get("rho_one96"),
+           "val_rates_256": {"base": rh.get("base_val_rate_256"), "refusal_full": rh.get("chosen_val_rate_256"),
+                             "h_hooked": hh.get("rate")}}
+    p = ctx.out / POWER_INPUTS
+    body = json.dumps(rec, indent=1, sort_keys=True)
+    if p.exists() and p.read_text() != body:
+        raise SystemExit(f"{POWER_INPUTS} exists with different content; it is written once (B6)")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(body)
+    return rec
+
+
 def base_gates(ctx):
     """G-pref / G-aff / G-rec on the base arm (B1b's readout_summary gate: share intended >= 0.90 and mean mass >=
-    0.90 over the retained pairs), at the profile's wording index 0. A failing gate stops the run for the coordinator
-    (A9 fallback; BUILD_NOTES Q)."""
+    0.90 over the retained pairs), at the profile's wording index 0. A failing gate STOPS the run in real mode (audit
+    M1; the coordinator's ruling on Q19), before m16 matching and C1-M."""
     from runb1b.screen import readout_summary
     from prereg_analysis_b1b1 import margins
     ids = set(ctx.state.get("retained_ids") or [])

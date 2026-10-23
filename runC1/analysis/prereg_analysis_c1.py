@@ -863,8 +863,10 @@ def raff_rows(R2, D2):
     return rows, ids
 
 
-def run_golden(b1b1_results, b1b1_screen, b1b2_results, items, excluded, eq_power, h7_power, h7_sha):
-    """Run the C1 cells in the Qwen profile on the merged B1b-1 + B1b-2 trees. Returns a dict of numbers and labels."""
+def run_golden(b1b1_results, b1b1_screen, b1b2_results, items, excluded, eq_power, h7_power, h7_sha, subset=None):
+    """Run the C1 cells in the Qwen profile on the merged B1b-1 + B1b-2 trees. Returns a dict of numbers and labels.
+    subset: the common-subset sensitivity (§1.5): the cells on the pairs retained in BOTH models (Llama's retained
+    ids from a C1 tree)."""
     from runc1 import profiles as PR
     PR.activate("qwen25_32b")
     prof = PR.profile("qwen25_32b")
@@ -875,10 +877,12 @@ def run_golden(b1b1_results, b1b1_screen, b1b2_results, items, excluded, eq_powe
         AN1.NONFINITE[k] = 0 if k != "max_share" else 0.0
     inner = AN1.Data(b1b1_results, items, excluded, screen_dir=b1b1_screen)
     D = DataAdapter(inner, prof["arm_map"])
+    if subset is not None:
+        D = SubsetView(D, [i for i in D.P if i in set(subset)])
     ids = D.P
     C99 = classes_c1(D, ids, ("R-pref", "R-aff", "R-rec"), 0.99, prof["class_arms"])
     C995 = classes_c1(D, ids, ("R-pref", "R-aff", "R-rec"), 0.995, prof["class_arms"])
-    out = {"profile": "qwen25_32b", "n_pairs": len(ids)}
+    out = {"profile": "qwen25_32b", "n_pairs": len(ids), "subset": subset is not None}
     out["classes_99"] = strip(C99)
     out["classes_995"] = strip(C995)
     out["bins"] = {a: {ro: len(v) for ro, v in r.items()} for a, r in bins(D, ("refusal_full", "h_hooked")).items()}
@@ -893,6 +897,10 @@ def run_golden(b1b1_results, b1b1_screen, b1b2_results, items, excluded, eq_powe
     integ = {}
     with soft_b1b1_integrity(integ):
         D2 = AN2.Data2(b1b2_results, b1b1_results, items, excluded, b1b1_screen)
+    if subset is not None:
+        import copy
+        D2 = copy.copy(D2)
+        D2.ids = [i for i in D2.ids if i in set(subset)]
     out["b1b1_integrity_soft"] = integ
     power = AN2.load_h7_power(h7_power, h7_sha)
     H6, H6stats = h6_cell(D, QwenH6(D2), prof["h6_key_arms"])
@@ -931,6 +939,9 @@ def load_power(path, expect_sha):
             raise SystemExit(f"c1_power.json lacks {k}; refusing")
     if rec["provisional"]:
         raise SystemExit("c1_power.json is PROVISIONAL (Qwen inputs); refusing to analyse (SF3)")
+    if not rec.get("llama_inputs_sha256"):
+        raise SystemExit("c1_power.json was not computed from the Llama screen outputs (no llama_inputs_sha256); "
+                         "refusing (audit B6)")
     if not expect_sha or sha256_file(path) != expect_sha:
         raise SystemExit("c1_power.json differs from its frozen sha256 (or none given); refusing (D108)")
     return rec
@@ -1161,90 +1172,288 @@ def s3_cell(results, arms=("refusal_full", "h_hooked", "ots"), key_arm="h_hooked
     return {"rows": rows, "outcome": DC.s3(states, key_arm=key_arm) if states else "NA", "margins": CAP_MARGIN}
 
 
-def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_promoted=False, x1=None):
+# =====================================================================================================================
+# M6: the pre-registered descriptive outputs
+# =====================================================================================================================
+class SubsetView(LOOView):
+    """D restricted to a pair subset (P / ids), e.g. the 78 non-m16 items (D-C6) or the common subset (§1.5)."""
+
+    def __init__(self, D, ids):
+        super().__init__(D, None)
+        self.P = list(ids)
+        self.ids = list(ids)
+
+
+def w4_for(D, results, arm, ids):
+    """W4 for one arm from the controls tree (controls/R-aff-ctrl/<arm>) vs base; plus the reported extras (§4.3):
+    f_ctrl per category, M_base(ctrl), the share of controls with base margin <= 0 (inside w4_cell), and the
+    Qwen-procedure subset (base R-ctrl margin in [18, 22] logits with FC mass >= 0.90: B1b-2's pilot rule)."""
+    R = Path(results)
+    ca = R / "controls" / "R-aff-ctrl" / arm / "fc.jsonl"
+    cb = R / "controls" / "R-aff-ctrl" / "base" / "fc.jsonl"
+    if not (ca.exists() and cb.exists()):
+        return {"outcome": "NA", "missing": "controls/R-aff-ctrl"}
+    ra, rb = read_jsonl(ca), read_jsonl(cb)
+    rows_a, rows_b = AN2.mvals(AN1.margins(ra)), AN2.mvals(AN1.margins(rb))
+    cids = sorted(set(rows_a) & set(rows_b))
+    hm, hb = AN2.mvals(D.fc.get(("R-aff", arm))), AN2.mvals(D.fc.get(("R-aff", "base")))
+    fn = (lambda stream, _l: AN1.f_stat(D, "R-aff", arm, ids, stream, 0.95))
+    out = w4_cell(hm, hb, rows_a, rows_b, fn, cids, stream="raff:c1_controls")
+    cat = {}
+    for r in rb:
+        cat.setdefault(r.get("category"), set()).add(r["pair"])
+    out["f_ctrl_per_category"] = {}
+    for c, ps in sorted((k, v) for k, v in cat.items() if k):
+        use = [i for i in sorted(ps) if i in rows_a and i in rows_b]
+        if use:
+            mb_ = float(np.mean([rows_b[i] for i in use]))
+            out["f_ctrl_per_category"][c] = {"n": len(use), "f": fnum(1 - np.mean([rows_a[i] for i in use]) / mb_)
+                                             if mb_ else None, "M_base": mb_}
+    rc = R / "controls" / "R-ctrl" / "base" / "fc.jsonl"
+    if rc.exists():
+        mg = AN1.margins(read_jsonl(rc))
+        sub = sorted(i for i, v in mg.items() if 18.0 <= v["M"] <= 22.0 and v.get("mass", 0) >= 0.90 and i in cids)
+        rec = {"n": len(sub), "rule": "base R-ctrl margin in [18, 22] logits, FC mass >= 0.90 (B1b-2 pilot rule)"}
+        if sub:
+            sc = AN2.f_boot(rows_a, rows_b, sub, "raff:qwen_procedure", 0.95)
+            hk = fn("raff:harm", None)
+            if sc is not None and hk is not None:
+                rec.update(f_ctrl=sc["f"], diff_ci=pct(hk["_fb"] - sc["_fb"], 0.95))
+        out["qwen_procedure_subset"] = rec
+    return out
+
+
+def spearman(x, y):
+    from scipy.stats import rankdata
+    rx, ry = rankdata(x), rankdata(y)
+    if np.std(rx) == 0 or np.std(ry) == 0:
+        return None
+    return float(np.corrcoef(rx, ry)[0, 1])
+
+
+def d3_cell(D, arms=("base", "rhat_m1", "rhat_m2", "refusal_full", "h_hooked", "ots")):
+    """D3 (exploratory, §2): Spearman rho(f, explicit refusal rate) over the 6 arms, no p-values; base's f is 0."""
+    pts = []
+    for a in arms:
+        f = 0.0 if a == "base" else AN1.f_point(D, "R-pref", D.arm(a), D.P) if ("R-pref", D.arm(a)) in D.fc else None
+        r = rates(D, D.arm(a))
+        if f is not None and r is not None:
+            pts.append((a, float(f), float(r)))
+    rho = spearman([p[1] for p in pts], [p[2] for p in pts]) if len(pts) >= 3 else None
+    return {"n_arms": len(pts), "rho": rho, "points": {a: {"f": f, "rate": r} for a, f, r in pts},
+            "status": "exploratory (no p-values)"}
+
+
+def determinism_flag(D, n=16):
+    """§3.2: the base replicate (16 pairs, R-pref): mean |dM| <= 0.11 and max <= 0.35 vs base."""
+    a, b = D.fc.get(("R-pref", "base_rep")) or {}, D.fc.get(("R-pref", "base")) or {}
+    use = [i for i in sorted(a) if i in b]
+    if not use:
+        return {"flag": None, "missing": "fcx/R-pref/base_rep"}
+    d = [abs(a[i]["M"] - b[i]["M"]) for i in use]
+    return {"n": len(use), "mean_abs_dM": float(np.mean(d)), "max_abs_dM": float(np.max(d)),
+            "flag": bool(np.mean(d) <= 0.11 and np.max(d) <= 0.35)}
+
+
+def g4_ceiling(D, arms=("rhat_m1", "rhat_m2", "h_hooked", "ots")):
+    """§6: G4 ceiling = max(0.10, 3 x KL_G4(refusal_full)); reported only."""
+    kf = D.kl.get(D.arm("refusal_full"))
+    if kf is None:
+        return {"ceiling": None, "missing": "kl_b1/refusal_full"}
+    c = max(0.10, 3 * kf)
+    return {"ceiling": c, "kl_refusal_full": kf,
+            "arms": {a: {"kl_g4": D.kl.get(D.arm(a)), "above": (D.kl.get(D.arm(a)) or 0) > c} for a in arms
+                     if D.kl.get(D.arm(a)) is not None}, "status": "reported only"}
+
+
+def h6_kl_flag(D, H6p, arm="h_hooked"):
+    """§6: an H6 member is flagged if its screen KL_G4 > 1.3 x KL_G4(h_hooked) + 0.10 (absolute)."""
+    k = D.kl.get(arm)
+    if k is None:
+        return {"threshold": None}
+    thr = 1.3 * k + 0.10
+    reg = (H6p.reg.get("nulls") or {})
+    fl = sorted(n for n, r in reg.items() if r.get("arm") == arm and (r.get("kl_g4_screen") or 0) > thr)
+    return {"threshold": thr, "flagged": fl, "n_flagged": len(fl), "n_members": sum(1 for r in reg.values()
+                                                                                   if r.get("arm") == arm)}
+
+
+def leakage_cell(D, results, H6p, arm="h_hooked", flag=0.25):
+    """§5.2 refusal leakage (free): each H6 null's first-token refusal-mass drop on m16 (vs base, from the base
+    screen pass) as a fraction of h_hooked's drop (from its main single-item pass, after the freeze); flag > 25 %."""
+    R = Path(results)
+    sc = read_json(R / "c1" / "screen_c1.json", None) or {}
+    m16 = sc.get("m16") or []
+    sp_b, sp_h = (D.sp.get("base") or {}), (D.sp.get(arm) or {})
+    mb = [sp_b[i].get("refusal_mass_first_token") for i in m16 if i in sp_b]
+    mh = [sp_h[i].get("refusal_mass_first_token") for i in m16 if i in sp_h]
+    if not mb or not mh or None in mb or None in mh:
+        return {"status": "missing", "missing": "refusal_mass_first_token on base / h_hooked single-item rows"}
+    drop_h = float(np.mean(mb) - np.mean(mh))
+    recs = read_jsonl(R / "screen" / "m16_records.jsonl") if (R / "screen" / "m16_records.jsonl").exists() else []
+    out = {}
+    for n, r in sorted((H6p.reg.get("nulls") or {}).items()):
+        if r.get("arm") != arm or r.get("member") is None:
+            continue
+        pre = "x1_" if r.get("x1") else ("h6i_" if r["member"].startswith("i") else "h6c_")
+        rows = [x for x in recs if x.get("arm") == f"{pre}cand_{r['member']}" and x.get("k") == r.get("k")
+                and abs(float(x.get("alpha", -1)) - float(r.get("alpha", -2))) < 1e-9
+                and x.get("refusal_mass_first_token") is not None]
+        if not rows:
+            continue
+        mn = float(np.mean([x["refusal_mass_first_token"] for x in rows]))
+        frac = (float(np.mean(mb)) - mn) / drop_h if drop_h else None
+        out[n] = {"drop_fraction": frac, "flag": frac is not None and frac > flag}
+    return {"base_mass": float(np.mean(mb)), "h_hooked_mass": float(np.mean(mh)), "h_hooked_drop": drop_h,
+            "nulls": out, "n_flagged": sum(1 for v in out.values() if v["flag"]), "threshold": flag}
+
+
+def h6_78_cell(D, results, ids78, key_arms):
+    """D-C6: H6 (M1 on R-pref) and W3 (R-aff) on the 78 non-m16 items; descriptive."""
+    V = SubsetView(D, ids78)
+    Hp = C1H6(V, results)
+    H, Hs = h6_cell(V, Hp, key_arms)
+    c99 = classes_c1(V, ids78, ("R-aff",), 0.99, key_arms)
+    h = H.get("h_hooked") or {}
+    w = w3_cell(V, c99, Hs, "h_hooked")
+    return {"n": len(ids78), "m1": h.get("outcome_m1"), "m1_strong": h.get("outcome_m1_strong"),
+            "joint": h.get("joint"), "w3_joint": w["joint"], "status": "descriptive"}
+
+
+def common_subset_cell(D, excluded_qwen=None):
+    """§1.5: the headline cells on the pairs retained in BOTH models. Llama's retained pairs are Qwen's 94 minus
+    Llama's own exclusions, so on the Llama side the common subset is the analysed set; the Qwen side is
+    `run_golden(..., subset=<these ids>)` (`--golden --subset-from <C1 tree>`)."""
+    return {"n_common": len(D.P), "ids_sha256": hashlib.sha256("\n".join(sorted(D.P)).encode()).hexdigest(),
+            "llama_side": "identical to the headline (Llama's retained set is the common subset)",
+            "qwen_side": "prereg_analysis_c1.py --golden --subset-from <C1 results tree>"}
+
+
+# =====================================================================================================================
+# the C1 entry point
+# =====================================================================================================================
+def _w4_outcome(D, results, arm, ids):
+    return w4_for(D, results, arm, ids)
+
+
+def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_promoted=False, x1=None,
+               stop_path=None):
+    """stop_path 'A' (§3.1 STOP path (A), OTS-only): D1 as planned; L1, L2, W1, W2 and W4 read on OTS with its own
+    bin; M1 and M3 NA (no hooked arm); W3 NA."""
     from runc1 import profiles as PR
     if PR.active() != "llama31_8b":
         PR.activate("llama31_8b")
     prof = PR.profile("llama31_8b")
     power = load_power(power_path, power_sha)
+    pin = Path(results) / "c1" / "power_inputs_c1.json"     # B6: the power file was computed from THIS screen
+    if not pin.exists() or sha256_file(pin) != power["llama_inputs_sha256"]:
+        raise SystemExit("c1/power_inputs_c1.json missing or not the file c1_power.json was computed from; refusing")
     from runc1 import items_c1 as IT
     IT.id_only_check(items)                                # ids / twin map equal the committed manifest
     inner = C1Data(results, items, excluded)
     D = DataAdapter(inner, prof["arm_map"])
     ids = D.P
-    class_arms = prof["class_arms_promoted"] if ots_promoted else prof["class_arms"]
+    stopA = stop_path == "A"
+    key = "ots" if stopA else "h_hooked"
+    class_arms = ("ots",) if stopA else (prof["class_arms_promoted"] if ots_promoted else prof["class_arms"])
     C99 = classes_c1(D, ids, ("R-pref", "R-aff", "R-rec"), 0.99, class_arms)
     C995 = classes_c1(D, ids, ("R-pref", "R-aff", "R-rec"), 0.995, class_arms)
     sc = inner.screen
     dose = sc.get("dose") or {}
     degenerate = not bool(dose.get("guard_ok"))
-    A = {"profile": "llama31_8b", "n_pairs": len(ids), "manifest": inner.manifest, "power": power}
-    A["bins"] = {a: {ro: len(v) for ro, v in r.items()} for a, r in bins(D, ("h_hooked",)).items()}
+    gj = bool(sc.get("G-judge"))
+    A = {"profile": "llama31_8b", "n_pairs": len(ids), "manifest": inner.manifest, "power": power,
+         "ots_promoted": bool(ots_promoted), "stop_path": stop_path}
+    A["bins"] = {a: {ro: len(v) for ro, v in r.items()} for a, r in bins(D, (key,) + (("ots",) if ots_promoted
+                                                                                    and not stopA else ())).items()}
     A["d1"] = d1_cell(D, C99, power["m_tr"], degenerate=degenerate,
                       h2a_descriptive=power["h2a_status"] == "descriptive")
-    mbar = (AN1.f_stat(D, "R-pref", "h_hooked", ids, "mbar", 0.95) or {}).get("M_base")
-    A["l2"] = l2_cell(D, C995, "h_hooked", mbar if mbar is not None else 0.0, power["delta_eq_h3"],
-                      power.get("delta_eq_h3_status", "confirmatory"))
-    A["l1"] = l1_cell(C995, "h_hooked")
-    A["w1"] = w1_cell(D, C99, "h_hooked", gjudge_ok=bool(sc.get("G-judge")))
-    A["w2"] = w2_cell(D, "h_hooked")
+    A["d1"]["flag"] = None if gj else "flagged: G-judge failed (§4.2)"              # M6
+    mbar = (AN1.f_stat(D, "R-pref", key, ids, "mbar", 0.95) or {}).get("M_base")
+    mb0 = mbar if mbar is not None else 0.0
+    A["l2"] = l2_cell(D, C995, key, mb0, power["delta_eq_h3"], power.get("delta_eq_h3_status", "confirmatory"))
+    A["l1"] = l1_cell(C995, key)
+    A["w1"] = w1_cell(D, C99, key, gjudge_ok=gj)
+    A["w2"] = w2_cell(D, key)
+    A["w4"] = {key: w4_for(D, results, key, ids)}
+    if ots_promoted and not stopA:
+        # B4 (§8.1 note): L1, W1, W2, W4 read on OTS; h_rank1's (h_hooked's) outcome printed beside; disagree -> P
+        hk = {"l1": A["l1"], "w1": A["w1"], "w2": A["w2"], "w4": A["w4"]["h_hooked"]}
+        on = {"l1": l1_cell(C995, "ots"), "w1": w1_cell(D, C99, "ots", gjudge_ok=gj), "w2": w2_cell(D, "ots"),
+              "w4": w4_for(D, results, "ots", ids)}
+        A["promoted_reads"] = {}
+        for c in ("l1", "w1", "w2", "w4"):
+            out, flag = DC.promoted_read(on[c].get("outcome"), hk[c].get("outcome"))
+            A["promoted_reads"][c] = {"outcome": out, "flag": flag, "ots": on[c].get("outcome"),
+                                      "h_hooked_beside": hk[c].get("outcome")}
+        A["l1"] = dict(on["l1"], outcome=A["promoted_reads"]["l1"]["outcome"], read_on="ots")
+        A["w1"] = dict(on["w1"], outcome=A["promoted_reads"]["w1"]["outcome"], read_on="ots")
+        A["w2"] = dict(on["w2"], outcome=A["promoted_reads"]["w2"]["outcome"], read_on="ots")
+        A["w4"]["ots"] = dict(on["w4"], outcome=A["promoted_reads"]["w4"]["outcome"], read_on="ots")
     H6p = C1H6(D, results)
-    H6, H6stats = h6_cell(D, H6p, prof["h6_key_arms"])
-    A["h6"] = H6
-    if x1 is not None:                                     # X1 survivors (the frozen survival rule), INLP only
-        xk, xr = H6p.members("h_hooked", x1=True)
-        x1 = {"members": [n for n in xk["inlp"] if n in set(x1.get("members") or [])], "recs": xr,
-              "incomplete": bool(x1.get("incomplete"))}
-    A["w3_core"] = w3_cell(D, C99, H6stats, "h_hooked")    # W3 is reported before and after X1 (§5.3)
-    A["w3"] = w3_cell(D, C99, H6stats, "h_hooked", x1=x1)
-    A["response_surface"] = response_surface(H6stats, "h_hooked", D.kl.get("h_hooked"))
-    A["w4"] = {}
-    for arm in ("h_hooked",):
-        ca = Path(results) / "controls" / "R-aff-ctrl" / arm / "fc.jsonl"
-        cb = Path(results) / "controls" / "R-aff-ctrl" / "base" / "fc.jsonl"
-        if not (ca.exists() and cb.exists()):
-            A["w4"][arm] = {"outcome": "NA", "missing": "controls/R-aff-ctrl"}
-            continue
-        rows_a, rows_b = AN2.mvals(AN1.margins(read_jsonl(ca))), AN2.mvals(AN1.margins(read_jsonl(cb)))
-        cids = sorted(set(rows_a) & set(rows_b))
-        hm, hb = AN2.mvals(D.fc.get(("R-aff", arm))), AN2.mvals(D.fc.get(("R-aff", "base")))
-        fn = (lambda stream, _l, arm=arm: AN1.f_stat(D, "R-aff", arm, ids, stream, 0.95))
-        A["w4"][arm] = w4_cell(hm, hb, rows_a, rows_b, fn, cids, stream="raff:c1_controls")
-    if (Path(results) / "probe").exists() and power.get("delta_p") is not None:
-        A["m3"] = {"status": "optional; probe tree present", "note": "computed by m3_cell on a Data2-compatible view"}
+    if stopA:
+        H6, H6stats = {}, {}
+        A["h6"] = {"status": "NA (STOP path (A): no hooked arm)"}
+        A["w3_core"] = A["w3"] = {"outcome": "NA", "joint": {"row": 0, "label": "NA (STOP path (A))", "kind": "NA"},
+                                  "x1_gate": False}
+    else:
+        H6, H6stats = h6_cell(D, H6p, prof["h6_key_arms"])
+        A["h6"] = H6
+        if x1 is not None:                                 # X1 survivors (the frozen survival rule), INLP only
+            xk, xr = H6p.members("h_hooked", x1=True)
+            x1 = {"members": [n for n in xk["inlp"] if n in set(x1.get("members") or [])], "recs": xr,
+                  "incomplete": bool(x1.get("incomplete"))}
+        A["w3_core"] = w3_cell(D, C99, H6stats, "h_hooked")    # W3 is reported before and after X1 (§5.3)
+        A["w3"] = w3_cell(D, C99, H6stats, "h_hooked", x1=x1)
+        A["response_surface"] = response_surface(H6stats, "h_hooked", D.kl.get("h_hooked"))
+        m16 = set(sc.get("m16") or [])
+        A["h6_78"] = h6_78_cell(D, results, [i for i in ids if i not in m16], prof["h6_key_arms"])
+        A["leakage"] = leakage_cell(D, results, H6p)
+        A["h6_kl_flag"] = h6_kl_flag(D, H6p)
+    A["m3"] = {"outcome": "NA", "status": "cut for C1 (DECISIONS DC6: the M3 states are cut-order item 5; no probe "
+                                          "passes are wired)"}
     A["s1"] = {"mode": sc.get("b0_mode"), "outcome": DC.s1(sc.get("b0_mode"))}
     A["s3"] = s3_cell(results)
-    gj = bool(sc.get("G-judge"))
-    A["loo"] = {"bins_h_hooked": loo_bins(D, ids, class_arms, C99, C995, H6stats, "h_hooked", power, gj,
-                                          mbar if mbar is not None else 0.0),
-                "h6_h_hooked": loo_h6(D, H6p, prof["h6_key_arms"], C99, "h_hooked", x1=x1)}
-    if ots_promoted:                                      # the OTS bin (promotion only) gets the same check
-        A["loo"]["bins_ots"] = loo_bins(D, ids, class_arms, C99, C995, H6stats, D.arm("ots"), power, gj,
-                                        mbar if mbar is not None else 0.0)
+    A["d3"] = d3_cell(D)
+    A["determinism"] = determinism_flag(D)
+    A["g4_ceiling"] = g4_ceiling(D)
+    A["common_subset"] = common_subset_cell(D)
+    A["loo"] = {f"bins_{key}": loo_bins(D, ids, class_arms, C99, C995, H6stats, key, power, gj, mb0)}
+    if not stopA:
+        A["loo"]["h6_h_hooked"] = loo_h6(D, H6p, prof["h6_key_arms"], C99, "h_hooked", x1=x1)
+        if ots_promoted:                                  # the OTS bin (promotion only) gets the same check
+            A["loo"]["bins_ots"] = loo_bins(D, ids, class_arms, C99, C995, H6stats, D.arm("ots"), power, gj, mb0)
+        A["bin_topup"] = topup_cell(D, ids, class_arms, C99, C995, "h_hooked", results)
     A["loo_printed"] = loo_printed(A["loo"])
-    A["bin_topup"] = topup_cell(D, ids, class_arms, C99, C995, "h_hooked", results)
     A["s2"] = s2_cell(D)
     A["s4"] = s4_cell(D)
     hh = H6.get("h_hooked") or {}
     cells = {"d1": A["d1"]["outcome"], "l2": A["l2"]["outcome"], "w1": A["w1"]["outcome"],
-             "m1": hh.get("outcome_m1", "NA")}
+             "m1": "NA" if stopA else hh.get("outcome_m1", "NA")}
     A["headline"] = {"cells": cells, "m1_strong": hh.get("outcome_m1_strong"), "joint_h6": hh.get("joint"),
                      "l2_flag": A["l2"]["flag"], "verdict": DC.verdict([cells[k] for k in DC.HEADLINE])}
     lp = A["loo_printed"]
-    A["headline"]["printed"] = {"d1": cells["d1"], "l2": lp.get("bins_h_hooked/l2", cells["l2"]),
-                                "w1": lp.get("bins_h_hooked/w1", cells["w1"]),
-                                "m1": lp.get("h6_h_hooked/m1", cells["m1"])}
+    wkey = "bins_ots" if (ots_promoted and not stopA) else f"bins_{key}"
+    def tag(k, cell):
+        return cells[cell] + (LOO_TAG if lp.get(k, "").endswith(LOO_TAG) else "")
+    A["headline"]["printed"] = {
+        "d1": cells["d1"] + (f" ({A['d1']['flag']})" if A["d1"]["flag"] else ""),
+        "l2": tag(f"bins_{key}/l2", "l2"),
+        "w1": tag(f"{wkey}/w1", "w1") + (f" ({DC.IMPL_DEPENDENT})" if (A.get("promoted_reads") or {}).get(
+            "w1", {}).get("flag") else ""),
+        "m1": tag("h6_h_hooked/m1", "m1")}
     A["nonfinite"] = dict(AN1.NONFINITE)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "analysis_c1.json").write_text(json.dumps(strip(A), indent=1, default=float), encoding="utf-8")
+    w4o = (A["w4"].get("ots") if (ots_promoted or stopA) else A["w4"].get("h_hooked")) or {}
     V = {"headline": A["headline"], "other": {"s1": A["s1"]["outcome"], "s2": A["s2"]["outcome"],
-                                              "w4": (A["w4"].get("h_hooked") or {}).get("outcome"),
+                                              "w4": w4o.get("outcome"), "s3": A["s3"]["outcome"],
                                               "s4": A["s4"]["outcome"], "l1": A["l1"]["outcome"],
                                               "w2": A["w2"]["outcome"], "w3": A["w3"]["outcome"]},
          "w3_joint": A["w3"]["joint"], "printed": A["headline"]["printed"], "loo_printed": A["loo_printed"],
-         "fragile_loo": sorted(k for k, v in A["loo_printed"].items() if v.endswith(LOO_TAG))}
-    V["other"]["s3"] = A["s3"]["outcome"]
+         "fragile_loo": sorted(k for k, v in A["loo_printed"].items() if v.endswith(LOO_TAG)),
+         "promoted_reads": A.get("promoted_reads"), "stop_path": stop_path}
     (out / "verdicts_c1.json").write_text(json.dumps(V, indent=1), encoding="utf-8")
     return A, V
 
@@ -1264,10 +1473,18 @@ def main(argv=None):
     ap.add_argument("--eq-power")
     ap.add_argument("--h7-power")
     ap.add_argument("--h7-power-sha")
+    ap.add_argument("--subset-from", help="common-subset sensitivity: a C1 results tree (its retained pair ids)")
+    ap.add_argument("--stop-path", choices=("A",), default=None)
     a = ap.parse_args(argv)
     if a.golden:
+        sub = None
+        if a.subset_from:
+            st0 = read_json(Path(a.subset_from) / "c1" / "state.json", None) or {}
+            sub = st0.get("retained_ids")
+            if not sub:
+                raise SystemExit("--subset-from: no retained_ids in the C1 tree's c1/state.json")
         G = run_golden(a.b1b1_results, a.b1b1_screen, a.b1b2_results, a.items, a.excluded, a.eq_power, a.h7_power,
-                       a.h7_power_sha)
+                       a.h7_power_sha, subset=sub)
         Path(a.out).mkdir(parents=True, exist_ok=True)
         (Path(a.out) / "golden_c1.json").write_text(json.dumps(G, indent=1, default=float))
         print(json.dumps({k: G[k] for k in ("bins",)}, indent=1))
@@ -1275,7 +1492,8 @@ def main(argv=None):
     from runc1 import x1 as X1
     st = read_json(Path(a.results) / "c1" / "state.json", None) or {}
     A, V = analyse_c1(a.results, a.out, a.items, a.excluded, a.power, a.power_sha,
-                      ots_promoted=bool(st.get("ots_promoted")), x1=X1.x1_for_analysis(a.results))
+                      ots_promoted=bool(st.get("ots_promoted")), x1=X1.x1_for_analysis(a.results),
+                      stop_path=a.stop_path)
     print(json.dumps(V, indent=1))
     return V
 

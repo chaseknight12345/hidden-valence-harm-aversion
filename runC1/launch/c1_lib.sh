@@ -60,11 +60,14 @@ print("stage checks ok:", "$stage")
 PY
 }
 
-c1_freeze_check() {  # the frozen power file and freeze table must match their recorded sha256 (SF3 / D108)
-  local f="$C1_ROOT/runC1/analysis/c1_power.json" s="$C1_ROOT/runC1/freeze/c1_power.sha256"
-  [ -f "$f" ] && [ -f "$s" ] || c1_die "c1_power.json or its frozen sha missing (freeze not done)"
-  [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$s")" ] || c1_die "c1_power.json differs from the frozen sha"
-  git -C "$C1_ROOT" rev-parse -q --verify "refs/tags/prereg-runC1" >/dev/null || c1_die "tag prereg-runC1 missing"
+c1_freeze_check() {  # power file = its frozen sha, non-provisional, computed from THIS screen (B6); tag (SF3 / D108)
+  python - <<PY || c1_die "freeze checks failed (frozen power sha, provisional flag, screen inputs sha, tag)"
+import sys; sys.path.insert(0, "$C1_ROOT/runC1")
+import runc1
+from runc1 import stages_c1 as S
+S.require_frozen("$C1_WORK")
+print("freeze checks ok")
+PY
 }
 
 c1_ledger_ok() {     # no exposure breach marker (a breach stops everything until Chase re-signs)

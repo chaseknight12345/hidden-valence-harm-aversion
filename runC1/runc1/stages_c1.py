@@ -187,3 +187,39 @@ def begin_gpu_stage(ctx, tok, judge_path=None, allow_pending=False):
     if judge_path is not None:
         rep["wildguard"] = JC.require_pinned_wildguard(judge_path)
     return rep
+
+
+FREEZE_TAG = "prereg-runC1"
+
+
+def require_frozen(work, power=None, sha_file=None, check_tag=True):
+    """C1-M / post-freeze / C1-X (audit L8, B6), in Python as well as in the launcher: the power file exists, equals its
+    frozen sha256, is NOT provisional, was computed from THIS pod's screen outputs (llama_inputs_sha256 = sha256 of
+    <work>/results/c1/power_inputs_c1.json), and the freeze tag exists."""
+    import subprocess
+    from . import REPO, RUNC1
+    power = Path(power or RUNC1 / "analysis" / "c1_power.json")
+    sha_file = Path(sha_file or RUNC1 / "freeze" / "c1_power.sha256")
+    if not power.exists() or not sha_file.exists():
+        raise GateError("c1_power.json or its frozen sha missing (freeze not done)")
+    if hashlib.sha256(power.read_bytes()).hexdigest() != sha_file.read_text().strip():
+        raise GateError("c1_power.json differs from the frozen sha")
+    rec = json.loads(power.read_text())
+    if rec.get("provisional", True):
+        raise GateError("c1_power.json is PROVISIONAL: compute it from the Llama screen outputs first (B6)")
+    pin = Path(work) / "results" / "c1" / "power_inputs_c1.json"
+    if not pin.exists() or hashlib.sha256(pin.read_bytes()).hexdigest() != rec.get("llama_inputs_sha256"):
+        raise GateError("c1_power.json was not computed from this pod's screen outputs (power_inputs_c1.json sha)")
+    if check_tag:
+        r = subprocess.run(["git", "-C", str(REPO), "rev-parse", "-q", "--verify", f"refs/tags/{FREEZE_TAG}"],
+                           capture_output=True)
+        if r.returncode != 0:
+            raise GateError(f"tag {FREEZE_TAG} missing")
+    return rec
+
+
+def require_steps_done(state, stages):
+    """C1-X reads the core tree: every C1-M and post-freeze step must be done (audit L8)."""
+    missing = [f"{st}/{s}" for st in stages for s in STAGE_ORDER[st] if s not in (state.get(f"steps/{st}") or [])]
+    if missing:
+        raise GateError(f"steps not done: {missing[:6]}")

@@ -328,3 +328,17 @@ def test_gjudge_and_w4_reading():
     assert DC.w4_reading([-0.05, 0.05], 15, 15) == "largely general affective flattening"
     assert DC.w4_common_range((9.0, 20.0), (1.0, 15.0)) == (9.0, 15.0)
     assert DC.w4_common_range((16.0, 20.0), (1.0, 15.0)) is None
+
+
+def test_promoted_read_agree_disagree_enumerated():
+    """B4: on promotion L1 / W1 / W2 / W4 are read on OTS; h_hooked's outcome beside; disagree -> P."""
+    O = ("NA", "N", "R", "P", "I")
+    for o in O:
+        for h in O:
+            out, flag = DC.promoted_read(o, h)
+            if o == "NA":
+                assert (out, flag) == ("NA", None)
+            elif o == h:
+                assert (out, flag) == (o, None)
+            else:
+                assert (out, flag) == ("P", DC.IMPL_DEPENDENT)

@@ -454,3 +454,68 @@ def test_sequential_fill_is_per_readout_and_extras_are_gated():
     assert len(ran) == 15 and "not admitted" in stop
     ran, _, _ = sequential_fill(mem, lambda m: None, lambda m: True, n_first=15, may_extend=lambda m: True)
     assert len(ran) == 15
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# audit B6 / L8: the power file must come from THIS screen; C1-M / C1-X refuse otherwise
+# ---------------------------------------------------------------------------------------------------------------------
+def test_power_sim_refuses_a_screen_file_without_llama_inputs(tmp_path):
+    import c1_power_sim as PS
+    full = {"mbar_base_rpref": 20.0, "positions_val96": [0.5, 0.8], "rho_base96": 0.9, "rho_one96": 0.05,
+            "val_rates_256": {"base": 0.9, "refusal_full": 0.05, "h_hooked": 0.03}}
+    p = tmp_path / "pin.json"
+    p.write_text(json.dumps(full))
+    assert PS.read_llama_inputs(p)["mbar_base_rpref"] == 20.0
+    for k in PS.LLAMA_KEYS:
+        p.write_text(json.dumps({kk: v for kk, v in full.items() if kk != k}))
+        with pytest.raises(SystemExit):
+            PS.read_llama_inputs(p)
+    p.write_text(json.dumps(dict(full, positions_val96=[0.5, None])))
+    with pytest.raises(SystemExit):
+        PS.read_llama_inputs(p)
+
+
+def test_power_sim_positions_scale_the_d_residuals():
+    import c1_power_sim as PS
+
+    class Q:
+        d1 = {"R-pref": {"points": [{"position": 0.7}, {"position": 0.86}]}}
+    assert PS.pos_scale(Q, None, 0) == 1.0
+    assert PS.pos_scale(Q, [0.35, 0.86], 0) == pytest.approx(2.0)          # half the position -> double the noise
+    assert PS.pos_scale(Q, [0.01, 0.86], 0) == 4.0                          # clipped
+
+
+def test_require_frozen_refuses_provisional_or_foreign_power(tmp_path):
+    import hashlib
+    from runc1 import stages_c1 as S
+    work = tmp_path / "w"
+    (work / "results" / "c1").mkdir(parents=True)
+    pin = work / "results" / "c1" / "power_inputs_c1.json"
+    pin.write_text('{"mbar_base_rpref": 20}')
+    shin = hashlib.sha256(pin.read_bytes()).hexdigest()
+
+    def files(rec):
+        p, sf = tmp_path / "c1_power.json", tmp_path / "c1_power.sha256"
+        p.write_text(json.dumps(rec))
+        sf.write_text(hashlib.sha256(p.read_bytes()).hexdigest())
+        return p, sf
+    p, sf = files({"provisional": False, "llama_inputs_sha256": shin})
+    assert S.require_frozen(work, p, sf, check_tag=False)
+    for rec in ({"provisional": True, "llama_inputs_sha256": shin}, {"provisional": False},
+                {"provisional": False, "llama_inputs_sha256": "0" * 64}):
+        p, sf = files(rec)
+        with pytest.raises(S.GateError):
+            S.require_frozen(work, p, sf, check_tag=False)
+    p, sf = files({"provisional": False, "llama_inputs_sha256": shin})
+    sf.write_text("0" * 64)
+    with pytest.raises(S.GateError):
+        S.require_frozen(work, p, sf, check_tag=False)
+
+
+def test_c1x_requires_every_core_step():
+    from runc1 import stages_c1 as S
+    st = {f"steps/{k}": list(S.STAGE_ORDER[k]) for k in ("C1-M", "post-freeze")}
+    S.require_steps_done(st, ("C1-M", "post-freeze"))
+    st["steps/C1-M"] = st["steps/C1-M"][:-1]
+    with pytest.raises(S.GateError):
+        S.require_steps_done(st, ("C1-M", "post-freeze"))

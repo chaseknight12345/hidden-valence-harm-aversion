@@ -488,6 +488,18 @@ def w4_reading(diff_ci, n_h, n_c, n_min=W4_N_MIN, specific_min=0.05, general_eq=
 CELLS = {"d1": d1, "l2": l2, "w1": w1, "m1": m1, "m1_strong": m1_strong, "s1": s1, "s2": s2, "s3": s3, "s4": s4,
          "l1": l1, "w2": w2, "w3": w3, "w4": w4, "m3": m3}
 HEADLINE = ("d1", "l2", "w1", "m1")
+IMPL_DEPENDENT = "abliterator-implementation-dependent"
+
+
+def promoted_read(ots_outcome, hooked_outcome):
+    """§8.1 note (mode N or a G-fid failure): L1, W1, W2 and W4 are read on OTS, with h_rank1's (= h_hooked's)
+    outcome printed beside them; if they disagree -> P ('abliterator-implementation-dependent'). The read is ON OTS,
+    so an OTS NA is NA. -> (outcome, flag)."""
+    if ots_outcome in (None, "NA"):
+        return "NA", None
+    if ots_outcome == hooked_outcome:
+        return ots_outcome, None
+    return "P", IMPL_DEPENDENT
 
 
 def replication(cell, *args, **kw):
