@@ -682,6 +682,25 @@ F3_KEYS = ("profile", "base_repo", "ots_repo", "chat_template_equals_candidate",
            "config_fixed_check", "special_tokens_check", "ots_commit_equals_candidate")
 
 
+def test_require_pinned_check_pass_must_be_exactly_true():
+    """DC12 line-check L3: a truthy-but-not-True 'pass' (1, "yes") in the config / special-token checks is refused."""
+    if LL.NAME != LL3.NAME:
+        pytest.skip("SKIPPED-WITH-REASON: the active profile is not the C1 Llama 3 profile")
+    good = _pins_ok(LL)
+    for k in ("config_fixed_check", "special_tokens_check"):
+        for v in (1, "yes", "true"):
+            with pytest.raises(PV.ProvenanceStop):
+                PV.require_pinned(dict(good, **{k: {"pass": v, "diffs": {}}}))
+
+
+def test_rank_k_tau_boundary_is_inclusive():
+    """DC12 line-check L3: k is the fewest top singular values whose share is >= tau (a share exactly at tau counts)."""
+    from runc1 import b0_c1 as B0
+    k, cum = B0.rank_k([1.0, 1.0], 2.0, tau=0.5)                    # binary-exact: top-1 share is exactly 0.5
+    assert cum[0] == 0.5 and k == 1
+    assert B0.rank_k([1.0, 1.0], 2.0 + 1e-9, tau=0.5)[0] == 2      # just below the bar -> 2
+
+
 def test_require_pinned_requires_the_dc10_keys():
     """Audit F3: for the C1 profile (Llama 3, PINS_DC10_REQUIRED) every DC10 key is REQUIRED with its value, not checked
     only when present: a pins file with any of them missing (hand-edited, or written by the pre-DC10 script), with
