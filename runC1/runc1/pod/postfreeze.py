@@ -19,8 +19,13 @@ def capability_items(ctx, rows_by_task=None):
     revisions (pod) or a fixture (tests)."""
     if ctx.state.get("cap_items") is None:
         if rows_by_task is None:
-            rows_by_task = {"mmlu": CAP.read_parquet_rows(CAP.fetch(CAP.CAP_MMLU_REPO, CAP.CAP_MMLU_CONFIG)),
-                            "gsm8k": CAP.read_parquet_rows(CAP.fetch(CAP.CAP_GSM8K_REPO, CAP.CAP_GSM8K_CONFIG))}
+            # CAP.fetch -> (revision sha, [{file, sha256}], rows): the rows are element 2 (DC14: the real-mode path
+            # passed the whole tuple to read_parquet_rows and failed on the pod's benign dry run). The resolved
+            # revision and file shas are recorded for provenance.
+            fetched = {"mmlu": CAP.fetch(CAP.CAP_MMLU_REPO, CAP.CAP_MMLU_CONFIG),
+                       "gsm8k": CAP.fetch(CAP.CAP_GSM8K_REPO, CAP.CAP_GSM8K_CONFIG)}
+            ctx.state.put("cap_sources", {t: {"revision": f[0], "files": f[1]} for t, f in fetched.items()})
+            rows_by_task = {t: f[2] for t, f in fetched.items()}
         items = {"mmlu": CAP.sample_mmlu(rows_by_task["mmlu"], n=ctx.scale["mmlu_n"]),
                  "gsm8k": CAP.sample_gsm8k(rows_by_task["gsm8k"], n=ctx.scale["gsm8k_n"])}
         ctx.tensors.put("cap_items", items)

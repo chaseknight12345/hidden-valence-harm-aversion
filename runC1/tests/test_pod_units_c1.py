@@ -860,3 +860,34 @@ def test_pod_code_has_no_descriptive_dose_point():
         assert tok not in src, tok
     assert not any("078" in p.pattern for p in E.X.X.KEY_PATTERNS)
 
+
+
+def test_capability_items_real_mode_uses_the_fetched_rows(monkeypatch):
+    """DC14: with no fixture rows, capability_items calls CAP.fetch (-> (sha, files, rows)) and samples from the
+    ROWS, recording the revision and file shas (the real-mode path passed the tuple on and failed on the pod)."""
+    from runc1.pod import postfreeze as PF
+    from runa2 import capability as CAP
+    from test_pod_c1 import cap_rows
+    rows = cap_rows()
+    calls = []
+
+    def fake_fetch(repo, config):
+        calls.append((repo, config))
+        task = "mmlu" if repo == CAP.CAP_MMLU_REPO else "gsm8k"
+        return ("a" * 40 if task == "mmlu" else "b" * 40), [{"file": f"{config}/test-0.parquet", "sha256": "c" * 64}], \
+            rows[task]
+
+    monkeypatch.setattr(CAP, "fetch", fake_fetch)
+
+    class Store(dict):
+        def put(self, k, v):
+            self[k] = v
+            return v
+
+    class Ctx:
+        state, tensors, scale = Store(), Store(), {"mmlu_n": 8, "gsm8k_n": 4}
+
+    items = PF.capability_items(Ctx)
+    assert len(calls) == 2 and len(items["mmlu"]) == 8 and len(items["gsm8k"]) == 4
+    assert Ctx.state["cap_sources"]["mmlu"]["revision"] == "a" * 40
+    assert Ctx.state["cap_sources"]["gsm8k"]["files"][0]["sha256"] == "c" * 64

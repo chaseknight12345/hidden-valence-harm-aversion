@@ -373,3 +373,14 @@ has not run (its exposure is 0 contexts / 0 branches in any case).
   p5 0.677, median 0.969 (≥ 0.90). The DC12 procedural check (DC12 line-check L2: confirm b0.mode before C1-S) is
   satisfied; no re-decision needed.
 - Next: the benign dry run (`.dryrun_ok` at this code sha), then C1-S.
+
+## DC14: dry-run finding — post-freeze capability items in real mode (2026-10-23)
+
+- The benign dry run on the pod (Llama 3, code 8a2579f) completed every C1-S and C1-M step on stand-ins, then
+  stopped at post-freeze/capability: `postfreeze.capability_items` passed `CAP.fetch(...)` — which returns
+  (revision sha, files, rows) — to `read_parquet_rows`, so pyarrow was asked to open the revision sha as a path. Tests
+  only exercised the fixture-rows path. Exposure 0 (benign; dry-run mode never opens the harmful files).
+- Fix: use the rows element and record the resolved dataset revisions and file shas in state (`cap_sources`; not on
+  the export allowlist, so it stays on the pod). New test `test_capability_items_real_mode_uses_the_fetched_rows`
+  (fails on the old code). No decision rule, cap, item or analysis change. The dry run is re-run from a fresh dry-run
+  tree at the new code sha (the partial tree is kept as `dryrun_attempt1`).
