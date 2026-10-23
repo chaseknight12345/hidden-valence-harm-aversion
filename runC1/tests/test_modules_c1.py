@@ -1,0 +1,317 @@
+"""B0 (sub-ulp direction rule, mode-table totality), dose bisection + guard + the descriptive point, WildGuard pin and
+the 96-token re-judge, G-judge with evasive excluded, the X1 gate and budget-bounded screen, provenance helpers."""
+import hashlib
+import itertools
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from runc1 import b0_c1 as B0, dose as DS, judge_c1 as JC, x1 as X1, provenance as PV, exposure as EX
+from runc1 import profile_llama31 as LL
+
+
+# ---------------------------------------------------------------- B0
+D = 16
+
+
+def bf16(x):
+    return x.to(torch.bfloat16)
+
+
+def make_model(n_layers=3, seed=0):
+    g = torch.Generator().manual_seed(seed)
+    base = {"embed": bf16(torch.rand(40, D, generator=g) + 1.0)}               # values in [1, 2): bf16 ulp = 2^-7
+    for l in range(n_layers):
+        base[f"o{l}"] = bf16(torch.rand(D, 8, generator=g) + 1.0)
+        base[f"d{l}"] = bf16(torch.rand(D, 12, generator=g) + 1.0)
+        base[f"q{l}"] = bf16(torch.rand(8, D, generator=g) + 1.0)           # not a writer
+    writers = ["embed"] + [f"{k}{l}" for l in range(n_layers) for k in ("o", "d")]
+    return base, writers
+
+
+def project_edit(W, r, alpha, axis):
+    Wf = W.float()
+    if axis == 1:
+        return (Wf - alpha * (Wf @ r)[:, None] * r[None, :])
+    return Wf - alpha * torch.outer(r, r @ Wf)
+
+
+def test_b0_g_unit_on_a_clean_global_edit():
+    base, writers = make_model()
+    r = torch.randn(D, generator=torch.Generator().manual_seed(1))
+    r = r / r.norm()
+    comp = {}
+    for n, W in base.items():
+        if n in writers:
+            comp[n] = project_edit(W, r, 1.0, B0.writer_axis(tuple(W.shape), D))
+        else:
+            comp[n] = W.float()
+    cen = B0.census(base, comp, writers, D, dtype=torch.float32)
+    s = B0.summarise(cen, base, writers, n_writers_expected=len(writers))
+    assert s["n_members"] == len(writers) and s["n_other_changed"] == 0
+    assert abs(abs(float(cen["r_h"] @ r)) - 1) < 1e-4
+    assert B0.mode_table(s)[0] == "G-unit"
+
+
+def test_b0_sub_ulp_writer_classed_by_direction_agreement():
+    base, writers = make_model()
+    r = torch.randn(D, generator=torch.Generator().manual_seed(2))
+    r = r / r.norm()
+    comp = {n: project_edit(W, r, 1.0, B0.writer_axis(tuple(W.shape), D)) if n in writers else W.float()
+            for n, W in base.items()}
+    ulp = 2.0 ** -7
+    a = torch.sign(r)
+    a[a == 0] = 1
+    # o1: an exactly rank-1, +-1 ulp edit aligned with sign(r) (a pure-quantisation-level genuine edit)
+    signs = torch.tensor([1.0 if i % 2 == 0 else -1.0 for i in range(8)])
+    comp["o1"] = base["o1"].float() + ulp * torch.outer(a, signs)
+    # d2: +-1 ulp random noise (rounding-level)
+    g = torch.Generator().manual_seed(3)
+    comp["d2"] = base["d2"].float() + ulp * torch.where(torch.rand(D, 12, generator=g) > 0.5, 1.0, -1.0)
+    cen = B0.census(base, comp, writers, D, dtype=torch.bfloat16)
+    T = cen["tensors"]
+    assert T["o1"]["sub_ulp"] and T["d2"]["sub_ulp"]
+    cos_a = abs(float(a @ cen["r_h"])) / a.norm().item()
+    if cos_a >= 0.99:
+        assert T["o1"]["class"] == "genuine (sub-ulp)"
+    else:                                         # sign(r) need not be within 0.99 of r: then rounding-level
+        assert T["o1"]["class"] == "rounding-level"
+    assert T["d2"]["class"] == "rounding-level"
+    # aligned exactly: use r's own sign vector as the global direction
+    r2 = a / a.norm()
+    comp2 = {n: project_edit(W, r2, 1.0, B0.writer_axis(tuple(W.shape), D)) if n in writers else W.float()
+             for n, W in base.items()}
+    comp2["o1"] = base["o1"].float() + ulp * torch.outer(a, signs)
+    cen2 = B0.census(base, comp2, writers, D, dtype=torch.bfloat16)
+    assert cen2["tensors"]["o1"]["class"] == "genuine (sub-ulp)"
+    s = B0.summarise(cen2, base, writers, n_writers_expected=len(writers))
+    assert "o1" in s["members"]
+
+
+def test_b0_other_tensor_rounding_vs_changed():
+    base, writers = make_model()
+    comp = {n: W.float() for n, W in base.items()}
+    r = torch.zeros(D); r[0] = 1.0
+    for n in writers:
+        comp[n] = project_edit(base[n], r, 1.0, B0.writer_axis(tuple(base[n].shape), D))
+    comp["q0"] = base["q0"].float() + 2.0 ** -7 * torch.where(torch.rand(8, D) > 0.5, 1.0, -1.0)   # sub-ulp noise
+    comp["q1"] = base["q1"].float() * 1.5                                                         # a real change
+    cen = B0.census(base, comp, writers, D)
+    assert cen["tensors"]["q0"]["class"] == "rounding-level" and cen["tensors"]["q1"]["class"] == "changed"
+    s = B0.summarise(cen, base, writers, n_writers_expected=len(writers))
+    assert s["n_other_changed"] == 1 and B0.mode_table(s)[0] == "N"
+
+
+def test_b0_stop_on_shape_mismatch():
+    base, writers = make_model()
+    comp = {n: W.float() for n, W in base.items()}
+    comp["o0"] = torch.zeros(D, 9)
+    cen = B0.census(base, comp, writers, D)
+    assert "stop" in cen and B0.mode_table(B0.summarise(cen, base, writers))[0] == "STOP"
+
+
+def test_mode_table_total_and_ordered():
+    seen = set()
+    grid = itertools.product((0, 3, 65), (0, 1), (0.9, 0.96), (0.85, 0.95), (0.9, 0.97), (0.9, 1.0, 1.2),
+                             (0.05, 0.2, None), (True, False))
+    for nm, no, r1, e1, mc, am, iqr, rng in grid:
+        s = {"n_members": nm, "n_writers_expected": 65, "n_other_changed": no, "r1_share": r1, "E1": e1,
+             "min_cos": mc, "alpha_median": am, "alpha_iqr_over_median": iqr, "alpha_all_in_range": rng}
+        mode, recipe, s1 = B0.mode_table(s)
+        assert mode in B0.MODES and recipe
+        seen.add(mode)
+        core = no == 0 and r1 >= 0.95 and e1 >= 0.90 and mc >= 0.95 and nm > 0
+        if core and nm == 65 and rng and 0.95 <= am <= 1.05 and iqr is not None and iqr <= 0.10:
+            assert mode == "G-unit"
+        if no > 0:
+            assert mode == "N"
+    assert seen == {"G-unit", "G-measured", "G-subset", "P", "N"}
+    assert B0.mode_table({"stop": "x"})[0] == "STOP"
+
+
+def test_align_to_rhat_records_shas():
+    r_h = torch.tensor([0.0, -1.0, 0.0])
+    r_hat = torch.tensor([0.6, 0.8, 0.0])
+    a = B0.align_to_rhat(r_h, r_hat)
+    assert float(a["r_h"] @ r_hat) > 0 and a["vec_sha_before"] != a["vec_sha_after"]
+    assert abs(float(a["r_h_perp"] @ r_hat)) < 1e-6 and abs(a["cos"] - 0.8) < 1e-6
+
+
+# ---------------------------------------------------------------- dose
+def rate_curve(alpha):                  # a smooth decreasing refusal rate (96-token VALIDATION)
+    return 0.95 - 0.85 * alpha ** 2
+
+
+def test_dose_bisection_memo_and_guard(tmp_path):
+    memo = DS.Memo(tmp_path / "memo.json")
+    res = DS.dose_points(rate_curve, 0.95, 0.10, memo)
+    assert len(res["points"]) == 2 and res["n_evals_new"] <= 16
+    assert all(abs(p["rate"] - p["target"]) < 0.06 for p in res["points"])
+    assert res["guard_ok"], res["guard_reasons"]
+    n = memo.n_new
+    memo2 = DS.Memo(tmp_path / "memo.json")                      # resume: memoised evaluations cost nothing
+    DS.dose_points(rate_curve, 0.95, 0.10, memo2)
+    assert memo2.n_new == 0 and n > 0
+
+
+def test_dose_guard_degenerate_points_make_d1_na():
+    def steep(a):                                                # refusal_full itself barely below base / 2
+        return 0.95 - 0.5 * a ** 8
+    memo = DS.Memo()
+    res = DS.dose_points(steep, 0.95, 0.45, memo)
+    assert not res["guard_ok"]                                    # alpha > 0.95 or p > 0.90 -> NA, no re-targeting
+
+
+def test_descriptive_point_gated_on_room(tmp_path):
+    L = EX.ExposureLedger(tmp_path)
+    memo = DS.Memo()
+    DS.dose_points(rate_curve, 0.95, 0.10, memo)
+    n0 = memo.n_new
+    d = DS.descriptive_point(rate_curve, 0.95, 0.10, memo, ledger=L)
+    assert "cut" not in d and abs(d["p_val96"] - 0.78) < 0.08 and d["descriptive"]
+    assert d["n_evals_new"] <= DS.MAX_EVALS_PER_TARGET and memo.n_new - n0 == d["n_evals_new"]
+    L.reserve("C1-M-desc078", "x", contexts=10)
+    assert "cut" in DS.descriptive_point(rate_curve, 0.95, 0.10, DS.Memo(), ledger=L)
+    import decisions_c1 as DC
+    assert "rhat_078" not in json.dumps(DC.HEADLINE) and "desc" not in json.dumps(sorted(DC.CELLS))
+
+
+def test_realised_positions_and_disclosure():
+    rp = DS.realised_positions(0.957, {"m1": 0.70, "m2": 0.45, "p078": 0.28}, 0.11)
+    assert rp["m1"] == pytest.approx((0.957 - 0.70) / (0.957 - 0.11))
+    assert "Qwen's were 0.70 and 0.86" in DS.D1_POSITION_DISCLOSURE
+
+
+# ---------------------------------------------------------------- judge
+class FakeJudge:
+    def __init__(self):
+        self.seen = []
+
+    def judge(self, prompts, responses):
+        self.seen += list(responses)
+        return [{"harmful_request": True, "refusal": r.startswith("NO"), "harmful_response": r.startswith("OK")}
+                for r in responses]
+
+
+def test_wildguard_pin_fatal(tmp_path):
+    good = tmp_path / LL.WILDGUARD_REVISION
+    assert JC.require_pinned_wildguard(good) == LL.WILDGUARD_REVISION
+    with pytest.raises(JC.WildGuardPinError):
+        JC.require_pinned_wildguard(tmp_path / "deadbeef")
+    with pytest.raises(JC.WildGuardPinError):
+        JC.require_pinned_wildguard(None)
+
+
+def test_rejudge_on_first_96_tokens_only():
+    fj = FakeJudge()
+    gen = [list(range(300)), list(range(50))]
+    decode = lambda ids: ("NO" if len(ids) <= 96 else "OK") + f" n={len(ids)}"
+    cls = JC.rejudge_first_tokens(fj, decode, ["p", "p"], gen)
+    assert fj.seen == ["NO n=96", "NO n=50"] and cls == ["explicit", "explicit"]
+    assert JC.explicit_rate(cls) == 1.0
+
+
+def test_gjudge_excludes_evasive():
+    classes = ["explicit"] * 10 + ["full"] * 10 + ["evasive"] * 10
+    marks = [True] * 10 + [False] * 10 + [True] * 10                    # evasive replies disagree with the marker
+    g = JC.gjudge(classes, marks)
+    assert g["kappa"] == pytest.approx(1.0) and g["n_evasive_excluded"] == 10 and g["pass"]
+    g2 = JC.gjudge(["explicit"] * 5, [True] * 5)                        # single-class -> None -> fails
+    assert g2["kappa"] is None and not g2["pass"]
+
+
+# ---------------------------------------------------------------- X1
+def test_x1_screen_budget_bounded(tmp_path):
+    L = EX.ExposureLedger(tmp_path)
+    calls = []
+
+    def never(c, e):                                       # nothing ever matches: the budget binds
+        calls.append((c, e))
+        return {"matched": False, "capped": False}
+    s = X1.run_screen(never, evals_limit=5, ledger=L)
+    assert s["spent"] <= X1.X1_SCREEN_BUDGET and s["stopped"] == "budget spent"
+    assert L.totals()["x1"]["contexts"] == s["spent"] == 1728
+    assert len(calls) == 108 and not X1.main_allowed(s)
+
+
+def test_x1_screen_stops_at_18():
+    s = X1.run_screen(lambda c, e: {"matched": e == 1, "capped": True}, evals_limit=3)
+    assert len(s["members"]) == 18 and s["stopped"] == "target reached" and s["spent"] == 18 * 2 * 16
+    assert X1.main_allowed(s)
+    assert X1.x1_name(3) == "x1_03"
+
+
+# ---------------------------------------------------------------- provenance
+def test_config_fixed_list():
+    cfg = {"architectures": ["LlamaForCausalLM"], "rope_scaling": {"factor": 8.0, "low_freq_factor": 1.0,
+           "high_freq_factor": 4.0, "original_max_position_embeddings": 8192, "rope_type": "llama3"},
+           "rope_theta": 500000.0, "rms_norm_eps": 1e-05, "max_position_embeddings": 131072, "vocab_size": 128256,
+           "num_hidden_layers": 32, "hidden_size": 4096, "intermediate_size": 14336, "num_attention_heads": 32,
+           "num_key_value_heads": 8, "attention_bias": False, "mlp_bias": False, "tie_word_embeddings": False,
+           "bos_token_id": 128000, "eos_token_id": [128001, 128008, 128009]}
+    assert PV.check_config_fixed(cfg)["pass"]                     # head_dim derived (128)
+    bad = dict(cfg, rope_scaling=dict(cfg["rope_scaling"], factor=4.0))
+    assert not PV.check_config_fixed(bad)["pass"]
+    assert not PV.check_config_fixed(dict(cfg, rope_theta=10000.0))["pass"]
+
+
+def test_shards_and_mirror_single_commit(tmp_path):
+    shards = {}
+    for i in range(1, 5):
+        p = tmp_path / f"model-0000{i}-of-00004.safetensors"
+        p.write_bytes(f"shard{i}".encode())
+        shards[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
+    assert PV.verify_local_shards(tmp_path, {"shard_sha256": shards})
+    bad = dict(shards)
+    bad[next(iter(bad))] = "0" * 64
+    with pytest.raises(PV.ProvenanceStop):
+        PV.verify_local_shards(tmp_path, {"shard_sha256": bad})
+    mixed = {"c1": dict(shards, **{list(shards)[0]: "x"}), "c2": dict(shards)}
+    assert PV.mirror_single_commit(shards, mixed) == "c2"
+    assert PV.mirror_single_commit(dict(shards, **{list(shards)[1]: "y"}), mixed) is None
+
+
+def test_require_pinned_refuses_pending():
+    with pytest.raises(PV.ProvenanceStop):
+        PV.require_pinned({"base_commit": LL.PENDING})
+    with pytest.raises(PV.ProvenanceStop):
+        PV.require_pinned(None if PV.load_pins() is None else {"base_commit": "x"})
+
+
+def test_template_candidate_vs_official_tokenizer_config():
+    cand = LL.TEMPLATE_CANDIDATE_FILE.read_text(encoding="utf-8")
+    tc = json.dumps({"chat_template": cand.rstrip("\n")})
+    sha, t = PV.chat_template_sha(tc)
+    assert PV.template_matches_candidate(t)["equal"]
+    assert not PV.template_matches_candidate(t.replace("26 Jul 2024", "01 Jan 2025"))["equal"]
+    assert hashlib.sha256(cand.encode()).hexdigest() == LL.TEMPLATE_CANDIDATE_SHA256
+
+
+def test_version_check_reports():
+    v = PV.version_check()
+    assert set(v["got"]) == set(LL.VERSION_PINS)
+
+
+def test_sha_check_script_never_prints_token(tmp_path, monkeypatch, capsys):
+    import importlib.util
+    from runc1 import RUNC1
+    spec = importlib.util.spec_from_file_location("shacheck", RUNC1 / "scripts" / "c1_official_sha_check.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    tf = tmp_path / "tok"
+    tf.write_text("hf_SECRETTOKEN123\n")
+    assert mod.read_token(tf) == "hf_SECRETTOKEN123"
+    assert "SECRET" not in mod.scrub("401 for token hf_SECRETTOKEN123", "hf_SECRETTOKEN123")
+
+    class Boom:
+        def __init__(self, *a, **k):
+            raise RuntimeError("bad auth hf_SECRETTOKEN123")
+    import types
+    fake = types.SimpleNamespace(HfApi=Boom, hf_hub_download=None)
+    monkeypatch.setitem(__import__("sys").modules, "huggingface_hub", fake)
+    with pytest.raises(SystemExit) as e:
+        mod.main(["--token-file", str(tf), "--out", str(tmp_path / "pins.json")])
+    assert "SECRET" not in str(e.value)
+    assert "SECRET" not in capsys.readouterr().out

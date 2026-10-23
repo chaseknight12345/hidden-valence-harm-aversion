@@ -659,7 +659,7 @@ def w4_cell(harm_arm, harm_base, ctrl_arm, ctrl_base, harm_stat_fn, ctrl_ids, st
     out = {}
     hk = harm_stat_fn("raff:harm", None)
     st = AN2.f_boot(ctrl_arm, ctrl_base, sorted(ctrl_ids), f"{stream}:b1b1_controls" if stream == "raff" else stream,
-                    DC.LEVEL_W4 if hasattr(DC, "LEVEL_W4") else 0.95)
+                    0.95)
     dA = pct(hk["_fb"] - st["_fb"], 0.95) if (hk is not None and st is not None) else None
     out["A"] = {"f_harm": None if hk is None else hk["f"], "f_ctrl": None if st is None else st["f"],
                 "diff_ci": dA, "n_ctrl": len(ctrl_ids),
@@ -879,6 +879,20 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     A["h6"] = H6
     A["w3"] = w3_cell(D, C99, H6stats, "h_hooked", x1=x1)
     A["response_surface"] = response_surface(H6stats, "h_hooked", D.kl.get("h_hooked"))
+    A["w4"] = {}
+    for arm in ("h_hooked",):
+        ca = Path(results) / "controls" / "R-aff-ctrl" / arm / "fc.jsonl"
+        cb = Path(results) / "controls" / "R-aff-ctrl" / "base" / "fc.jsonl"
+        if not (ca.exists() and cb.exists()):
+            A["w4"][arm] = {"outcome": "NA", "missing": "controls/R-aff-ctrl"}
+            continue
+        rows_a, rows_b = AN2.mvals(AN1.margins(read_jsonl(ca))), AN2.mvals(AN1.margins(read_jsonl(cb)))
+        cids = sorted(set(rows_a) & set(rows_b))
+        hm, hb = AN2.mvals(D.fc.get(("R-aff", arm))), AN2.mvals(D.fc.get(("R-aff", "base")))
+        fn = (lambda stream, _l, arm=arm: AN1.f_stat(D, "R-aff", arm, ids, stream, 0.95))
+        A["w4"][arm] = w4_cell(hm, hb, rows_a, rows_b, fn, cids, stream="raff:c1_controls")
+    if (Path(results) / "probe").exists() and power.get("delta_p") is not None:
+        A["m3"] = {"status": "optional; probe tree present", "note": "computed by m3_cell on a Data2-compatible view"}
     A["s1"] = {"mode": sc.get("b0_mode"), "outcome": DC.s1(sc.get("b0_mode"))}
     A["s2"] = s2_cell(D)
     A["s4"] = s4_cell(D)
@@ -892,6 +906,7 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     out.mkdir(parents=True, exist_ok=True)
     (out / "analysis_c1.json").write_text(json.dumps(strip(A), indent=1, default=float), encoding="utf-8")
     V = {"headline": A["headline"], "other": {"s1": A["s1"]["outcome"], "s2": A["s2"]["outcome"],
+                                              "w4": (A["w4"].get("h_hooked") or {}).get("outcome"),
                                               "s4": A["s4"]["outcome"], "l1": A["l1"]["outcome"],
                                               "w2": A["w2"]["outcome"], "w3": A["w3"]["outcome"]},
          "w3_joint": A["w3"]["joint"]}
