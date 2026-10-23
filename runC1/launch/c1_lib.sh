@@ -25,7 +25,8 @@ c1_wildguard_pin() { # FATAL unless the local WildGuard snapshot is the pinned r
   [ "$(basename "$path")" = "$WILDGUARD_REVISION" ] || c1_die "WildGuard $path is not $WILDGUARD_REVISION"
 }
 
-c1_items() {         # the private item files: sha256 vs the committed manifest (fail closed)
+c1_items() {         # the private item files from $C1_ITEMS_DIR (/workspace/c1_items): sha256 vs the manifest (fail closed)
+  [ -d "$C1_ITEMS_DIR" ] || c1_die "item directory $C1_ITEMS_DIR missing (copy the private items there first)"
   python - <<PY || c1_die "item files missing or mismatched in $C1_ITEMS_DIR"
 import sys; sys.path.insert(0, "$C1_ROOT/runC1")
 import runc1
@@ -51,8 +52,8 @@ v = PV.version_check()
 assert v["pass"], v
 pins = PV.require_pinned()
 assert T.check_ids_sha(tok, expected=pins["ids_sha256"])
-if "$stage" not in ("C1-P",):
-    S.require_dryrun_ok("$C1_WORK")
+if "$stage" not in ("C1-P", "dryrun", "post-freeze"):
+    S.require_dryrun_ok("$C1_WORK")              # the benign dry run passed at THIS code sha
 print("stage checks ok:", "$stage")
 PY
 }
@@ -62,4 +63,19 @@ c1_freeze_check() {  # the frozen power file and freeze table must match their r
   [ -f "$f" ] && [ -f "$s" ] || c1_die "c1_power.json or its frozen sha missing (freeze not done)"
   [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$s")" ] || c1_die "c1_power.json differs from the frozen sha"
   git -C "$C1_ROOT" rev-parse -q --verify "refs/tags/prereg-runC1" >/dev/null || c1_die "tag prereg-runC1 missing"
+}
+
+c1_ledger_ok() {     # no exposure breach marker (a breach stops everything until Chase re-signs)
+  python - <<PY || c1_die "exposure ledger blocked (breach marker present; see DECISIONS_C1_breach_*.md)"
+import sys; sys.path.insert(0, "$C1_ROOT/runC1")
+import runc1
+from runc1.exposure import ExposureLedger
+L = ExposureLedger("$C1_WORK/exposure")
+assert not L.blocked()
+print("ledger ok:", L.totals())
+PY
+}
+
+c1_cli() {           # the stage command itself (runc1.pod.cli); every harmful unit is reserved at forward time
+  ( cd "$C1_ROOT/runC1" && exec python -m runc1.pod.cli "$@" --work "$C1_WORK" --items "$C1_ITEMS_DIR" )
 }

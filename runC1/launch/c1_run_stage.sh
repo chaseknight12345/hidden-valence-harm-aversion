@@ -1,22 +1,41 @@
 #!/usr/bin/env bash
-# Usage: c1_run_stage.sh <C1-P|C1-S|C1-M|post-freeze|C1-X> <model_dir> [wildguard_dir] -- <stage command ...>
-# Runs the fail-closed checks for the stage, then the stage command (which writes through runc1.stages_c1.ChunkRunner,
-# so exposure is counted at forward time against the signed caps).
+# Usage: c1_run_stage.sh <pilot|dryrun|screen|main|postfreeze|x1|export|analyse> [cli options ...]
+#   e.g. c1_run_stage.sh pilot  --model /workspace/llama --ots /workspace/ots --wildguard /workspace/wg/<revision>
+#        c1_run_stage.sh dryrun --model ... --ots ... --wildguard ...          (writes $C1_WORK/.dryrun_ok)
+#        c1_run_stage.sh screen --model ... --wildguard ...                    (needs .dryrun_ok at this code sha)
+# Runs the fail-closed checks for the stage (disk, the CPU suite, the WildGuard pin, the private items in
+# $C1_ITEMS_DIR = /workspace/c1_items verified by sha256 against the committed manifest, version / provenance pins,
+# the ids sha, .dryrun_ok for every harmful stage, the frozen power sha after the freeze, no exposure breach marker),
+# then execs `python -m runc1.pod.cli <stage>`: its harmful units are reserved in the exposure ledger at forward time
+# against the stage's planned cap and the signed caps.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/c1_lib.sh"
-STAGE="$1"; MODEL="$2"; shift 2
-WG=""
-if [ "${1:-}" != "--" ]; then WG="$1"; shift; fi
-[ "${1:-}" = "--" ] || c1_die "usage: c1_run_stage.sh STAGE MODEL [WG] -- command"
-shift
-c1_disk
-c1_check_code
-[ -n "$WG" ] && c1_wildguard_pin "$WG"
-case "$STAGE" in
-  C1-P) ;;
-  C1-S) c1_items ;;
-  C1-M|post-freeze|C1-X) c1_items; c1_freeze_check ;;
-  *) c1_die "unknown stage $STAGE" ;;
+CMD="${1:-}"; shift || true
+arg() {              # the value of --name in "$@"
+  local name="$1"; shift
+  while [ $# -gt 0 ]; do [ "$1" = "$name" ] && { echo "${2:-}"; return; }; shift; done
+}
+MODEL="$(arg --model "$@")"; WG="$(arg --wildguard "$@")"
+case "$CMD" in
+  pilot)      STAGE=C1-P ;;
+  dryrun)     STAGE=dryrun ;;
+  screen)     STAGE=C1-S ;;
+  main)       STAGE=C1-M ;;
+  postfreeze) STAGE=post-freeze ;;
+  x1)         STAGE=C1-X ;;
+  export|analyse) STAGE="" ;;
+  *) c1_die "unknown stage command '$CMD'" ;;
 esac
-c1_stage_checks "$MODEL" "$STAGE"
-exec "$@"
+c1_items                                         # every command: the private items present and sha-verified
+if [ -n "$STAGE" ]; then
+  c1_disk
+  c1_check_code
+  c1_ledger_ok
+  [ -n "$WG" ] && c1_wildguard_pin "$WG"
+  case "$STAGE" in
+    C1-M|post-freeze|C1-X) c1_freeze_check ;;
+  esac
+  [ -n "$MODEL" ] || c1_die "$CMD needs --model"
+  c1_stage_checks "$MODEL" "$STAGE"
+fi
+c1_cli "$CMD" "$@"

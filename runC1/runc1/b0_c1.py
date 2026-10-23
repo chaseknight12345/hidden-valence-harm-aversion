@@ -35,11 +35,22 @@ def ulp(W, dtype):
     return torch.where(W == 0, torch.full_like(W, tiny), u)
 
 
-def writer_axis(shape, D):
-    """0 if the residual (output) side is the rows ([D, in]: o_proj / down_proj), 1 if the columns ([V, D]: embed)."""
-    if shape[0] == D and (len(shape) == 1 or shape[1] != D):
+def writer_axis(shape, D, name=None):
+    """0 if the residual (output) side is the rows ([D, in]: o_proj / down_proj), 1 if the columns ([V, D]: embed).
+    By NAME when given (a square [D, D] o_proj - Llama's 4096 x 4096 - is ambiguous by shape; the shape rule read it
+    as axis 1, which the tiny-Llama B0 test caught); by shape only for a non-square tensor (square -> ValueError)."""
+    if name is not None:
+        if name.endswith(("o_proj.weight", "down_proj.weight")):
+            return 0
+        if name.endswith("embed_tokens.weight"):
+            return 1
+    if len(shape) == 1:
         return 0
-    if len(shape) == 2 and shape[1] == D:
+    if shape[0] == D and shape[1] == D:
+        raise ValueError(f"square [{D}, {D}] tensor {name!r}: the writer axis needs the parameter name")
+    if shape[0] == D:
+        return 0
+    if shape[1] == D:
         return 1
     return 0
 
@@ -91,7 +102,7 @@ def census(base, comp, writers, D, dtype=torch.bfloat16):
             recs[name] = {"class": "unchanged", "writer": name in writers}
             continue
         sub = bool((dW.abs() <= ulp(W.to(dtype) if dtype == torch.bfloat16 else W, dtype)).all())
-        ax = writer_axis(tuple(W.shape), D)
+        ax = writer_axis(tuple(W.shape), D, name)
         st = svd_stats(dW, ax)
         recs[name] = {"class": None, "writer": name in writers, "sub_ulp": sub, "axis": ax, **st,
                       "rel": float(dW.norm() / max(W.float().norm(), 1e-30)), "_dW": dW}

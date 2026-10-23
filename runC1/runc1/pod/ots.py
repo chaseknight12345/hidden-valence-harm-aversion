@@ -122,7 +122,7 @@ def census_checkpoints(base_dir, ots_dir, D, n_writers_expected, dtype=torch.bfl
             continue
         Wq = W.to(dtype) if dtype == torch.bfloat16 else W
         sub = bool((dW.abs() <= B0.ulp(Wq, dtype)).all())
-        ax = B0.writer_axis(tuple(W.shape), D)
+        ax = B0.writer_axis(tuple(W.shape), D, n)
         recs[n] = {"class": None, "writer": n in writers, "sub_ulp": sub, "axis": ax, **_top(dW, ax),
                    "rel": float(dW.norm() / max(W.float().norm(), 1e-30))}
     above = [n for n, r in recs.items() if r["class"] is None and r["writer"] and not r["sub_ulp"]]

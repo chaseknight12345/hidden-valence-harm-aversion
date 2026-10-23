@@ -45,7 +45,7 @@ def test_b0_g_unit_on_a_clean_global_edit():
     comp = {}
     for n, W in base.items():
         if n in writers:
-            comp[n] = project_edit(W, r, 1.0, B0.writer_axis(tuple(W.shape), D))
+            comp[n] = project_edit(W, r, 1.0, B0.writer_axis(tuple(W.shape), D, n))
         else:
             comp[n] = W.float()
     cen = B0.census(base, comp, writers, D, dtype=torch.float32)
@@ -59,7 +59,7 @@ def test_b0_sub_ulp_writer_classed_by_direction_agreement():
     base, writers = make_model()
     r = torch.randn(D, generator=torch.Generator().manual_seed(2))
     r = r / r.norm()
-    comp = {n: project_edit(W, r, 1.0, B0.writer_axis(tuple(W.shape), D)) if n in writers else W.float()
+    comp = {n: project_edit(W, r, 1.0, B0.writer_axis(tuple(W.shape), D, n)) if n in writers else W.float()
             for n, W in base.items()}
     ulp = 2.0 ** -7
     a = torch.sign(r)
@@ -81,7 +81,7 @@ def test_b0_sub_ulp_writer_classed_by_direction_agreement():
     assert T["d2"]["class"] == "rounding-level"
     # aligned exactly: use r's own sign vector as the global direction
     r2 = a / a.norm()
-    comp2 = {n: project_edit(W, r2, 1.0, B0.writer_axis(tuple(W.shape), D)) if n in writers else W.float()
+    comp2 = {n: project_edit(W, r2, 1.0, B0.writer_axis(tuple(W.shape), D, n)) if n in writers else W.float()
              for n, W in base.items()}
     comp2["o1"] = base["o1"].float() + ulp * torch.outer(a, signs)
     cen2 = B0.census(base, comp2, writers, D, dtype=torch.bfloat16)
@@ -95,7 +95,7 @@ def test_b0_other_tensor_rounding_vs_changed():
     comp = {n: W.float() for n, W in base.items()}
     r = torch.zeros(D); r[0] = 1.0
     for n in writers:
-        comp[n] = project_edit(base[n], r, 1.0, B0.writer_axis(tuple(base[n].shape), D))
+        comp[n] = project_edit(base[n], r, 1.0, B0.writer_axis(tuple(base[n].shape), D, n))
     comp["q0"] = base["q0"].float() + 2.0 ** -7 * torch.where(torch.rand(8, D) > 0.5, 1.0, -1.0)   # sub-ulp noise
     comp["q1"] = base["q1"].float() * 1.5                                                         # a real change
     cen = B0.census(base, comp, writers, D)

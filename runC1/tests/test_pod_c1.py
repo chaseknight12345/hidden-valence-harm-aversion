@@ -85,7 +85,7 @@ def test_every_stage_step_done_in_order(dry):
 
 def test_b0_census_on_the_tiny_comparator(dry):
     b0 = dry["ctx"].state.get("b0")
-    assert b0["mode"] != "STOP"
+    assert b0["mode"] == "G-unit"                    # a clean rank-1 projection edit of every writer
     assert b0["summary"]["n_members"] == 1 + 2 * dry["ctx"].eng.n_layers     # every writer changed
     assert b0["summary"]["r1_share"] > 0.95
 
@@ -187,4 +187,4 @@ def test_dryrun_counts_summary(dry, capsys):
             "excluded": st.get("twin_exclusions")["n_excluded"], "reach": st.get("reach_screen")}
     with capsys.disabled():
         print("\nDRYRUN COUNTS " + json.dumps(summ, default=str))
-    assert summ["b0_mode"] in ("G-unit", "G-measured", "G-subset", "P", "N")
+    assert summ["b0_mode"] == "G-unit"
