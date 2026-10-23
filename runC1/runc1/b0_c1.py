@@ -9,11 +9,15 @@ exposure. Extends runb1.geometry / runa.huihui_delta with:
    upcast, at the fp32 ulp. Rounding-level tensors are removed before steps 2-4.
 2. per writer: sv_frac_top1, s2 / s1, u_t (the residual-side singular vector);
 3. spread (pairwise |cos| min / p5 / median), alpha_ls, IQR / median, E1, R1-share;
-4. the mode table (first match; total by the catch-all).
+4. the mode table (first match; total by the catch-all). DC11 adds G-lowrank (a clean low-rank, writer-only edit in one
+   contiguous layer block with a shared top direction), checked after rows 1-4 and before the N catch-all, so a rank-1
+   comparator gets exactly the old modes.
 The pilot path has no r_hat (r_h is sign-arbitrary; projection hooks are sign-invariant); `align_to_rhat` at the screen
 sign-aligns r_h, builds r_h_perp and records vec_sha before and after.
 """
 import hashlib
+import math
+import re
 
 import numpy as np
 import torch
@@ -22,7 +26,13 @@ N_WRITERS_LLAMA = 65                 # embed + 32 o_proj + 32 down_proj
 GENUINE_COS = 0.99
 ROUND_SVFRAC = 0.5
 R1_SVFRAC = 0.90
-MODES = ("STOP", "G-unit", "G-measured", "G-subset", "P", "N")
+MODES = ("STOP", "G-unit", "G-measured", "G-subset", "P", "G-lowrank", "N")
+# DC11 (Chase, 2026-10-23, pre-data): G-lowrank. Thresholds fixed from the DC10 census only; margins in DECISIONS DC11.
+LOWRANK_TAU = 0.95          # a writer's rank k = the fewest top singular values with energy share >= tau of ||dW||_F^2
+LOWRANK_KMAX = 4            # every member writer: k <= 4
+LOWRANK_MEMBER_NUM, LOWRANK_MEMBER_DEN = 2, 3     # n_members >= 2/3 of the expected writers (65 -> 44)
+LOWRANK_MEDIAN_COS = 0.90   # median pairwise |cos| of the members' top singular vectors
+LOWRANK_Q = 6               # top singular values kept per writer (= the svd_lowrank q of the streaming census)
 
 
 def ulp(W, dtype):
@@ -70,7 +80,8 @@ def svd_stats(dW, axis):
     s2 = S.pow(2)
     tot = float(s2.sum())
     return {"u": U[:, 0], "s1": float(S[0]), "sv_frac_top1": float(s2[0] / tot) if tot > 0 else 0.0,
-            "s2_s1": float(S[1] / S[0]) if (S.numel() > 1 and S[0] > 0) else 0.0}
+            "s2_s1": float(S[1] / S[0]) if (S.numel() > 1 and S[0] > 0) else 0.0,
+            "svals": [float(x) for x in S[:LOWRANK_Q]], "energy": tot}
 
 
 def combine(us, weights):
@@ -161,7 +172,78 @@ def summarise(cen, base, writers, n_writers_expected=N_WRITERS_LLAMA):
             "median_cos": float(np.median(cos)) if cos else 1.0, "r1_share": r1_share, "E1": E1,
             "alpha_median": med, "alpha_iqr_over_median": (iqr / med) if (med not in (None, 0)) else None,
             "alpha_all_in_range": bool(a.size and np.all((a > 0) & (a <= 3))), "alphas": alphas,
-            "members": members}
+            "members": members, **lowrank_stats(T, members, writers, n_writers_expected)}
+
+
+_LAYER_RE = re.compile(r"layers\.(\d+)\.")
+
+
+def writer_layer(name):
+    """The decoder layer a writer belongs to: HF 'model.layers.<i>....' -> i; the embedding -> -1 (it writes before
+    layer 0); a short synthetic name ('o3', 'd3') -> its trailing integer."""
+    m = _LAYER_RE.search(name)
+    if m:
+        return int(m.group(1))
+    if "embed" in name:
+        return -1
+    m = re.search(r"(\d+)$", name)
+    if m:
+        return int(m.group(1))
+    raise ValueError(f"writer {name!r}: no layer index")
+
+
+def rank_k(svals, energy, tau=LOWRANK_TAU):
+    """(k, cumulative energy shares of the top singular values): k = the fewest top singular values whose energy share
+    of ||dW||_F^2 (`energy`, exact) is >= tau; None if the kept values (LOWRANK_Q) do not reach tau."""
+    if not energy or energy <= 0:
+        return None, []
+    cum, acc = [], 0.0
+    for x in svals:
+        acc += float(x) ** 2
+        cum.append(acc / float(energy))
+    for i, c in enumerate(cum):
+        if c >= tau:
+            return i + 1, cum
+    return None, cum
+
+
+def lowrank_stats(T, members, writers, n_expected=None):
+    """DC11: the G-lowrank inputs over the member writers. T: name -> rec with 'svals' (top singular values) and
+    'energy' (||dW||_F^2). -> summary keys: per-writer k / top-k share / top-KMAX share, the worst k, the minimum
+    top-KMAX share, the layer block (first / last; contiguous = no gap; complete = every writer of every layer in the
+    block is a member), and the rule's numbers."""
+    per = {}
+    for n in members:
+        k, cum = rank_k(T[n].get("svals") or [], T[n].get("energy"))
+        per[n] = {"k": k, "share_k": cum[k - 1] if k else (cum[-1] if cum else None),
+                  "share_top4": cum[LOWRANK_KMAX - 1] if len(cum) >= LOWRANK_KMAX else (cum[-1] if cum else None)}
+    ks = [p["k"] for p in per.values()]
+    t4 = [p["share_top4"] for p in per.values() if p["share_top4"] is not None]
+    mset = set(members)
+    layers = sorted({writer_layer(n) for n in members})
+    first, last = (layers[0], layers[-1]) if layers else (None, None)
+    contiguous = bool(layers) and layers == list(range(first, last + 1))
+    complete = bool(layers) and all(n in mset for n in writers if first <= writer_layer(n) <= last)
+    return {"lowrank": per, "lowrank_k_worst": None if (not ks or any(k is None for k in ks)) else max(ks),
+            "lowrank_share_top4_min": min(t4) if t4 else None,
+            "block_first": first, "block_last": last, "block_contiguous": contiguous, "block_complete": complete,
+            "lowrank_rule": {"tau": LOWRANK_TAU, "k_max": LOWRANK_KMAX, "median_cos": LOWRANK_MEDIAN_COS,
+                             "min_members": lowrank_min_members(n_expected or len(writers))}}
+
+
+def lowrank_min_members(n_expected):
+    return math.ceil(LOWRANK_MEMBER_NUM * n_expected / LOWRANK_MEMBER_DEN)
+
+
+def g_lowrank_conditions(s):
+    """DC11: each G-lowrank condition as a boolean (all required). A summary without the low-rank keys fails."""
+    ne = s.get("n_writers_expected") or N_WRITERS_LLAMA
+    kw, mc = s.get("lowrank_k_worst"), s.get("median_cos")
+    return {"no_other_changed": s.get("n_other_changed") == 0,
+            "members_two_thirds": (s.get("n_members") or 0) >= lowrank_min_members(ne),
+            "one_contiguous_block": s.get("block_contiguous") is True and s.get("block_complete") is True,
+            "each_member_low_rank": kw is not None and kw <= LOWRANK_KMAX,
+            "shared_top_direction": mc is not None and mc >= LOWRANK_MEDIAN_COS}
 
 
 def mode_table(s):
@@ -184,6 +266,8 @@ def mode_table(s):
     if s["n_other_changed"] == 0 and s["r1_share"] >= 0.95 and s["min_cos"] < 0.95 and arange:
         return "P", "each writer's u_t at its alpha_ls; H6 / INLP / probes orthogonalised against span{r_hat, top PCs " \
                     "of the u_t stack (>= 95 % energy)}", "P"
+    if all(g_lowrank_conditions(s).values()):           # DC11: after rows 1-4, before the catch-all
+        return "G-lowrank", "r_h at alpha = 1 at the member writers only, writes only (register_b1_per_module)", "P"
     return "N", "h_rank1 (B1 combine), alpha = 1, global", "N"
 
 

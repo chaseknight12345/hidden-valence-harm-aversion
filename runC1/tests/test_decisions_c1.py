@@ -112,7 +112,8 @@ def test_m1_both_forms_exhaustive():
 def test_s1():
     inputs = [(m,) for m in DC.B0_MODES + ("weird",)]
     check_cell("s1", inputs, DC.s1, lambda m: {"NA": m in ("STOP", "weird"), "N": m == "N", "R": m == "G-unit",
-                                               "P": m in ("G-measured", "G-subset", "P")})
+                                               "P": m in ("G-measured", "G-subset", "P", "G-lowrank")})
+    assert "G-lowrank" in DC.B0_MODES and DC.s1("G-lowrank") == "P"          # DECISIONS_C1 DC11 (plan §8.3 S1 + DC11)
 
 
 def test_s2_exhaustive():

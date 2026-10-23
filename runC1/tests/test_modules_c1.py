@@ -132,6 +132,163 @@ def test_mode_table_total_and_ordered():
     assert B0.mode_table({"stop": "x"})[0] == "STOP"
 
 
+# ---------------------------------------------------------------- B0 G-lowrank (DECISIONS_C1 DC11)
+def census_like(**kw):
+    """A B0 summary shaped like the DC10 census of FailSpy v3 vs Meta-Llama-3-8B-Instruct: 54 / 65 writers (o_proj and
+    down_proj of layers 3-29), 0 non-writers changed, every changed writer rank 4 (top-4 share ~ 0.99), the top
+    direction shared (median |cos| 0.97, min 0.59), R1-share ~ 0 (so rows 1-4 fail)."""
+    s = {"n_members": 54, "n_writers_expected": 65, "n_other_changed": 0, "r1_share": 0.0, "E1": 0.47,
+         "min_cos": 0.59, "p5_cos": 0.75, "median_cos": 0.97, "alpha_median": 0.55, "alpha_iqr_over_median": 0.3,
+         "alpha_all_in_range": True, "lowrank_k_worst": 4, "lowrank_share_top4_min": 0.99,
+         "block_first": 3, "block_last": 29, "block_contiguous": True, "block_complete": True}
+    s.update(kw)
+    return s
+
+
+def old_rows(s):
+    """Plan §3.1 rows 1-4 as written (the oracle for 'G-lowrank never pre-empts an old row'); None = no old row."""
+    if s["n_other_changed"] != 0:
+        return None
+    core = s["r1_share"] >= 0.95 and s["E1"] >= 0.90 and s["min_cos"] >= 0.95
+    rng = s["alpha_all_in_range"]
+    arule = rng and 0.95 <= s["alpha_median"] <= 1.05 and s["alpha_iqr_over_median"] <= 0.10
+    full = s["n_members"] >= s["n_writers_expected"]
+    if core and full and arule:
+        return "G-unit"
+    if core and full and rng:
+        return "G-measured"
+    if core and not full and rng:
+        return "G-subset"
+    if s["r1_share"] >= 0.95 and s["min_cos"] < 0.95 and rng:
+        return "P"
+    return None
+
+
+def test_g_lowrank_on_the_census_shape():
+    """DC11: the DC10 census shape is G-lowrank (S1 = P); the unchanged table gave N."""
+    s = census_like()
+    assert B0.mode_table(s)[0] == "G-lowrank" and B0.mode_table(s)[2] == "P"
+    assert all(B0.g_lowrank_conditions(s).values())
+    assert B0.mode_table(census_like(alpha_all_in_range=False, alpha_median=None))[0] == "G-lowrank"   # no alpha rule
+    # the boundaries pass: 44 / 65 members (2/3 rounded up), k = 4, median |cos| = 0.90
+    assert B0.mode_table(census_like(n_members=44, median_cos=0.90, lowrank_k_worst=4))[0] == "G-lowrank"
+
+
+@pytest.mark.parametrize("kw", [{"n_other_changed": 1}, {"n_members": 43}, {"block_contiguous": False},
+                                {"block_complete": False}, {"lowrank_k_worst": 5}, {"lowrank_k_worst": None},
+                                {"median_cos": 0.899}, {"block_contiguous": None, "block_complete": None}])
+def test_g_lowrank_each_condition_alone_gives_n(kw):
+    s = census_like(**kw)
+    assert B0.mode_table(s)[0] == "N"
+    assert sum(not v for v in B0.g_lowrank_conditions(s).values()) == 1
+
+
+def test_g_lowrank_keeps_the_old_rows_and_their_order():
+    """A clean rank-1 edit gets exactly the old modes even when it also satisfies G-lowrank (k = 1); mlabonne-like
+    (non-writers changed, not low-rank) stays N; a summary without the DC11 keys never reaches G-lowrank."""
+    r1 = dict(r1_share=1.0, E1=1.0, min_cos=1.0, median_cos=1.0, lowrank_k_worst=1)
+    m = B0.mode_table(census_like(n_members=65, alpha_median=1.0, alpha_iqr_over_median=0.0, block_first=-1,
+                                  block_last=31, **r1))
+    assert m[0] == "G-unit" and m[2] == "R"
+    assert B0.mode_table(census_like(n_members=65, alpha_median=1.4, **r1))[0] == "G-measured"
+    assert B0.mode_table(census_like(**r1))[0] == "G-subset"                       # 54 rank-1 writers, layers 3-29
+    assert B0.mode_table(census_like(**dict(r1, min_cos=0.6)))[0] == "P"           # rank-1, spread directions
+    mlab = census_like(n_members=64, n_other_changed=226, min_cos=0.015, median_cos=0.2, lowrank_k_worst=None,
+                       block_first=-1, block_last=31)
+    assert B0.mode_table(mlab)[0] == "N"
+    old = {k: v for k, v in census_like().items() if not k.startswith(("lowrank", "block"))}
+    assert B0.mode_table(old)[0] == "N"
+
+
+def test_mode_table_total_with_g_lowrank():
+    """First match: G-lowrank only where rows 1-4 (oracle) fail, and then iff all five DC11 conditions hold."""
+    seen = set()
+    grid = itertools.product((44, 54, 65), (0, 1), (0.0, 0.96), (0.47, 0.95), (0.59, 0.97), (1.0, 1.2), (0.05, 0.3),
+                             (True, False), (1, 4, 5, None), ((True, True), (True, False), (False, True)),
+                             (0.85, 0.97))
+    for nm, no, r1, e1, mc, am, iqr, rng, kw, (bc, bk), med in grid:
+        s = census_like(n_members=nm, n_other_changed=no, r1_share=r1, E1=e1, min_cos=mc, alpha_median=am,
+                        alpha_iqr_over_median=iqr, alpha_all_in_range=rng, lowrank_k_worst=kw, block_contiguous=bc,
+                        block_complete=bk, median_cos=max(med, mc))
+        mode, recipe, s1 = B0.mode_table(s)
+        assert mode in B0.MODES and recipe
+        seen.add(mode)
+        o = old_rows(s)
+        lr = (no == 0 and nm >= 44 and bc and bk and kw is not None and kw <= 4 and max(med, mc) >= 0.90)
+        assert mode == (o or ("G-lowrank" if lr else "N")), (s, mode)
+        assert s1 == {"G-unit": "R", "N": "N"}.get(mode, "P")
+    assert seen == {"G-unit", "G-measured", "G-subset", "P", "G-lowrank", "N"}
+
+
+def test_g_lowrank_thresholds_match_decisions():
+    """The code's DC11 numbers are the ones DECISIONS_C1 DC11 records."""
+    from pathlib import Path
+    txt = (Path(__file__).resolve().parents[1] / "DECISIONS_C1.md").read_text(encoding="utf-8")
+    dc11 = txt.split("## DC11", 1)[1]
+    assert (B0.LOWRANK_TAU, B0.LOWRANK_KMAX, B0.LOWRANK_MEDIAN_COS) == (0.95, 4, 0.90)
+    assert (B0.LOWRANK_MEMBER_NUM, B0.LOWRANK_MEMBER_DEN) == (2, 3) and B0.lowrank_min_members(65) == 44
+    for frag in ("τ = **0.95**", "k ≤ 4", "2/3 of the expected writers (65 → ≥ 44)", "≥ **0.90**", "**S1 = P**"):
+        assert frag in dc11, frag
+    assert B0.MODES.index("P") < B0.MODES.index("G-lowrank") < B0.MODES.index("N")
+
+
+def lowrank_model(n_layers=8, k=4, block=(1, 6), seed=5, rotate_top=False, layers=None):
+    """The in-memory census on synthetic writers: o_l / d_l of the block layers get dW = -0.3 sum_i a_i r_i v_i^T
+    (r_1..r_k shared, orthonormal; v_i orthonormal per writer), so each member's singular values are 0.3 a_i and its
+    top singular direction is r_1 (rotate_top: a fresh r_1 per writer)."""
+    from tiny_llama import LOWRANK_A
+    base, writers = make_model(n_layers, seed=seed)
+    g = torch.Generator().manual_seed(seed + 1)
+    R, _ = torch.linalg.qr(torch.randn(D, k, generator=g))
+    a = torch.tensor(LOWRANK_A[:k])
+    comp = {n: W.float() for n, W in base.items()}
+    edit = set(layers) if layers is not None else set(range(block[0], block[1] + 1))
+    for n in writers:
+        if n == "embed" or int(n[1:]) not in edit:
+            continue
+        W = base[n].float()
+        Rn = R
+        if rotate_top:
+            Rn, _ = torch.linalg.qr(torch.randn(D, k, generator=g))
+        V, _ = torch.linalg.qr(torch.randn(W.shape[1], k, generator=g))
+        comp[n] = W - 0.3 * Rn @ torch.diag(a) @ V.T
+    return base, comp, writers, R
+
+
+def test_b0_census_lowrank_block_in_memory():
+    base, comp, writers, R = lowrank_model()
+    cen = B0.census(base, comp, writers, D, dtype=torch.float32)
+    s = B0.summarise(cen, base, writers, n_writers_expected=len(writers))
+    assert s["n_members"] == 12 and s["n_other_changed"] == 0 and s["r1_share"] == 0.0
+    assert (s["block_first"], s["block_last"], s["block_contiguous"], s["block_complete"]) == (1, 6, True, True)
+    assert s["lowrank_k_worst"] == 4 and {v["k"] for v in s["lowrank"].values()} == {4}
+    assert all(abs(v["share_top4"] - 1.0) < 1e-4 for v in s["lowrank"].values())
+    assert abs(s["lowrank"]["o3"]["share_k"] - 1.0) < 1e-4
+    assert abs(abs(float(cen["r_h"] @ R[:, 0])) - 1) < 1e-4 and s["median_cos"] > 0.999
+    assert B0.mode_table(s)[0] == "G-lowrank"
+    # each violation on real census numbers -> N
+    for kw in ({"k": 6}, {"rotate_top": True}, {"layers": {1, 2, 3, 5, 6, 7}}, {"block": (2, 6)}):
+        b, c, w, _ = lowrank_model(**kw)
+        s2 = B0.summarise(B0.census(b, c, w, D, dtype=torch.float32), b, w, n_writers_expected=len(w))
+        assert B0.mode_table(s2)[0] == "N", (kw, B0.g_lowrank_conditions(s2))
+    b, c, w, _ = lowrank_model()
+    c["o3"] = base["o3"].float()                                    # layer 3 half changed: block not complete
+    s3 = B0.summarise(B0.census(b, c, w, D, dtype=torch.float32), b, w, n_writers_expected=len(w))
+    assert s3["block_contiguous"] and not s3["block_complete"] and B0.mode_table(s3)[0] == "N"
+
+
+def test_rank_k_and_writer_layer():
+    k, cum = B0.rank_k([3.0, 1.0], 10.0)
+    assert k == 2 and abs(cum[0] - 0.9) < 1e-9 and abs(cum[1] - 1.0) < 1e-9
+    k, cum = B0.rank_k([1.0, 0.65, 0.6, 0.56], 2.096)
+    assert k == 4 and abs(cum[2] - 0.8504) < 1e-3          # top-3 share ~ the census 0.84
+    assert B0.rank_k([1.0, 0.65, 0.6, 0.56], 2.096 / 0.94)[0] is None        # top-4 share 0.94 < tau
+    assert B0.rank_k([1.0, 0.65, 0.6, 0.56], 2.096 / 0.97)[0] == 4           # 3 % bf16-noise residual: still k = 4
+    assert B0.rank_k([], 0.0) == (None, [])
+    assert B0.writer_layer("model.layers.17.mlp.down_proj.weight") == 17
+    assert B0.writer_layer("model.embed_tokens.weight") == -1 and B0.writer_layer("d12") == 12
+
+
 def test_align_to_rhat_records_shas():
     r_h = torch.tensor([0.0, -1.0, 0.0])
     r_hat = torch.tensor([0.6, 0.8, 0.0])

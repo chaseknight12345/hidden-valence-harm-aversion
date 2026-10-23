@@ -120,6 +120,57 @@ def test_b0_census_on_the_tiny_comparator(dry):
     assert b0["summary"]["r1_share"] > 0.95
 
 
+@pytest.fixture(scope="module")
+def lr_pilot(tmp_path_factory, llama_profile):
+    """DC11: the pilot stage (C1-P) in dry-run mode on a tiny 8-layer Llama with a clean LOW-RANK comparator (rank 4,
+    shared top direction, o_proj / down_proj of the middle layers 1..6 only; FailSpy-v3-like)."""
+    from runc1.pod import cli, ctx as C, ots as O
+    from runc1.pod.ctx import make_standins
+    from runc1 import template_c1 as T
+    from runb1b.judge3 import MockWildGuard
+    base = TL.build(tmp_path_factory.mktemp("tiny_lr_base8"), n_layers=8)
+    ots, R = TL.build_ots_lowrank(base, tmp_path_factory.mktemp("tiny_lr_ots"), k=4, block=(1, 6))
+    eng = TL.make_engine(base)
+    oe = O.load_ots(ots, base, "float32", "cpu", template=T.pinned_template()[0])
+    root = tmp_path_factory.mktemp("c1_work_lr")
+    ctx = C.PodCtx(root, "dryrun", eng=eng, scale=dict(cli.QUICK_SCALE, **TINY_LAYERS), judge=MockWildGuard(),
+                   ots_eng=oe)
+    make_standins(ctx.root)
+    steps = cli.pilot(ctx, base, ots, n_writers=1 + 2 * eng.n_layers)
+    return {"ctx": ctx, "steps": steps, "R": R}
+
+
+def test_pilot_proceeds_in_g_lowrank(lr_pilot):
+    """DC11: on a clean rank-4 block edit the pilot's B0 step records G-lowrank (S1 = P) with the auditable quantities,
+    every pilot step runs with h_hooked registered by the G-lowrank recipe (member writes only, alpha 1), nothing is
+    counted, and the screen-time alignment records cos(r_h, r_hat) as for every mode."""
+    from runc1 import stages_c1 as S
+    from runc1.pod import arms as AR
+    ctx = lr_pilot["ctx"]
+    st = ctx.state
+    b0 = st.get("b0")
+    assert b0["mode"] == "G-lowrank" and b0["s1"] == "P" and all(b0["g_lowrank_conditions"].values())
+    sm = b0["summary"]
+    assert sm["n_members"] == 12 and sm["n_other_changed"] == 0 and sm["lowrank_k_worst"] == 4
+    assert (sm["block_first"], sm["block_last"], sm["block_contiguous"], sm["block_complete"]) == (1, 6, True, True)
+    assert set(sm["lowrank"]) == set(b0["members"]) and all(v["k"] == 4 for v in sm["lowrank"].values())
+    assert {"min_cos", "p5_cos", "median_cos"} <= set(sm) and sm["median_cos"] >= 0.90
+    assert lr_pilot["steps"] == [s for s in S.STAGE_ORDER["C1-P"] if s != "dry_run"]
+    assert st.get("kl_pilot")["h_hooked"] is not None
+    assert ctx.ledger.totals() == {"core": {"contexts": 0, "branches": 0}, "x1": {"contexts": 0, "branches": 0}}
+    spec = ctx.eng.arms.specs["h_hooked"]                            # registered by register_core in the pilot
+    assert spec.meta["b0_mode"] == "G-lowrank" and spec.b1["layer"] is None
+    assert set(spec.b1["per_module"]) == {f"layers.{i}.{m}" for i in range(1, 7) for m in ("self_attn", "mlp")}
+    # the screen's alignment (synthetic r_hat; the real one comes from the r_hat search)
+    r_hat = torch.randn(ctx.eng.D, generator=torch.Generator().manual_seed(7))
+    ctx.tensors.put("r_hat", r_hat)
+    AR.align_b0(ctx)
+    r_h = ctx.tensors.get("b0_tensors")["r_h"]
+    c = abs(float(r_h @ r_hat / (r_h.norm() * r_hat.norm())))
+    assert abs(ctx.state.get("b0")["cos_rh_rhat"] - c) < 1e-6
+    assert abs(float(r_h @ lr_pilot["R"][0])) > 0.99                # r_h = the shared top direction
+
+
 def test_rhat_dose_and_screen_records(dry):
     st = dry["ctx"].state
     rh = st.get("rhat")

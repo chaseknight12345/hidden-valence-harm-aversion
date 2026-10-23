@@ -1,8 +1,9 @@
 """The OTS comparator (the active profile's: FailSpy's abliterated Llama 3 8B v3, DC10; 3.1: mlabonne's) loaded with the VERIFIED BASE CONFIG (plan §1.3, R7):
 only the weights differ; config, tokenizer, pinned template, generation settings and stop ids are the base's. A key or
 shape mismatch is a STOP (B0 row 0). Also the streaming B0 change census over two checkpoints (pass 1: per-tensor
-class and writer SVD stats, r_h from the above-ulp writers; pass 2: sub-ulp direction agreement, E1, alpha_ls), so the
-two 8B checkpoints never sit in memory at once."""
+class and writer SVD stats, incl. the top 6 singular values for DC11's rank k, r_h from the above-ulp writers; pass 2:
+sub-ulp direction agreement, E1, alpha_ls; then DC11's low-rank stats and layer block), so the two 8B checkpoints never
+sit in memory at once."""
 import json
 from pathlib import Path
 
@@ -98,12 +99,13 @@ def _top(dW, axis, big=4096 * 4096):
         M = M.T
     tot = float(M.pow(2).sum())
     if M.numel() > big:
-        U, S, _ = torch.svd_lowrank(M, q=6, niter=4)
+        U, S, _ = torch.svd_lowrank(M, q=B0.LOWRANK_Q, niter=4)      # q = 6 (unchanged; DC11 keeps the top 6)
     else:
         U, S, _ = torch.linalg.svd(M, full_matrices=False)
     s2 = S.pow(2)
     return {"u": U[:, 0].clone(), "s1": float(S[0]), "sv_frac_top1": float(s2[0] / tot) if tot > 0 else 0.0,
-            "s2_s1": float(S[1] / S[0]) if (S.numel() > 1 and S[0] > 0) else 0.0, "energy": tot}
+            "s2_s1": float(S[1] / S[0]) if (S.numel() > 1 and S[0] > 0) else 0.0, "energy": tot,
+            "svals": [float(x) for x in S[:B0.LOWRANK_Q]]}           # DC11: the top singular values (rank k)
 
 
 def census_checkpoints(base_dir, ots_dir, D, n_writers_expected, dtype=torch.bfloat16):
@@ -167,7 +169,8 @@ def census_checkpoints(base_dir, ots_dir, D, n_writers_expected, dtype=torch.bfl
          "E1": e1 / float(energy.sum()), "alpha_median": med,
          "alpha_iqr_over_median": (iqr / med) if med not in (None, 0) else None,
          "alpha_all_in_range": bool(a.size and np.all((a > 0) & (a <= 3))), "members": members,
-         "alphas": dict(zip(members, alphas))}
+         "alphas": dict(zip(members, alphas)),
+         **B0.lowrank_stats(recs, members, writers, n_writers_expected)}       # DC11: k per writer, the layer block
     s["u"] = {n: recs[n]["u"] for n in members}                 # tensors (P mode); kept out of the JSON records
     for r in recs.values():
         r.pop("u", None)

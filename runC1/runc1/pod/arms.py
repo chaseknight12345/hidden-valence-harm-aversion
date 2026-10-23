@@ -1,6 +1,7 @@
 """The C1 arms on an engine (plan §3.1 B0 recipe table, §3.2): refusal_full (r_hat at alpha 1, writes + layer
-outputs), rhat_m1 / rhat_m2 (r_hat at the dose alphas, writes only), h_hooked by the B0 mode's recipe, the KL_G4 bin
-nulls and H6 / X1 nulls from the tensor store. OTS is a separate engine (pod.ots.load_ots), read with its arm 'base'."""
+outputs), rhat_m1 / rhat_m2 (r_hat at the dose alphas, writes only), h_hooked by the B0 mode's recipe (DC11 G-lowrank:
+r_h at alpha 1 at the member writers only, writes only), the KL_G4 bin nulls and H6 / X1 nulls from the tensor store.
+OTS is a separate engine (pod.ots.load_ots), read with its arm 'base'."""
 import torch
 
 from runb1.hooks import register_b1, register_b1_per_module
@@ -18,6 +19,9 @@ def register_h_hooked(eng, b0):
         pm = {module_of(n): [b0["r_h"]] for n in b0["members"]}
         al = {module_of(n): [float(b0["alphas"][n])] for n in b0["members"]}
         return register_b1_per_module(eng, "h_hooked", pm, al, meta={"b0_mode": mode}, allow_over=True)
+    if mode == "G-lowrank":                     # DC11: r_h at alpha 1 at the member writers only, writes only
+        pm = {module_of(n): [b0["r_h"]] for n in b0["members"]}
+        return register_b1_per_module(eng, "h_hooked", pm, [1.0], meta={"b0_mode": mode})
     if mode == "P":
         pm = {module_of(n): [b0["u"][n]] for n in b0["members"]}
         al = {module_of(n): [float(b0["alphas"][n])] for n in b0["members"]}
@@ -63,6 +67,7 @@ def b0_record(summary, recs, r_h):
     del recipe                                   # prose; derivable from the mode (b0_c1.mode_table); kept out of the
     return {"mode": mode, "s1": s1, "summary": keep, "class_counts": counts,   # exported state (string scan)
             "members": summary.get("members") or [], "alphas": summary.get("alphas") or {},
+            "g_lowrank_conditions": B0.g_lowrank_conditions(summary),      # DC11: each condition, for the audit
             "r_h_sha_pilot": B0.vec_sha(r_h) if r_h is not None else None}
 
 

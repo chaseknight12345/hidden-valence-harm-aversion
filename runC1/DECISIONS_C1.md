@@ -238,3 +238,58 @@ Chosen by Chase on 2026-10-23, before any C1 harmful data existed (the C1 pilot 
   - the special-token names;
   - the OTS commit = 85a25be0 and its shard sha256s and count.
   Then the census above, then C1-P.
+
+## DC11: B0 mode G-lowrank, a custom hook for a clean low-rank writer-only edit (Chase, 2026-10-23)
+
+Chase's decision (2026-10-23), recorded close to verbatim: **"Custom hook (option 1) for C1 instead of FailSpy as it
+is."** C1 adds a pre-registered B0 mode for a CLEAN LOW-RANK edit. This is a **pre-data amendment** of plan §3.1 step 4
+(the mode table) and §8.3 S1. It was decided before any C1 data: no harmful forward pass has run and the Llama 3 pilot
+has not run. The thresholds below were fixed from the DC10 census figures only; no further FailSpy number was looked at.
+
+- **Why.** The DC10 census shows FailSpy v3 is a clean writer-only edit (0 non-writers changed; 54/65 writers =
+  o_proj and down_proj of layers 3–29) but rank 4, not rank 1 (energy ≈ 0.47 / 0.20 / 0.17 / 0.15, then a bf16 noise
+  floor; top direction shared: median pairwise |cos| 0.97, min 0.59). The rank-1 rows key on R1-share, which is ≈ 0
+  here, so the unchanged table gives mode N (h_rank1 global, S1 = N, OTS promoted). That would discard a clean,
+  well-localised comparator.
+- **New row G-lowrank (between row 4, P, and the N catch-all).** It is checked AFTER rows 1–4 (G-unit, G-measured, G-subset, P) fail and BEFORE the
+  N catch-all. A rank-1 comparator therefore gets exactly the old modes. All five conditions are required:
+
+  | condition | threshold | DC10 census | margin |
+  |---|---|---|---|
+  | no non-writer changed | n_other_changed = 0 (beyond rounding, the §3.1 step-1 class) | 0 | structural |
+  | most writers are members | n_members ≥ 2/3 of the expected writers (65 → ≥ 44) | 54 | 10 writers (0.83 vs 0.67) |
+  | one contiguous block | the member layers are one run a..b with no gap, and every writer of every layer in a..b is a member (embed = layer −1; it may be unchanged) | layers 3–29, both writers each | structural |
+  | each member is low-rank | k ≤ 4 for every member, where k = the fewest top singular values whose energy share of ‖ΔW‖²_F is ≥ τ = **0.95** | k = 4 (top-4 share ≈ 0.99; top-3 ≈ 0.84) | top-4 share 0.04 above τ: the residual (noise) share may grow from ≈ 0.01 to 0.05 (5×) before k > 4 |
+  | shared top direction | median pairwise \|cos\| of the members' top singular vectors ≥ **0.90** (min, p5 and median recorded) | 0.97 | 0.07 |
+
+  **τ = 0.95, not 0.99.** The coordinator's draft read "top-k carry ≥ 0.99 with k ≤ 4". The census top-4 shares sum
+  to ≈ 0.99 (each share is rounded to 2 decimals), so a 0.99 bar would sit exactly on the census value with no margin.
+  The residual after the 4th singular value is bf16 rounding noise. Its share scales with 1 / (relative change)², and
+  the relative change varies 1.5-fold across writers (3.1–4.8 %), so the noise share varies ≈ 2.4-fold and the
+  smallest edits carry the most noise. A 0.99 bar would let
+  rounding noise, not the edit's rank, decide the mode. 0.95 still means that ≥ 95 % of every member's diff energy lies
+  in ≤ 4 of 4,096 dimensions. **k ≤ 4** is as drafted. By itself it has no slack (census k = 4); the margin is carried
+  by τ. **2/3** and **0.90** are as drafted, with the margins above. The median rather than the min is used because
+  the min (0.59) reflects a few weakly aligned writer pairs. The plan's rank-1 rows already use min |cos| ≥ 0.95 and
+  are unchanged.
+- **Recipe (the custom hook).** h_hooked = r_h = `b0_c1.combine` over the members' top singular directions,
+  s1-weighted (the same r_h as every G mode). It is applied as a projection ablation of the WRITER OUTPUTS at the member
+  writers only (here the o_proj / down_proj of layers 3–29), α = 1, writes only (no layer-output re-projection):
+  `register_b1_per_module` with r_h at α = 1 at each member module. **S1 = P** (as G-subset: a faithful-direction
+  reproduction, not an exact-edit one).
+- **FailSpy-as-is stays the OTS arm exactly as the plan uses it.** S2 (G-fid) compares h_hooked with OTS. If G-fid fails
+  (S2 = N), OTS is promoted under the existing pre-registered rule (`cli.promotion`: mode N or S2 N), which is
+  unchanged. G-lowrank is not N, so promotion in this mode happens only through G-fid.
+- **No "exact 4-direction" hooked arm is added.** FailSpy-as-is already IS the exact edit, so a descriptive arm
+  ablating all 4 directions per writer would duplicate the OTS arm.
+- **Recorded for audit** (B0 record, `state.json` `b0`): per member writer, k, the top-k share and the top-4 share
+  (`summary.lowrank`); the worst k and the minimum top-4 share; the layer block (first / last, contiguous, complete);
+  the pairwise |cos| min / p5 / median; and each G-lowrank condition as a boolean (`g_lowrank_conditions`).
+  cos(r_h, r̂) is recorded at the screen (`align_b0`), as for every mode.
+- **Unchanged:** every other rule, cap, item, analysis and threshold. That covers rows 0–5 of the mode table and their
+  order, the sub-ulp rule, S2 and the promotion rule, the DC9 targets, the exposure caps (DC1), the cut order and the
+  §8.1 note (h_rank1 beside OTS in mode N).
+- **Code:** `runc1/b0_c1.py` (`LOWRANK_*` constants, `writer_layer`, `rank_k`, `lowrank_stats`,
+  `g_lowrank_conditions`, the mode-table row), `runc1/pod/ots.py` (the streaming census records the top singular
+  values and the block), `runc1/pod/arms.py` (the G-lowrank registration and the conditions in the B0 record), and
+  `analysis/decisions_c1.py` (S1: G-lowrank → P). Tests: BUILD_NOTES §11.

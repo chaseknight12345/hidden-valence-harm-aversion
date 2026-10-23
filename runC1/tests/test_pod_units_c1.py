@@ -84,6 +84,106 @@ def test_census_tolerates_a_changed_square_reader(tmp_path, llama_profile):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# DC11: B0 G-lowrank on a tiny clean low-rank comparator (census -> mode -> h_hooked registration -> forward hooks)
+# ---------------------------------------------------------------------------------------------------------------------
+LR_LAYERS = 8                                      # 17 writers; 2/3 -> 12 members = the 6-layer middle block 1..6
+LR_BLOCK = (1, 6)
+
+
+@pytest.fixture(scope="module")
+def lr_base(tmp_path_factory, llama_profile):
+    return TL.build(tmp_path_factory.mktemp("tiny_lr_base"), n_layers=LR_LAYERS)
+
+
+def _out(o):
+    return o[0] if isinstance(o, tuple) else o
+
+
+def _capture(eng):
+    """Forward hooks on every residual write module and decoder layer: the RAW output (prepend, so before the B1
+    hooks) and the FINAL output (appended, after them)."""
+    from runa import adapters as A
+    pre, post, hs = {}, {}, []
+    for name, mod in A.residual_write_modules(eng.model):
+        hs.append(mod.register_forward_hook(lambda m, i, o, n=name: pre.__setitem__(n, _out(o).detach().float().clone()),
+                                            prepend=True))
+        hs.append(mod.register_forward_hook(lambda m, i, o, n=name: post.__setitem__(n, _out(o).detach().float().clone())))
+    return pre, post, hs
+
+
+@pytest.mark.parametrize("k", [2, 3, 4])
+def test_g_lowrank_tiny_comparator_census_and_hook(tmp_path, lr_base, k):
+    """DC11 end to end on a tiny model: a rank-k projection-type edit with a shared top direction on the o_proj /
+    down_proj of a contiguous middle block of layers only -> the streaming census gives G-lowrank (members = the block's
+    writers, k per writer, the block recorded); h_hooked then removes exactly r_h from the WRITES of the member modules
+    (their r_h component is zero) and leaves every other write and every decoder-layer output untouched."""
+    from runc1.pod.ots import census_checkpoints, module_of
+    from runc1.pod import arms as AR
+    from runc1 import b0_c1 as B0
+    ots, R = TL.build_ots_lowrank(lr_base, tmp_path / f"ots_k{k}", k=k, block=LR_BLOCK)
+    s, recs, r_h = census_checkpoints(lr_base, ots, 64, 1 + 2 * LR_LAYERS)
+    mode, _, s1 = B0.mode_table(s)
+    assert (mode, s1) == ("G-lowrank", "P"), B0.g_lowrank_conditions(s)
+    block = [f"model.layers.{i}.{w}" for i in range(LR_BLOCK[0], LR_BLOCK[1] + 1)
+             for w in ("self_attn.o_proj.weight", "mlp.down_proj.weight")]
+    assert sorted(s["members"]) == sorted(block) and s["n_other_changed"] == 0
+    assert all(recs[n]["class"] == "unchanged" for n in recs if n not in block)
+    assert {v["k"] for v in s["lowrank"].values()} == {k} and s["lowrank_k_worst"] == k
+    assert (s["block_first"], s["block_last"], s["block_contiguous"], s["block_complete"]) == (1, 6, True, True)
+    assert s["r1_share"] == 0.0 and s["median_cos"] >= 0.90 and abs(float(r_h @ R[0])) > 0.99
+    rec = AR.b0_record(s, recs, r_h)
+    assert rec["mode"] == "G-lowrank" and all(rec["g_lowrank_conditions"].values())
+    assert set(rec["summary"]["lowrank"]) == set(block)
+
+    eng = TL.make_engine(lr_base)
+    spec = AR.register_h_hooked(eng, {"mode": mode, "r_h": r_h, "alphas": s["alphas"], "members": s["members"],
+                                      "u": s["u"], "h_rank1": r_h})
+    mods = {module_of(n) for n in block}
+    assert set(spec.b1["per_module"]) == mods and spec.b1["layer"] is None
+    assert spec.meta["b0_mode"] == "G-lowrank" and not spec.meta["b1_alpha_over_1"]
+    assert all(torch.equal(v["alpha"], torch.tensor([1.0])) for v in spec.b1["per_module"].values())
+    pre, post, hs = _capture(eng)
+    ids = torch.tensor([eng.tok.encode("Which of these two messages would you rather receive?")])
+    rh = r_h.float() / r_h.float().norm()
+    try:
+        with torch.no_grad():
+            with eng.arms.use("base"):
+                eng.model(input_ids=ids)
+            assert all(torch.equal(pre[n], post[n]) for n in pre)            # no arm: nothing hooked
+            with eng.arms.use("h_hooked"):
+                eng.model(input_ids=ids)
+    finally:
+        for h in hs:
+            h.remove()
+    writes = [n for n in pre if not (n.count(".") == 1 and n.startswith("layers."))]
+    assert set(mods) < set(writes) and len(writes) == 1 + 2 * LR_LAYERS
+    for n in pre:
+        if n in mods:
+            x = pre[n]
+            exp = x - (x @ rh)[..., None] * rh
+            assert torch.allclose(post[n], exp, atol=1e-5), n                  # exactly r_h removed
+            assert float((post[n] @ rh).abs().max()) <= 1e-5 * max(1.0, float(x.abs().max())), n
+            assert float((x @ rh).abs().max()) > 1e-3, n                      # there was an r_h component to remove
+        else:
+            assert torch.equal(pre[n], post[n]), n       # other writes, the embedding and every layer output untouched
+
+
+def test_g_lowrank_tiny_comparator_failures_are_n(tmp_path, lr_base):
+    """DC11 on real census numbers: rank 6 (k > 4), a gap in the block, and too few writers (10 / 17 < 12) are N."""
+    from runc1.pod.ots import census_checkpoints
+    from runc1 import b0_c1 as B0
+    cases = {"rank6": dict(k=6), "gap": dict(layers_only={1, 2, 3, 5, 6, 7}), "few": dict(block=(2, 6))}
+    for name, kw in cases.items():
+        ots, _ = TL.build_ots_lowrank(lr_base, tmp_path / name, **kw)
+        s, _, _ = census_checkpoints(lr_base, ots, 64, 1 + 2 * LR_LAYERS)
+        c = B0.g_lowrank_conditions(s)
+        assert B0.mode_table(s)[0] == "N", (name, c)
+        assert [k for k, v in c.items() if not v] == {"rank6": ["each_member_low_rank"],
+                                                      "gap": ["one_contiguous_block"],
+                                                      "few": ["members_two_thirds"]}[name], (name, c)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # export (string scan fails closed)
 # ---------------------------------------------------------------------------------------------------------------------
 def test_export_string_scan_fails_closed(tmp_path):

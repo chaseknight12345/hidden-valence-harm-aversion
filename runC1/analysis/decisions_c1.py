@@ -170,12 +170,12 @@ def verdict(outcomes):
 # ----------------------------------------------------------------------------------------------------------------
 # other cells (§8.3)
 # ----------------------------------------------------------------------------------------------------------------
-B0_MODES = ("STOP", "G-unit", "G-measured", "G-subset", "P", "N")
+B0_MODES = ("STOP", "G-unit", "G-measured", "G-subset", "P", "G-lowrank", "N")      # G-lowrank: DECISIONS_C1 DC11
 
 
 def s1(mode):
     return first_match({"NA": mode == "STOP" or mode not in B0_MODES, "N": mode == "N", "R": mode == "G-unit",
-                        "P": mode in ("G-measured", "G-subset", "P")})
+                        "P": mode in ("G-measured", "G-subset", "P", "G-lowrank")})
 
 
 GFID_CRITERIA = ("kl", "refusal", "marker", "rpref", "raff")

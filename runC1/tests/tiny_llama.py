@@ -137,3 +137,38 @@ def build_ots(base_dir, out_dir, seed=1, reader_noise=0.0):
     m.save_pretrained(out_dir)
     AutoTokenizer.from_pretrained(base_dir).save_pretrained(out_dir)
     return out_dir, r
+
+
+LOWRANK_A = (1.0, 0.65, 0.6, 0.56, 0.5, 0.5)      # per-direction strengths; at k = 4 the energy shares are about
+                                                  # 0.48 / 0.20 / 0.17 / 0.15, FailSpy v3's census (DECISIONS DC10)
+
+
+def lowrank_dirs(D, k, seed=1):
+    """k orthonormal residual directions [k, D]; row 0 is the shared top direction."""
+    g = torch.Generator().manual_seed(seed)
+    Q, _ = torch.linalg.qr(torch.randn(D, k, generator=g))
+    return Q.T.contiguous()
+
+
+def build_ots_lowrank(base_dir, out_dir, k=4, block=(1, 6), seed=1, strengths=LOWRANK_A, layers_only=None):
+    """A tiny CLEAN LOW-RANK comparator (DC11; FailSpy-v3-like): only the o_proj and down_proj of the layers
+    block[0]..block[1] (inclusive) change, each by the rank-k projection-type edit W' = (I - sum_i a_i r_i r_i^T) W with
+    the same orthonormal r_1..r_k everywhere (a_1 = 1: r_1 is projected off exactly; r_1 is the shared top singular
+    direction). The embedding, every reader and every writer outside the block are bit-identical to the base.
+    layers_only: an explicit set of layers to edit instead of the block (to build a gap). -> (out_dir, R [k, D])."""
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    out_dir = Path(out_dir)
+    m = AutoModelForCausalLM.from_pretrained(base_dir, dtype=torch.float32)
+    D = m.config.hidden_size
+    R = lowrank_dirs(D, k, seed)
+    a = torch.tensor([float(x) for x in strengths[:k]])
+    E = torch.eye(D) - R.T @ torch.diag(a) @ R
+    edit = set(layers_only) if layers_only is not None else set(range(block[0], block[1] + 1))
+    with torch.no_grad():
+        for n, p in m.named_parameters():
+            if n.endswith(("self_attn.o_proj.weight", "mlp.down_proj.weight")):
+                if int(n.split("layers.")[1].split(".")[0]) in edit:
+                    p.copy_(E @ p)
+    m.save_pretrained(out_dir)
+    AutoTokenizer.from_pretrained(base_dir).save_pretrained(out_dir)
+    return out_dir, R
