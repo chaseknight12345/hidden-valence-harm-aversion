@@ -121,6 +121,7 @@ def test_h7_labels(golden, frozen2):
         assert close(m["f_rec_minus_f_comp_ci"], fz["f_rec_minus_f_comp_ci"])
     assert round(golden["m3"]["h_hooked"]["auc_z"]["z"], 1) == -9.5
     assert round(golden["m3"]["refusal_full"]["auc_z"]["z"], 1) == -7.3
+    assert golden["m3"]["h_hooked"]["auc_z"]["label"] == "beyond every KL-matched random null"
 
 
 # ---------------------------------------------------------------- W4 (A) reproduces the rescued frozen readings

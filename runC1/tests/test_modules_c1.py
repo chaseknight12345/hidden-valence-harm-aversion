@@ -294,27 +294,67 @@ def test_version_check_reports():
     assert set(v["got"]) == set(LL.VERSION_PINS)
 
 
-def test_sha_check_script_never_prints_token(tmp_path, monkeypatch, capsys):
+def _load_sha_script():
     import importlib.util
     from runc1 import RUNC1
     spec = importlib.util.spec_from_file_location("shacheck", RUNC1 / "scripts" / "c1_official_sha_check.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod
+
+
+def test_sha_check_script_is_stdlib_only():
+    import ast
+    import sys as _sys
+    from runc1 import RUNC1
+    tree = ast.parse((RUNC1 / "scripts" / "c1_official_sha_check.py").read_text())
+    mods = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            mods |= {a.name.split(".")[0] for a in n.names}
+        elif isinstance(n, ast.ImportFrom):
+            mods.add((n.module or "").split(".")[0])
+    allowed = set(getattr(_sys, "stdlib_module_names", ())) | {"requests"}
+    assert mods <= allowed, mods - allowed
+    assert _load_sha_script().CONFIG_FIXED == LL.CONFIG_FIXED
+
+
+def test_sha_check_script_with_fake_hub_never_prints_token(tmp_path, capsys):
+    mod = _load_sha_script()
     tf = tmp_path / "tok"
     tf.write_text("hf_SECRETTOKEN123\n")
     assert mod.read_token(tf) == "hf_SECRETTOKEN123"
     assert "SECRET" not in mod.scrub("401 for token hf_SECRETTOKEN123", "hf_SECRETTOKEN123")
+    cand = LL.TEMPLATE_CANDIDATE_FILE.read_text(encoding="utf-8")
+    cfg = dict(LL.CONFIG_FIXED)
+    cfg.pop("head_dim")
+    seen = []
 
-    class Boom:
-        def __init__(self, *a, **k):
-            raise RuntimeError("bad auth hf_SECRETTOKEN123")
-    import types
-    fake = types.SimpleNamespace(HfApi=Boom, hf_hub_download=None)
-    monkeypatch.setitem(__import__("sys").modules, "huggingface_hub", fake)
+    def fake(url, token):
+        assert token == "hf_SECRETTOKEN123"
+        seen.append(url)
+        if "/api/models/" in url:
+            sib = [{"rfilename": f"model-0000{i}-of-00004.safetensors", "lfs": {"sha256": f"{i}" * 64, "size": 5}}
+                   for i in range(1, 5)] + [{"rfilename": b, "blobId": "b" * 40} for b in mod.BLOBS]
+            return json.dumps({"sha": "c" * 40, "siblings": sib}).encode()
+        if url.endswith("tokenizer_config.json"):
+            return json.dumps({"chat_template": cand}).encode()
+        if url.endswith("config.json"):
+            return json.dumps(cfg).encode()
+        if url.endswith("index.json"):
+            return json.dumps({"weight_map": {"a": "b"}}).encode()
+        raise AssertionError(url)
+    pins = mod.main(["--token-file", str(tf), "--out", str(tmp_path / "pins.json")], fetch=fake)
+    assert pins["base_commit"] == "c" * 40 and len(pins["shard_sha256"]) == 4
+    assert pins["chat_template_equals_candidate"] and pins["config_fixed_check"]["pass"]
+    out = capsys.readouterr().out + (tmp_path / "pins.json").read_text()
+    assert "SECRET" not in out
+
+    def boom(url, token):
+        raise OSError(f"401 unauthorized for {token}")
     with pytest.raises(SystemExit) as e:
-        mod.main(["--token-file", str(tf), "--out", str(tmp_path / "pins.json")])
-    assert "SECRET" not in str(e.value)
-    assert "SECRET" not in capsys.readouterr().out
+        mod.main(["--token-file", str(tf), "--out", str(tmp_path / "p2.json")], fetch=boom)
+    assert "SECRET" not in str(e.value) and "***" in str(e.value)
 
 
 # ---------------------------------------------------------------- H6 matching replay (§5.2)

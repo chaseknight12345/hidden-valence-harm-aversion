@@ -146,7 +146,7 @@ def classify(f, ci, nulls, n_min=15):
 
 
 def one_study(Q, j, k, mbar, spread, rng, m_tr=0.225, d_eq_h3=1.5, p_degen=0.0, p_gjudge_fail=0.0, p_thin=0.0,
-              n_bin=15):
+              n_bin=15, row6_descriptive=False):
     sc = mbar / Q.mbar
     # D1
     labs, wide = {}, {}
@@ -180,7 +180,7 @@ def one_study(Q, j, k, mbar, spread, rng, m_tr=0.225, d_eq_h3=1.5, p_degen=0.0, 
     sharpen = [sh_est + k * (float(np.percentile(sb, 0.25)) * sc - sh_est),
                sh_est + k * (float(np.percentile(sb, 99.75)) * sc - sh_est)]
     row, _ = DEC1.h3(True, True, sharpen, c995["R-rec"], ci, d=d_dec, leg="rec", d_eq=d_eq_h3)
-    l2 = DC.l2(row, ci, d_dec)
+    l2 = DC.l2(row, ci, d_dec, row6_descriptive=row6_descriptive)
     # W1
     rate = Q.rate_h["est"] + k * (Q.rate_h["boot"][j] - Q.rate_h["est"])
     floor = DEC1.near_floor(rate, None, None, judge_ok=True, score_ok=False)
@@ -204,7 +204,7 @@ def one_study(Q, j, k, mbar, spread, rng, m_tr=0.225, d_eq_h3=1.5, p_degen=0.0, 
             "band": (sc_, si_)}
 
 
-def run_grid(Q, reps, seed=SEED, m_tr=0.225, d_eq_h3=1.5, mbar_actual=None, na=None):
+def run_grid(Q, reps, seed=SEED, m_tr=0.225, d_eq_h3=1.5, mbar_actual=None, na=None, row6_descriptive=False):
     na = na or {}
     out = {}
     mbars = list(MBAR_SWEEP) + ([mbar_actual] if mbar_actual is not None else [])
@@ -213,7 +213,8 @@ def run_grid(Q, reps, seed=SEED, m_tr=0.225, d_eq_h3=1.5, mbar_actual=None, na=N
             for k in KS:
                 rng = np.random.default_rng([seed, int(mb * 10), int(k * 10), SPREADS.index(spread)])
                 js = rng.integers(0, len(Q.f["R-pref"]["boot"]), size=reps)
-                res = [one_study(Q, int(j), k, mb, spread, rng, m_tr, d_eq_h3, **na) for j in js]
+                res = [one_study(Q, int(j), k, mb, spread, rng, m_tr, d_eq_h3, row6_descriptive=row6_descriptive, **na)
+                       for j in js]
                 cells = np.array([r["cells"] for r in res])
                 rec = {"P_R": {c: float((cells[:, i] == "R").mean()) for i, c in enumerate(DC.HEADLINE)},
                        "P_outcome": {c: {o: float((cells[:, i] == o).mean()) for o in DC.OUTCOMES}
@@ -290,8 +291,10 @@ def main(argv=None):
     eq = equivalence_margins(Q)
     llama = json.loads(Path(a.llama_screen).read_text()) if a.llama_screen else None
     mbar_actual = (llama or {}).get("mbar_base_rpref")
-    grid = run_grid(Q, a.reps, m_tr=eq["m_tr"], d_eq_h3=eq["delta_eq_h3"], mbar_actual=mbar_actual)
-    scen = run_grid(Q, max(a.reps // 2, 100), m_tr=eq["m_tr"], d_eq_h3=eq["delta_eq_h3"],
+    r6d = eq["delta_eq_h3_status"] == "descriptive"            # rev2.2: a descriptive row 6 reads I, not N
+    grid = run_grid(Q, a.reps, m_tr=eq["m_tr"], d_eq_h3=eq["delta_eq_h3"], mbar_actual=mbar_actual,
+                    row6_descriptive=r6d)
+    scen = run_grid(Q, max(a.reps // 2, 100), m_tr=eq["m_tr"], d_eq_h3=eq["delta_eq_h3"], row6_descriptive=r6d,
                     na={"p_degen": 0.10, "p_gjudge_fail": 0.10, "p_thin": 0.10})
     h7 = json.loads((repo / "runB1b" / "analysis" / "h7_power.json").read_text())
     rec = {"provisional": llama is None,

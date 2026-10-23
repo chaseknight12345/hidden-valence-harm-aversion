@@ -126,7 +126,7 @@ def e2e(tmp_path_factory, tiny_dir):
 
 def power_file(tmp_path):
     p = tmp_path / "c1_power.json"
-    p.write_text(json.dumps({"m_tr": 0.225, "delta_eq_h3": 1.5, "delta_p": 0.075, "delta_eq": 0.075,
+    p.write_text(json.dumps({"m_tr": 0.225, "delta_eq_h3": 1.5, "delta_eq_h3_status": "confirmatory", "delta_p": 0.075, "delta_eq": 0.075,
                              "h2a_status": "confirmatory", "provisional": False}))
     return p, hashlib.sha256(p.read_bytes()).hexdigest()
 
@@ -169,7 +169,7 @@ def test_e2e_analysis_refuses_provisional_power(e2e, tmp_path):
     import prereg_analysis_c1 as PA
     from runc1 import REPO
     p = tmp_path / "prov.json"
-    p.write_text(json.dumps({"m_tr": 0.225, "delta_eq_h3": 1.5, "delta_p": 0.075, "h2a_status": "x",
+    p.write_text(json.dumps({"m_tr": 0.225, "delta_eq_h3": 1.5, "delta_eq_h3_status": "descriptive", "delta_p": 0.075, "h2a_status": "x",
                              "provisional": True}))
     with pytest.raises(SystemExit):
         PA.analyse_c1(e2e["out"], tmp_path / "an2", e2e["items"], REPO / "runA2" / "excluded_pairs.json", p,

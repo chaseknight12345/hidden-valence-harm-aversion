@@ -74,21 +74,23 @@ def d1(pref_label, pref_label_wide, aff_label, point_d, m_tr, degenerate=False, 
     })
 
 
-def l2(row, d_ci=None, delta=DELTA_LOGIT):
-    """L2: frozen h3 (rec leg) row on h_hooked. NA rows 0, 1, 10 (and an untestable None); N rows 6, 7; R rows 3, 4, 5,
-    and row 2 with D_rec lower CI > delta (the frozen 'sharpened, preference attenuated' variant); P '—'; I catch-all
-    (row 8; row 2 without D_rec > delta)."""
+def l2(row, d_ci=None, delta=DELTA_LOGIT, row6_descriptive=False):
+    """L2: frozen h3 (rec leg) row on h_hooked. NA rows 0, 1, 10 (and an untestable None); N row 7, and row 6 only if
+    the equivalence margin delta_eq_h3 is POWERED (rev2.2 ruling: an underpowered equivalence cannot establish
+    'attenuated together', so a descriptive row 6 reads I); R rows 3, 4, 5, and row 2 with D_rec lower CI > delta (the
+    frozen 'sharpened, preference attenuated' variant); P '—'; I catch-all (row 8; row 2 without D_rec > delta;
+    row 6 with delta_eq_h3 descriptive)."""
     return first_match({
         "NA": row in (None, 0, 1, 10),
-        "N": row in (6, 7),
+        "N": row == 7 or (row == 6 and not row6_descriptive),
         "R": row in (3, 4, 5) or (row == 2 and ok(d_ci) and d_ci[0] > delta),
     })
 
 
-def l2_delta(row_decide, ci_decide, delta_decide, row_other, ci_other, delta_other):
+def l2_delta(row_decide, ci_decide, delta_decide, row_other, ci_other, delta_other, row6_descriptive=False):
     """-> (outcome under the deciding delta, outcome under the other delta, 'δ-dependent' flag or None)."""
-    a = l2(row_decide, ci_decide, delta_decide)
-    b = l2(row_other, ci_other, delta_other)
+    a = l2(row_decide, ci_decide, delta_decide, row6_descriptive)
+    b = l2(row_other, ci_other, delta_other, row6_descriptive)
     return a, b, ("δ-dependent" if a != b else None)
 
 

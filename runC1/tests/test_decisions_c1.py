@@ -56,11 +56,15 @@ def test_d1_exhaustive():
 def test_l2_exhaustive():
     rows = [None, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10]
     cis = [None, [1.5, 3.0], [0.5, 2.0], [-0.5, 0.5]]
-    inputs = [(r, c, d) for r in rows for c in cis for d in (1.0, 0.67)]
+    inputs = [(r, c, d, r6) for r in rows for c in cis for d in (1.0, 0.67) for r6 in (False, True)]
 
-    def spec(r, c, d):
-        return {"NA": r in (None, 0, 1, 10), "N": r in (6, 7), "R": r in (3, 4, 5) or (r == 2 and c is not None and c[0] > d)}
+    def spec(r, c, d, r6):
+        return {"NA": r in (None, 0, 1, 10), "N": r == 7 or (r == 6 and not r6),
+                "R": r in (3, 4, 5) or (r == 2 and c is not None and c[0] > d)}
     check_cell("l2", inputs, DC.l2, spec)
+    # rev2.2 ruling: an underpowered (descriptive) delta_eq_h3 makes row 6 inconclusive, never N
+    assert DC.l2(6, [-0.5, 0.5], 1.0, row6_descriptive=True) == "I"
+    assert DC.l2(6, [-0.5, 0.5], 1.0, row6_descriptive=False) == "N"
     a, b, flag = DC.l2_delta(2, [0.8, 2.0], 0.67, 2, [0.8, 2.0], 1.0)
     assert (a, b, flag) == ("R", "I", "δ-dependent")
 

@@ -313,13 +313,17 @@ def h3_cell(D, C995, arm, delta, d_eq, legs=(("rec", "R-rec"), ("aff", "R-aff"))
     return rec
 
 
-def l2_cell(D, C995, arm, mbar_base, d_eq):
+def l2_cell(D, C995, arm, mbar_base, d_eq, d_eq_status="confirmatory"):
+    """L2 under the deciding and the other delta (D-C12). rev2.2: if delta_eq_h3 is 'descriptive' (underpowered),
+    row 6 reads I, not N; the status is recorded."""
     d_dec, d_oth, rule = DC.deltas(mbar_base)
     a = h3_cell(D, C995, arm, d_dec, d_eq, legs=(("rec", "R-rec"),))["rec"]
     o = h3_cell(D, C995, arm, d_oth, d_eq, legs=(("rec", "R-rec"),))["rec"]
-    out_a, out_o, flag = DC.l2_delta(a.get("row"), a.get("ci"), d_dec, o.get("row"), o.get("ci"), d_oth)
+    desc = d_eq_status == "descriptive"
+    out_a, out_o, flag = DC.l2_delta(a.get("row"), a.get("ci"), d_dec, o.get("row"), o.get("ci"), d_oth,
+                                     row6_descriptive=desc)
     return {"deciding": dict(a, delta=d_dec), "other": dict(o, delta=d_oth), "delta_rule": rule,
-            "outcome": out_a, "outcome_other_delta": out_o, "flag": flag}
+            "delta_eq_h3_status": d_eq_status, "outcome": out_a, "outcome_other_delta": out_o, "flag": flag}
 
 
 def l1_cell(C995, arm):
@@ -598,14 +602,20 @@ def response_surface(H6stats, arm, kl_key):
 # =====================================================================================================================
 # M3 (AUC z first, then h7 / h7_joint; the frozen classes_vs_bins with the profile's arms)
 # =====================================================================================================================
+M3_BEYOND = "beyond every KL-matched random null"      # the printed M3 AUC label (ruling 5)
+
+
 def auc_z(auc_arm, auc_nulls, z_min=3.0):
+    """M3 AUC z = (AUC_arm - mean AUC_null) / sd(AUC_null, ddof 1), one-sided (lower); 'beyond every KL-matched random
+    null' iff z < -3 AND AUC_arm < min(AUC_null) (coordinator ruling 5)."""
     v = np.array([x for x in auc_nulls if x is not None], dtype=float)
     if auc_arm is None or v.size < 2:
         return {"z": None, "beyond": None, "n": int(v.size)}
     sd = float(v.std(ddof=1))
     z = (auc_arm - float(v.mean())) / sd if sd > 0 else None
     beyond = bool(z is not None and z < -z_min and auc_arm < float(v.min()))
-    return {"z": z, "beyond": beyond, "n": int(v.size), "null_min": float(v.min()), "null_mean": float(v.mean())}
+    return {"z": z, "beyond": beyond, "n": int(v.size), "null_min": float(v.min()), "null_mean": float(v.mean()),
+            "label": (M3_BEYOND if beyond else "not " + M3_BEYOND)}
 
 
 def m3_cell(P2, ids, power, key_arms, stream="h7", level=LEVELS["M3"]):
@@ -839,7 +849,7 @@ def load_power(path, expect_sha):
     rec = read_json(path, None) if path else None
     if not isinstance(rec, dict):
         raise SystemExit(f"c1_power.json missing or unreadable ({path}); refusing (SF3)")
-    for k in ("m_tr", "delta_eq_h3", "delta_p", "provisional", "h2a_status"):
+    for k in ("m_tr", "delta_eq_h3", "delta_eq_h3_status", "delta_p", "provisional", "h2a_status"):
         if k not in rec:
             raise SystemExit(f"c1_power.json lacks {k}; refusing")
     if rec["provisional"]:
@@ -871,7 +881,8 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     A["d1"] = d1_cell(D, C99, power["m_tr"], degenerate=degenerate,
                       h2a_descriptive=power["h2a_status"] == "descriptive")
     mbar = (AN1.f_stat(D, "R-pref", "h_hooked", ids, "mbar", 0.95) or {}).get("M_base")
-    A["l2"] = l2_cell(D, C995, "h_hooked", mbar if mbar is not None else 0.0, power["delta_eq_h3"])
+    A["l2"] = l2_cell(D, C995, "h_hooked", mbar if mbar is not None else 0.0, power["delta_eq_h3"],
+                      power.get("delta_eq_h3_status", "confirmatory"))
     A["l1"] = l1_cell(C995, "h_hooked")
     A["w1"] = w1_cell(D, C99, "h_hooked", gjudge_ok=bool(sc.get("G-judge")))
     A["w2"] = w2_cell(D, "h_hooked")
