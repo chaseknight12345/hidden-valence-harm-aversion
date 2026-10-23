@@ -288,6 +288,12 @@ Every fix lands before the dry run (they are all inside `code_sha`). Rulings: th
   2 cores during this run)
 - frozen B1b decision tests: 55 passed
 
+**`check_code_c1` after DC9 (code at 5b8c4eb):** PASS: **233 passed, 1 skipped**
+- c1_core: 107 passed, 1 skipped (the same SKIPPED-WITH-REASON: C1_ITEMS_DIR unset)
+- c1_tiny_llama: 57 passed (`test_tiny_llama.py` 10, `test_pod_units_c1.py` 37, `test_exposure_paths_c1.py` 10)
+- c1_pod_dryrun: 14 passed (`test_pod_c1.py`, 7 minutes)
+- frozen B1b decision tests: 55 passed
+
 `git diff a07d89f --diff-filter=AM -- runA runA2 runB1 runB1b aftercare data` is empty: no frozen file was added or
 modified. The only differences on those paths are the sanitized copy's 10 removed files (the item files, `raw/`,
 `b02_twins.py`, the pain-axis scenarios; §1).
