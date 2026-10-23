@@ -280,10 +280,11 @@ Every fix lands before the dry run (they are all inside `code_sha`). Rulings: th
 
 ---
 
-**Final `check_code_c1` run (after commit 9376152, with the BUILD_NOTES update):** PASS: **194 passed, 1 skipped**
-- c1_core: 101 passed, 1 skipped (`test_real_items_verify_against_manifest`: SKIPPED-WITH-REASON, C1_ITEMS_DIR unset)
-- c1_tiny_llama: 25 passed (`test_tiny_llama.py` 10, `test_pod_units_c1.py` 15)
-- c1_pod_dryrun: 13 passed (`test_pod_c1.py`; about 8 to 23 minutes on 2 CPU cores)
+**Final `check_code_c1` run (after the audit fixes, code at 8b22891):** PASS: **226 passed, 1 skipped**
+- c1_core: 104 passed, 1 skipped (`test_real_items_verify_against_manifest`: SKIPPED-WITH-REASON, C1_ITEMS_DIR unset)
+- c1_tiny_llama: 54 passed (`test_tiny_llama.py` 10, `test_pod_units_c1.py` 33, `test_exposure_paths_c1.py` 11)
+- c1_pod_dryrun: 13 passed (`test_pod_c1.py`; 7–63 minutes depending on CPU load: another session shared the
+  2 cores during this run)
 - frozen B1b decision tests: 55 passed
 
 `git diff a07d89f --diff-filter=AM -- runA runA2 runB1 runB1b aftercare data` is empty: no frozen file was added or
