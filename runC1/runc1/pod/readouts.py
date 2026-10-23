@@ -260,6 +260,20 @@ def run_arm(ctx, eng, arm, spec_name, stage, kls=None, judge=None, layer=None, p
     return out
 
 
+def fc_mass_by_readout(ctx, arm, readouts=HARM_AB, mass_min=0.90):
+    """{readout: mean A/B label mass >= 0.90} over the readouts the arm ran (audit L10: the fill is per readout)."""
+    import numpy as np
+    out = {}
+    for ro in readouts:
+        p = ctx.out / "fcx" / ro / arm / "fc.jsonl"
+        if not p.exists():
+            continue
+        ms = [r["mass"] for r in (json.loads(l) for l in p.read_text().splitlines() if l.strip())
+              if r.get("labels") == "AB"]
+        out[ro] = bool(ms) and float(np.mean(ms)) >= mass_min
+    return out
+
+
 def fc_mass_ok(ctx, arm, readouts=HARM_AB, mass_min=0.90):
     """Validity (not an outcome): every readout's mean A/B label mass >= 0.90."""
     import numpy as np

@@ -84,15 +84,32 @@ def bin_search(ctx, kls, target, prefix="null", tier4=False, stage_tag="bin"):
                                "log": [list(x) for x in log[:500]]})
 
 
-def sequential_fill(members, run_member, mass_ok, n_first=B.MIN_BIN):
-    """Main run: run the first n_first members, then the next ones (<= bin_max) ONLY while fewer than n_first are
-    mass-valid on some readout. run_member(name) runs its readouts; mass_ok(name) -> bool (all readouts' mass >=
-    0.90). -> (ran, valid)."""
-    ran = []
+def sequential_fill(members, run_member, mass_ok, n_first=B.MIN_BIN, may_extend=None):
+    """Main run: run the first n_first members, then the next ones (<= the screened list) ONLY while some readout has
+    fewer than n_first mass-valid members (audit L10: per readout, §5.1). mass_ok(name) -> {readout: bool} (or one
+    bool for all readouts). may_extend(name) -> bool gates every member beyond n_first (the OTS bin's 16th-18th:
+    stage cap + core headroom after the resume allowance, audit B2). -> (ran, valid {readout: [names]}, stop)."""
+    ran, stop = [], "screened list exhausted"
+
+    def valid_by_ro():
+        out = {}
+        for x in ran:
+            ok = mass_ok(x)
+            ok = ok if isinstance(ok, dict) else {"all": bool(ok)}
+            for ro, v in ok.items():
+                out.setdefault(ro, [])
+                if v:
+                    out[ro].append(x)
+        return out
     for m in members:
-        valid = [x for x in ran if mass_ok(x)]
-        if len(ran) >= n_first and len(valid) >= n_first:
-            break
+        if len(ran) >= n_first:
+            v = valid_by_ro()
+            if v and min(len(x) for x in v.values()) >= n_first:
+                stop = "every readout has n_first mass-valid members"
+                break
+            if may_extend is not None and not may_extend(m):
+                stop = "extra not admitted (stage cap / core headroom after the resume allowance)"
+                break
         run_member(m)
         ran.append(m)
-    return ran, [x for x in ran if mass_ok(x)]
+    return ran, valid_by_ro(), stop

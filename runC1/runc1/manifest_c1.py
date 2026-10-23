@@ -30,6 +30,8 @@ OTS_PROMOTED = {"fc": {"R-pref": ("AB",), "R-aff": ("AB", "12"), "R-rec": ("AB",
                 "p1": True, "kl": True}
 BIN_NULL = {"fc": {"R-pref": ("AB",), "R-aff": ("AB",), "R-rec": ("AB",)}, "single": True, "judge": False,
             "p1": False, "kl": True}
+OTS_BIN_NULL = {"fc": {"R-pref": ("AB",), "R-aff": ("AB",), "R-rec": ("AB",)}, "single": False, "judge": False,
+                "p1": False, "kl": True}                       # §5.1: the OTS promotion bin, no single-item (audit B3)
 H6_NULL = {"fc": {"R-pref": ("AB",), "R-aff": ("AB",)}, "single": True, "judge": False, "p1": False, "kl": True,
            "twin_single": True}
 CONTROL_ARMS = ("base", "refusal_full", "h_hooked", "ots")
@@ -60,7 +62,7 @@ def entries_for(arm, spec, n_pairs, n_refusal_items, prefix_section):
 
 
 def build_manifest(n_pairs, bin_nulls, h6_nulls, n_controls, n_refusal_items=96, ots_promoted=False,
-                   n_base_rep=16, probes=False, probe_arms=("base", "h_hooked"), desc078=False):
+                   n_base_rep=16, probes=False, probe_arms=("base", "h_hooked"), desc078=False, ots_bin_nulls=()):
     """The expected outputs of the C1 tree from the frozen arm table (§3.2). H6 single-item passes live under
     h6/harmful|twin/<name> (B1b-2's layout)."""
     E = {}
@@ -73,6 +75,8 @@ def build_manifest(n_pairs, bin_nulls, h6_nulls, n_controls, n_refusal_items=96,
                                 "section": "arm:base_rep:fc:R-pref"}
     for n in bin_nulls:
         E.update(entries_for(n, BIN_NULL, n_pairs, n_refusal_items, "bin"))
+    for n in ots_bin_nulls:
+        E.update(entries_for(n, OTS_BIN_NULL, n_pairs, n_refusal_items, "ots_bin"))
     for n in h6_nulls:
         e = entries_for(n, H6_NULL, n_pairs, n_refusal_items, "h6")
         e[f"single_pass/{n}"]["path"] = f"h6/harmful/{n}/single_pass.jsonl"

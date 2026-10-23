@@ -464,17 +464,18 @@ def write_screen_summary(ctx):
     return rec
 
 
-def write_manifest(ctx, extra_bins=()):
+def write_manifest(ctx, extra_bins=(), ots_bins=None):
     """The frozen arm table's expected outputs (§4.4): the first bin_first bin members, every core H6 null, the
     W4 controls; extras (sequential fill, promotion) are added when they run, never removed."""
     st = ctx.state
     bins = [m["name"] for m in ((st.get("bins/h_hooked") or {}).get("members") or [])][: ctx.scale["bin_first"]]
     bins = list(dict.fromkeys(bins + list(extra_bins)))
+    ots_bins = list(ots_bins if ots_bins is not None else ((st.get("ots_bin_fill") or {}).get("ran") or []))
     h6 = [n for n, r in (st.get("h6_nulls") or {}).items() if not r.get("x1")]
     n_ctrl = len(st.get("w4_eligible") or [])
     man = MF.build_manifest(len(st.get("retained_ids") or []), bins, h6, n_controls=n_ctrl,
                             n_refusal_items=len(ctx.rows("harmful.jsonl")), n_base_rep=16,
-                            ots_promoted=bool(st.get("ots_promoted")), desc078=True)
+                            ots_promoted=bool(st.get("ots_promoted")), desc078=True, ots_bin_nulls=ots_bins)
     if not n_ctrl:
         for k in [k for k in man["expected"] if k.startswith("controls/")]:
             man["expected"][k]["optional"] = True
@@ -488,7 +489,7 @@ def write_manifest(ctx, extra_bins=()):
 def main_run(ctx):
     from .arms import register_core, register_null
     from .ctx import kl_set
-    from .readouts import run_arm, fc_arm, kl_record_ots, fc_mass_ok, SPEC
+    from .readouts import run_arm, fc_arm, kl_record_ots, fc_mass_by_readout, SPEC
     from .binfill import sequential_fill
     from . import rhat as RH
     st, eng = ctx.state, ctx.eng
@@ -519,10 +520,11 @@ def main_run(ctx):
             register_null(ctx, eng, name)
             run_arm(ctx, eng, name, "bin_null", "C1-M", kls=kls, layer=lm["primary"], pairs=pairs)
             eng.arms.specs.pop(name, None)
-        ran, valid = sequential_fill(members, run_member, lambda n: fc_mass_ok(ctx, n), n_first=ctx.scale["bin_first"])
-        st.put("bin_fill", {"ran": ran, "valid": valid, "screened": len(members)})
+        ran, valid, stop = sequential_fill(members, run_member, lambda n: fc_mass_by_readout(ctx, n),
+                                           n_first=ctx.scale["bin_first"])
+        st.put("bin_fill", {"ran": ran, "valid": valid, "screened": len(members), "stop": stop})
         write_manifest(ctx, extra_bins=ran)
-        return {"ran": len(ran), "valid": len(valid)}
+        return {"ran": len(ran), "valid": {ro: len(v) for ro, v in valid.items()}}
     sp.run("bin", bin_)
 
     def h6():
@@ -587,7 +589,7 @@ def promotion(ctx, kls, lm, pairs, force=False):
     """OTS promotion (§3.1): mode N or a G-fid (S2) failure. Promoted: + R-rec, R-aff (1/2), P1 on OTS
     (C1-M-promotion) and, if KL_G4(OTS) is outside h_hooked's +-15 %, OTS's own bin (screen-searched; 15 members,
     sequential fill)."""
-    from .readouts import fc_arm, p1_arm, fc_mass_ok, run_arm
+    from .readouts import fc_arm, p1_arm, fc_mass_by_readout, run_arm
     from .arms import register_null
     from .binfill import sequential_fill
     st = ctx.state
@@ -610,10 +612,15 @@ def promotion(ctx, kls, lm, pairs, force=False):
             register_null(ctx, ctx.eng, name)
             run_arm(ctx, ctx.eng, name, "ots_bin_null", "C1-M-promotion", kls=kls, layer=lm["primary"], pairs=pairs)
             ctx.eng.arms.specs.pop(name, None)
-        # the OTS bin: no single-item pass (§5.1); FC R-pref / R-aff / R-rec only
-        ran, _ = sequential_fill([m["name"] for m in ob["members"]], run_member,
-                                 lambda n: fc_mass_ok(ctx, n), n_first=ctx.scale["bin_first"])
-    write_manifest(ctx, extra_bins=ran + list((st.get("bin_fill") or {}).get("ran") or []))
+        per = (2 * len(pairs), 2 * 2 * 3 * len(pairs))       # one OTS-bin null: FC 3 readouts (188 / 1,128 on 94)
+        # the OTS bin: exactly bin_first (15); a 16th-18th only if the stage cap AND the core headroom after the
+        # unused resume allowance admit it (§5.1; audit B2), never more than the screened list
+        ran, valid, stop = sequential_fill([m["name"] for m in ob["members"]][: ctx.scale["bin_max"]], run_member,
+                                           lambda n: fc_mass_by_readout(ctx, n), n_first=ctx.scale["bin_first"],
+                                           may_extend=lambda n: ctx.ledger.extra_admissible("C1-M-promotion", *per))
+        st.put("ots_bin_fill", {"ran": ran, "valid": valid, "stop": stop,
+                                "fragile": any(len(v) < ctx.scale["bin_first"] for v in valid.values())})
+    write_manifest(ctx, extra_bins=list((st.get("bin_fill") or {}).get("ran") or []), ots_bins=ran)
     return {"promoted": True, "s2": s2["outcome"], "ots_bin_ran": len(ran)}
 
 

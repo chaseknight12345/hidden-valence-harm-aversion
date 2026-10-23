@@ -439,3 +439,18 @@ def test_loo_compares_beats_not_just_class(monkeypatch):
     lab1 = PA.bin_dependent_labels(D, C1, C1, {}, "h_hooked", {"delta_eq_h3": 1.5}, True, 20.0)
     assert lab0["w3_bin_state"] == "not above" and lab1["w3_bin_state"] == "above"
     assert PA.loo_label(lab0["w3_bin_state"], {"null_18": lab1["w3_bin_state"]})["fragile"]
+
+
+def test_sequential_fill_is_per_readout_and_extras_are_gated():
+    """L10: an extra runs only while SOME readout has < n_first valid members (not while any member fails any readout);
+    B2: may_extend gates every member beyond n_first."""
+    from runc1.pod.binfill import sequential_fill
+    mem = [f"null_{k:02d}" for k in range(1, 19)]
+    ran_ = []
+    ok = {m: {"R-pref": True, "R-aff": m != "null_02", "R-rec": m != "null_03"} for m in mem}
+    ran, valid, stop = sequential_fill(mem, ran_.append, ok.get, n_first=15)
+    assert len(ran) == 16 and min(len(v) for v in valid.values()) == 15       # one extra fixes both readouts
+    ran, valid, stop = sequential_fill(mem, lambda m: None, ok.get, n_first=15, may_extend=lambda m: False)
+    assert len(ran) == 15 and "not admitted" in stop
+    ran, _, _ = sequential_fill(mem, lambda m: None, lambda m: True, n_first=15, may_extend=lambda m: True)
+    assert len(ran) == 15

@@ -32,7 +32,8 @@ STAGES = {
     "C1-S": {"budget": "core", "contexts": 7_042, "branches": 1_504},
     "C1-S-widened": {"budget": "core", "contexts": 896, "branches": 0},        # only if G3 fails and the search widens
     "C1-M": {"budget": "core", "contexts": 17_630, "branches": 51_952},
-    "C1-M-promotion": {"budget": "core", "contexts": 3_196, "branches": 17_672},   # OTS promotion contingency
+    "C1-M-promotion": {"budget": "core", "contexts": 3_384, "branches": 17_672},   # OTS promotion contingency;
+                                                    # DC5: R-rec needs a fresh harmful prefix (+188 over the plan)
     "C1-M-desc078": {"budget": "core", "contexts": 900, "branches": 376},  # descriptive p~0.78 point; room-gated
     "C1-M-bintopup": {"budget": "core", "contexts": 5 * 282, "branches": 5 * 1_128},   # rev2.2 §13.7: descriptive
                                                     # top-up of h_hooked's bin to 20 (<= 5 nulls after a 15-member
@@ -48,8 +49,10 @@ PLAN_LINES = {
              "h6_hhooked_m16": (16, 0), "h6_matching": (3_168, 0)},
     "C1-M": {"refusal_full": (380, 752), "rhat_m1_m2": (760, 1_504), "h_hooked": (850, 1_504), "ots": (380, 752),
              "base_replicate": (32, 64), "bin": (5_076, 20_304), "h6": (10_152, 27_072)},
+    "C1-M-promotion": {"rrec_fresh_prefix": (188, 376), "raff_12": (188, 376), "p1": (188, 0),
+                       "ots_bin_15": (15 * 188, 15 * 1_128)},
 }
-CORE_WORST = {"contexts": 28_764, "branches": 71_128}          # §7 core worst case: C1-S widened + C1-M + promotion
+CORE_WORST = {"contexts": 28_952, "branches": 71_128}          # §7 core worst case: C1-S widened + C1-M + promotion
 
 
 class ExposureBreach(RuntimeError):
@@ -143,6 +146,18 @@ class ExposureLedger:
 
     def done(self, stage, chunk_id):
         self._append({"type": "done", "stage": stage, "chunk": chunk_id})
+
+    def extra_admissible(self, stage, contexts, branches):
+        """An OPTIONAL extra (the OTS bin's 16th-18th null, §5.1): the stage's planned cap must admit it AND the core
+        headroom left after reserving the unused pooled resume allowance must admit it (audit B2)."""
+        if self.check(stage, contexts, branches, "stage"):
+            return False
+        b = STAGES[stage]["budget"]
+        for k, n in (("contexts", contexts), ("branches", branches)):
+            unused = max(0, RESUME_ALLOWANCE[k] - self.resume_total(k)) if b == "core" else 0
+            if self.budget_total(b, k) + unused + n > SIGNED_CAPS[b][k]:
+                return False
+        return True
 
     def room_for(self, stage, contexts, branches):
         """True iff the stage's FULL worst case still fits its planned cap and the signed budget (the gate of the

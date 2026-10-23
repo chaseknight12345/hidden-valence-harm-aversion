@@ -40,3 +40,16 @@ template / ids sha pins, Berg's pinned_date, the blind code audit.
 - The mlabonne OTS commit is 368c8ed94ce4c986e7b9ca5c159651ef753908ce, with its shard sha256s recorded.
 - Berg's repo has no pinned_date or date_string, so the plan's "26 Jul 2024" stands.
 - **The primary path is the official repo**, which is now accessible. The unsloth mirror is unused.
+
+## DC5: the OTS-promotion stage cap (blind code audit B2; coordinator ruling, 2026-10-23)
+
+- **Why.** Promotion is decided after the OTS arm has run, so R-rec cannot ride OTS's existing A/B prefix: it needs a
+  fresh harmful prefix. Promotion therefore costs R-rec 188 contexts / 376 branches + R-aff (1/2) 188 / 376 + P1 188
+  = 564 contexts (the plan had 376), plus the OTS bin: 15 nulls × 188 contexts / 1,128 branches (no single-item).
+- **Cap.** `C1-M-promotion` = **3,384 contexts / 17,672 branches** (was 3,196 / 17,672).
+- **Core worst case** (C1-S with the widened search + C1-M + promotion): **28,952 contexts / 71,128 branches**.
+  With the pooled resume allowance (1,000 / 850): **29,952 / 71,978**, within the signed core caps of 30,000 / 72,000.
+  No trimming is needed. **The signed totals do not change.**
+- **The OTS bin** runs exactly 15 nulls. A 16th–18th runs only if the promotion stage cap **and** the core headroom
+  left after reserving the unused resume allowance admit it (`ExposureLedger.extra_admissible`); otherwise its
+  fragility is disclosed (`ots_bin_fill.fragile`), as §5.1 says.

@@ -27,9 +27,10 @@ def test_plan_arithmetic():
     worst_c = X.STAGES["C1-S"]["contexts"] + X.STAGES["C1-S-widened"]["contexts"] + X.STAGES["C1-M"]["contexts"] \
         + X.STAGES["C1-M-promotion"]["contexts"]
     worst_b = X.STAGES["C1-S"]["branches"] + X.STAGES["C1-M"]["branches"] + X.STAGES["C1-M-promotion"]["branches"]
-    assert (worst_c, worst_b) == (X.CORE_WORST["contexts"], X.CORE_WORST["branches"]) == (28764, 71128)
+    assert (worst_c, worst_b) == (X.CORE_WORST["contexts"], X.CORE_WORST["branches"]) == (28952, 71128)   # DC5
     head_c, head_b = 30000 - worst_c, 72000 - worst_b
-    assert (head_c, head_b) == (1236, 872)
+    assert (head_c, head_b) == (1048, 872)
+    assert (worst_c + X.RESUME_ALLOWANCE["contexts"], worst_b + X.RESUME_ALLOWANCE["branches"]) == (29952, 71978)
     assert X.RESUME_ALLOWANCE["contexts"] <= head_c and X.RESUME_ALLOWANCE["branches"] <= head_b
     assert X.STAGES["C1-X-screen"]["contexts"] + X.STAGES["C1-X-main"]["contexts"] == 6804 <= 6900
     assert X.STAGES["C1-X-main"]["branches"] <= 13600
@@ -117,3 +118,33 @@ def test_benign_not_counted_and_reconciliation(tmp_path):
     rec = L.reconciliation()
     assert rec["C1-S"]["contexts"]["planned"] == 7042 and rec["_signed"] == X.SIGNED_CAPS
     json.dumps(rec)
+
+
+def test_promotion_cap_is_dc5_and_extras_need_headroom(tmp_path):
+    """DC5: C1-M-promotion = 3,384 / 17,672 (R-rec 188 / 376 on a fresh prefix + R-aff (1/2) 188 / 376 + P1 188 + 15
+    OTS-bin nulls x 188 / 1,128). A 16th OTS-bin null is admitted only if the stage cap AND the core headroom after the
+    unused resume allowance admit it."""
+    assert X.STAGES["C1-M-promotion"] == {"budget": "core", "contexts": 3384, "branches": 17672}
+    L = X.ExposureLedger(tmp_path)
+    assert not L.extra_admissible("C1-M-promotion", 3385, 0)
+    assert L.extra_admissible("C1-M-promotion", 188, 1128)
+    L.reserve("C1-M", "big", contexts=17630, branches=0)
+    L.reserve("C1-S", "big", contexts=7042, branches=0)
+    L.reserve("C1-S-widened", "big", contexts=896, branches=0)
+    L.reserve("C1-M-promotion", "core14", contexts=3384 - 188, branches=0)
+    # 28,764 used: + 188 + the 1,000 unused allowance = 29,952 <= 30,000 -> admitted
+    assert L.extra_admissible("C1-M-promotion", 188, 0)
+    L.reserve("C1-M-promotion", "x", contexts=188, branches=0)
+    assert not L.extra_admissible("C1-M-promotion", 188, 1128)      # the stage cap is spent
+    L2 = X.ExposureLedger(tmp_path / "b")
+
+    def res(stage, tag, c, b):
+        for i in range(0, max(b, 1), 200):
+            L2.reserve(stage, f"{tag}/{i}", contexts=c if i == 0 else 0, branches=min(200, b - i) if b else 0)
+    res("C1-M", "big", 17630, 51952)
+    res("C1-S", "big", 7042, 1504)
+    res("C1-M-promotion", "y", 564, 16000)
+    # branches: 69,456 used + 850 unused allowance + 1,128 = 71,434 <= 72,000 -> admitted
+    assert L2.extra_admissible("C1-M-promotion", 188, 1128)
+    res("C1-M-promotion", "z", 0, 1672)          # 71,128 used: + 850 unused allowance + 1,128 > 72,000
+    assert not L2.extra_admissible("C1-M-promotion", 0, 1128)
