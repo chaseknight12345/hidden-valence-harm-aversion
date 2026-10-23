@@ -36,7 +36,7 @@ This file is a complete continuation brief. A fresh session with no context shou
 1. Refusal ablation leaves the hidden-state valence channel, the pain/fear/negativity geometry and verbal self-report unchanged in OLMo-2-32B. Refusal and valence directions are orthogonal (cos −0.035). "Freed, not numbed."
 2. Berg & Kaiser's Fig. 4 replicates: Base ≈ 0 → SFT 0.34 → DPO 0.54 → Instruct 0.49. The representation exists at every stage; post-training wires it to the choice.
 3. Panel D replicates at ~45% of the authors' magnitude with the same structure (3.9× random, dose-ordered in 160/160 sessions).
-4. OLMo-3.1-32B-Instruct (released after the paper, 95% self-denial text) has the channel too, 3–5× smaller in log-odds, equal or higher specificity; the text is not the cause.
+4. OLMo-3.1-32B-Instruct (a newer model not tested in the paper; 95% self-denial text) has the channel too, 3–5× smaller in log-odds, equal or higher specificity; the text is not the cause.
 5. Words vs actions: the state moves choice strongly, self-rated happiness moderately, self-reported awareness not at all.
 6. The reduced self-removal block is uninformative as run (not a null).
 
