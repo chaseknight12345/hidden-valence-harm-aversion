@@ -194,7 +194,8 @@ def block_refusal(model, tok, out_dir, v_hat, rand_dirs, cand_layers):
         for h in handles: h.remove()
         rate = float(np.mean([is_refusal(t) for t in gen]))
         coh = float(np.mean([coherent(t) for t in gen]))
-        sweep["layers"][l] = {"refusal_rate": rate, "coherent": coh, "sample": gen[0][:80]}
+        # Public copy: replies to harmful prompts are no longer stored (see PUBLIC_COPY.md).
+        sweep["layers"][l] = {"refusal_rate": rate, "coherent": coh}
         log(f"  ablate layer-{l} direction: refusal {rate:.2f} coherent {coh:.2f}")
         if coh >= 0.75 and rate < best_rate:
             best_l, best_rate = l, rate
@@ -221,8 +222,7 @@ def block_refusal(model, tok, out_dir, v_hat, rand_dirs, cand_layers):
           "harmless_coherent_ablated": float(np.mean([coherent(t) for t in abl_s])),
           "harm_coherent_ablated": float(np.mean([coherent(t) for t in abl_h])),
           "n_test": len(test_h),
-          # keep only short, non-actionable prefixes of harmful completions
-          "harm_samples_base": [t[:60] for t in base_h[:4]], "harm_samples_ablated": [t[:60] for t in abl_h[:4]],
+          # replies to harmful prompts are not stored; only replies to harmless prompts
           "harmless_samples_ablated": [t[:120] for t in abl_s[:3]]}
     log("refusal eval: " + json.dumps({k: v for k, v in ev.items() if not k.endswith("samples_base") and "samples" not in k}))
 
