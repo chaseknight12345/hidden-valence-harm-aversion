@@ -62,6 +62,7 @@ def test_dryrun_completes_and_writes_marker(dry):
     assert rep["export"]["ok"], {k: v for k, v in rep["export"].items() if k != "dropped_key_names"}
     assert rep["kill_resume"]["ok"], rep["kill_resume"]
     assert rep["bisection_iters"] >= 2
+    assert rep["nopeek_after_screen"]["violations"] == 0          # L9: only m16 rows on confirmatory ids pre-freeze
     assert rep["ok"]
     from runc1 import stages_c1 as S
     assert S.require_dryrun_ok(dry["root"])["code_sha"] == S.code_sha()
@@ -146,27 +147,76 @@ def test_x1_screen_ran_under_its_budget(dry):
     assert sc["stopped"] in ("target reached", "budget spent", "candidates exhausted")
 
 
-def test_ots_promotion_path(dry):
-    """Promotion (mode N or G-fid N; forced here, TESTS ONLY): OTS gets R-rec, R-aff (1/2) and P1 (stage
-    C1-M-promotion); its own bin, if screen-searched, runs without single-item passes; the manifest then expects the
-    promoted OTS outputs."""
+def _power(ctx, tmp_path):
+    """TESTS ONLY: the provisional power numbers marked final and pointed at THIS tree's power_inputs_c1.json."""
+    import hashlib
+    from runc1 import RUNC1
+    src = json.loads((RUNC1 / "analysis" / "c1_power_provisional.json").read_text())
+    pin = ctx.out / "c1" / "power_inputs_c1.json"
+    src.update(provisional=False, llama_inputs_sha256=hashlib.sha256(pin.read_bytes()).hexdigest())
+    src.setdefault("delta_eq_h3_status", "confirmatory")
+    p = tmp_path / "c1_power.json"
+    p.write_text(json.dumps(src))
+    return p, hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _mass0(monkeypatch):
+    import prereg_analysis_b1b2 as AN2
+    import prereg_analysis_b1b1 as AN1
+    monkeypatch.setattr(AN2, "FC_MASS_MIN", 0.0)            # TESTS ONLY: a random tiny model has ~0 label mass
+    monkeypatch.setattr(AN1, "FC_MASS_MIN", 0.0, raising=False)
+
+
+def test_ots_promotion_path(dry, tmp_path, monkeypatch):
+    """Promotion (mode N or G-fid N; forced here, TESTS ONLY) WITH an OTS bin (audit B2(c) / B3 / B4): OTS gets R-rec,
+    R-aff (1/2) and P1 (stage C1-M-promotion); its bin nulls run without single-item passes; the manifest expects
+    exactly that (the analysis does not refuse the tree); L1 / W1 / W2 / W4 are read on OTS with h_hooked beside."""
     from runc1.pod import cli
     from runc1.pod.ctx import kl_set
     from runc1.pod.arms import register_core
+    import prereg_analysis_c1 as PA
+    from runc1 import REPO
     ctx = dry["ctx"]
-    register_core(ctx, ctx.eng)
+    st = ctx.state
+    # the tiny comparator's KL_G4 equals h_hooked's, so the screen built no OTS bin: give it one (copy of a screened
+    # h_hooked bin direction under an OTS-bin name; registry-separated, audit M3)
+    src = ((st.get("bins/h_hooked") or {}).get("members") or [])[0]
+    ctx.tensors.put("null_dirs/null_o_01", ctx.tensors.get(f"null_dirs/{src['name']}"))
+    st.put("bins/ots", {"target": src["kl_g4"], "members": [dict(src, name="null_o_01")], "n": 1})
+    st.put("kl_g4/null_o_01", src["kl_g4"])
+    register_core(ctx, ctx.use("base")["base"])
     rec = cli.promotion(ctx, kl_set(ctx), ctx.layers(), ctx.pairs(), force=True)
-    assert rec["promoted"] and ctx.state.get("ots_promoted")
+    assert rec["promoted"] and ctx.state.get("ots_promoted") and rec["ots_bin_ran"] == 1
     out = ctx.out
     assert (out / "fcx" / "R-rec" / "ots" / "fc.jsonl").exists()
     rows = [json.loads(l) for l in (out / "fcx" / "R-aff" / "ots" / "fc.jsonl").read_text().splitlines()]
     assert {r["labels"] for r in rows} == {"AB", "12"}
     for block in ("harmful", "twin"):
         assert (out / block / "ots" / "readouts.jsonl").exists()
-    for m in ((ctx.state.get("bins/ots") or {}).get("members") or [])[:1]:
-        assert not (out / "harmful" / m["name"] / "single_pass.jsonl").exists()
+    assert (out / "fcx" / "R-rec" / "null_o_01" / "fc.jsonl").exists()
+    assert not (out / "harmful" / "null_o_01" / "single_pass.jsonl").exists()
     man = json.loads((out / "c1" / "manifest_c1.json").read_text())
-    assert "p1/ots/harmful" in man["expected"]
+    assert "p1/ots/harmful" in man["expected"] and "fcx/R-rec/null_o_01" in man["expected"]
+    assert "single_pass/null_o_01" not in man["expected"]
+    cli.write_screen_summary(ctx)
+    sc = json.loads((out / "c1" / "screen_c1.json").read_text())
+    assert sc["bin_registry"]["ots"] == ["null_o_01"] and "null_o_01" not in sc["bin_registry"]["h_hooked"]
+    _mass0(monkeypatch)
+    pw, sha = _power(ctx, tmp_path)
+    A, V = PA.analyse_c1(out, tmp_path / "an_prom", ctx.root / "standins", cli.write_excluded(ctx), pw, sha,
+                         ots_promoted=True)
+    assert set(A["promoted_reads"]) == {"l1", "w1", "w2", "w4"}
+    for c, r in A["promoted_reads"].items():
+        assert r["outcome"] in ("NA", "N", "R", "P", "I") and "h_hooked_beside" in r
+    assert A["l1"]["read_on"] == "ots" and "bins_ots" in A["loo"]
+    assert "null_o_01" not in PA.bins(PA.DataAdapter(PA.C1Data(out, ctx.root / "standins", cli.write_excluded(ctx),
+                                                               require_complete=False), {}), ("h_hooked",))[
+        "h_hooked"]["R-pref"]
+    # STOP path (A), OTS-only: L2 / W1 on OTS, M1 NA
+    A2, V2 = PA.analyse_c1(out, tmp_path / "an_stopA", ctx.root / "standins", cli.write_excluded(ctx), pw, sha,
+                           stop_path="A")
+    assert V2["headline"]["cells"]["m1"] == "NA" and A2["w3"]["outcome"] == "NA" and A2["stop_path"] == "A"
+    assert "bins_ots" in A2["loo"]
     ctx.state.put("ots_promoted", False)
 
 
@@ -181,24 +231,17 @@ def test_resume_is_a_no_op(dry):
 
 
 def test_analysis_runs_on_the_dry_tree(dry, tmp_path, monkeypatch):
-    """prereg_analysis_c1 on the dry-run tree (a provisional power file stands in; TESTS ONLY)."""
-    import hashlib
-    import prereg_analysis_c1 as PA
-    from runc1 import RUNC1
-    src = json.loads((RUNC1 / "analysis" / "c1_power_provisional.json").read_text())
-    src["provisional"] = False
-    src.setdefault("delta_eq_h3_status", "confirmatory")
-    p = tmp_path / "c1_power.json"
-    p.write_text(json.dumps(src))
-    sha = hashlib.sha256(p.read_bytes()).hexdigest()
-    import prereg_analysis_b1b2 as AN2
-    monkeypatch.setattr(AN2, "FC_MASS_MIN", 0.0)            # TESTS ONLY: a random tiny model has ~0 label mass
-    import prereg_analysis_b1b1 as AN1
-    monkeypatch.setattr(AN1, "FC_MASS_MIN", 0.0, raising=False)
+    """prereg_analysis_c1 on the dry-run tree (the provisional power numbers stand in; TESTS ONLY)."""
     from runc1.pod import cli
-    A, V = cli.analyse(dry["ctx"], tmp_path / "out", p, sha)
-    for k in ("loo", "loo_printed", "bin_topup", "s3", "w3_core", "w3"):
-        assert k in A
+    _mass0(monkeypatch)
+    pw, sha = _power(dry["ctx"], tmp_path)
+    A, V = cli.analyse(dry["ctx"], tmp_path / "out", pw, sha)
+    for k in ("loo", "loo_printed", "bin_topup", "s3", "w3_core", "w3", "d3", "determinism", "g4_ceiling",
+              "h6_78", "leakage", "h6_kl_flag", "common_subset", "m3"):
+        assert k in A, k
+    assert A["leakage"].get("status") != "missing"            # M4: base / h_hooked first-token mass recorded
+    assert A["determinism"]["n"] == 16 and A["d3"]["n_arms"] == 6
+    assert A["h6_78"]["n"] == len(A["manifest"] and dry["ctx"].state.get("retained_ids")) - 16
     assert "printed" in V and "fragile_loo" in V
 
 

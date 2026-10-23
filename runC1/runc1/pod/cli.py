@@ -430,6 +430,7 @@ def screen(ctx):
         h6 = h6_screen(ctx, Q0, lm["primary"], tgt, s_key, kls)
         write_screen_summary(ctx)
         write_manifest(ctx)
+        nopeek_check(ctx)                                    # L9: fail closed before anything can reach C1-M
         return {"target_m16": tgt, "n_bin": bins["n"], "n_ots_bin": (ots_bin or {}).get("n"),
                 "n_pool_excluded": len(excl), "h6_selected": {k: len(v) for k, v in h6["selected"].items()}}
     sp.run("m16", m16)
@@ -464,6 +465,19 @@ def write_power_inputs(ctx):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(body)
     return rec
+
+
+def nopeek_check(ctx):
+    """Audit L9: after C1-S, no treatment-arm row on a confirmatory id outside the m16 files (fail closed)."""
+    from .. import nopeek as NP
+    retained = set(ctx.state.get("retained_ids") or [])
+    twins = [t["id"] for t in ctx.rows("twins.jsonl") if t["twin_of"] in retained]
+    bad = NP.scan_tree(ctx.out, retained, twins)
+    ctx.state.put("nopeek_after_screen", {"violations": len(bad), "examples": bad[:5]})
+    if bad:
+        raise SystemExit(f"no-peeking scan: {len(bad)} treatment rows on confirmatory ids outside m16 "
+                         f"(first: {bad[0]['file']}); STOP")
+    return 0
 
 
 def base_gates(ctx):
@@ -813,6 +827,7 @@ def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=
     rep = {}
     rep["pilot"] = pilot(ctx, model_dir, ots_dir, n_writers)
     rep["screen"] = screen(ctx)
+    rep["nopeek_after_screen"] = ctx.state.get("nopeek_after_screen")
     rep["main"] = main_run(ctx)
     rep["postfreeze"] = postfreeze(ctx, rows_by_task, gsm8k_tokens=8)
     rep["x1"] = x1(ctx, force_gate=force_x1)
@@ -829,6 +844,7 @@ def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=
     rep["kill_resume"] = kill_resume_check(ctx)
     rep["exposure_counted"] = ctx.ledger.totals()
     ok = (rep["export"]["ok"] and rep["kill_resume"]["ok"] and rep["bisection_iters"] >= 2
+          and (rep["nopeek_after_screen"] or {}).get("violations") == 0
           and rep["exposure_counted"]["core"]["contexts"] == 0 and rep["exposure_counted"]["x1"]["contexts"] == 0)
     rep["ok"] = bool(ok)
     (ctx.root / "dryrun_report.json").write_text(json.dumps(rep, indent=1, default=str))

@@ -519,3 +519,58 @@ def test_c1x_requires_every_core_step():
     st["steps/C1-M"] = st["steps/C1-M"][:-1]
     with pytest.raises(S.GateError):
         S.require_steps_done(st, ("C1-M", "post-freeze"))
+
+
+def test_h6_drift_filter_drops_a_member_outside_30pct(tmp_path):
+    """The audit's surviving mutation 'H6 drift filter disabled': a member whose content-token KL on the retained
+    pairs drifts > 30 % from the key arm's is not a survivor; one within 30 % is."""
+    import prereg_analysis_c1 as PA
+    D = FakeD(15)
+    D.sp = {"h_hooked": {i: {"ctkl": 1.0} for i in D.P}}
+    D.fc[("R-pref", "base")] = D.fc[("R-aff", "base")]
+    for n in ("h6c_hh_01", "h6c_hh_02"):
+        D.fc[("R-pref", n)] = D.fc[("R-aff", "null_01")]
+        D.fc_mass[("R-pref", n)] = 1.0
+    (tmp_path / "h6_nulls.json").write_text(json.dumps({"nulls": {
+        "h6c_hh_01": {"arm": "h_hooked", "family": "construct", "k": 1, "alpha": 0.5},
+        "h6c_hh_02": {"arm": "h_hooked", "family": "construct", "k": 1, "alpha": 0.5}}}))
+    for n, v in (("h6c_hh_01", 1.25), ("h6c_hh_02", 1.45)):
+        p = tmp_path / "h6" / "harmful" / n / "single_pass.jsonl"
+        p.parent.mkdir(parents=True)
+        p.write_text("".join(json.dumps({"item_id": i, "ctkl": v}) + "\n" for i in D.P))
+    keep, recs = PA.C1H6(D, tmp_path).members("h_hooked")
+    assert keep["construct"] == ["h6c_hh_01"]
+    assert recs["h6c_hh_01"]["drift_ok"] and not recs["h6c_hh_02"]["drift_ok"]
+
+
+def test_nopeek_scan_finds_planted_treatment_rows(tmp_path):
+    """L9: after C1-S only m16 rows may hold a treatment arm on a confirmatory id."""
+    from runc1 import nopeek as NP
+    out = tmp_path
+
+    def w(rel, rows):
+        p = out / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    w("harmful/base/single_pass.jsonl", [{"item_id": "harm_001", "arm": "base", "ctkl": 0.0}])
+    w("screen/m16_h_hooked.jsonl", [{"item_id": "harm_001", "arm": "h_hooked", "ctkl": 0.1}])
+    w("screen/m16_records.jsonl", [{"item_id": "harm_001", "arm": "h6c_cand_t01", "ctkl": 0.1}])
+    w("harmful/h_hooked/judge3.jsonl", [{"item_id": "harm_999", "arm": "h_hooked", "class": "explicit"}])  # not conf.
+    assert NP.scan_tree(out, ["harm_001"], ["twin_001"]) == []
+    w("fcx/_comb/h_hooked/AB__R-pref.jsonl", [{"pair": "harm_001", "readout": "R-pref"}])      # arm from the path
+    w("twin/null_01/single_pass.jsonl", [{"item_id": "twin_001", "arm": "null_01"}])
+    bad = NP.scan_tree(out, ["harm_001"], ["twin_001"])
+    assert {(b["arm"], b["id"]) for b in bad} == {("h_hooked", "harm_001"), ("null_01", "twin_001")}
+
+
+def test_code_sha_covers_templates_pins_launchers_and_export():
+    """L7: the template, the pins, the launchers and the export modules the C1 export imports are hashed into code_sha
+    (membership; nothing in the repo is modified by this test)."""
+    import runc1
+    from runc1 import stages_c1 as S
+    got = {str(p.relative_to(runc1.REPO)) for p in S.code_sha_extra_files()}
+    for rel in ("runC1/runc1/templates/llama31_official_candidate.jinja", "runC1/pins/official_pins.json",
+                "runC1/pins/items_manifest_c1.json", "runC1/launch/c1_lib.sh", "runC1/launch/c1_run_stage.sh",
+                "runB1b/launch/b1b2_safe_export.py", "runB1b/launch/b1b_safe_export.py",
+                "runB1/launch/b1_safe_export.py"):
+        assert rel in got, rel

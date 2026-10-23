@@ -201,7 +201,7 @@ class PodCtx:
         key = f"chunk/{stage}/{chunk_id}"
         if key in self.state:
             return self.state.get(key)
-        h = bool(harmful and self.harmful)
+        h = bool(harmful and (self.harmful or self.sctx.count_benign_as_harmful))
         self.ledger.reserve(stage, chunk_id, contexts=contexts if h else 0, branches=branches if h else 0, harmful=h)
         res = fn()
         self.state.put(key, res)

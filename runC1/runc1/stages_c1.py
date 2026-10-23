@@ -37,8 +37,22 @@ class GateError(SystemExit):
     pass
 
 
+CODE_SHA_EXTRA = ("runC1/runc1/templates", "runC1/pins", "runC1/launch")          # audit L7 (non-.py files too)
+CODE_SHA_FILES = ("runB1b/launch/b1b2_safe_export.py", "runB1b/launch/b1b_safe_export.py",
+                  "runB1/launch/b1_safe_export.py")                               # imported by the C1 export
+
+
+def code_sha_extra_files():
+    from . import REPO
+    extra = []
+    for d in CODE_SHA_EXTRA:
+        extra += [p for p in sorted((REPO / d).rglob("*")) if p.is_file() and p.suffix in (".jinja", ".json", ".sh")]
+    return extra + [REPO / f for f in CODE_SHA_FILES if (REPO / f).exists()]
+
+
 def code_sha(roots=None):
-    """sha256 over the C1 code and every frozen package it imports (paths + bytes, sorted)."""
+    """sha256 over the C1 code and every frozen package it imports (paths + bytes, sorted), plus (audit L7) the
+    template files, the provenance pins, the launchers and the safe-export modules the C1 export imports."""
     from . import REPO
     roots = roots or [REPO / d for d in ("runC1/runc1", "runC1/analysis", "runA/runa", "runA2/runa2", "runB1/runb1",
                                          "runB1b/runb1b", "runB1b/runb1b2", "runB1b/analysis", "runB1/analysis",
@@ -48,6 +62,9 @@ def code_sha(roots=None):
         for p in sorted(Path(r).rglob("*.py")):
             h.update(str(p.relative_to(REPO)).encode())
             h.update(p.read_bytes())
+    for p in code_sha_extra_files():
+        h.update(str(p.relative_to(REPO)).encode())
+        h.update(p.read_bytes())
     return h.hexdigest()
 
 
@@ -91,6 +108,7 @@ class Ctx:
         self.standin_dir = Path(standin_dir) if standin_dir else None
         self.ledger = ledger or ExposureLedger(self.root / ("dryrun" if mode == "dryrun" else "") / "exposure")
         self.out = self.root / ("dryrun" if mode == "dryrun" else "results")
+        self.count_benign_as_harmful = False    # TESTS ONLY (audit M7): a dry run that charges the ledger as if harmful
 
     @property
     def harmful(self):
@@ -128,7 +146,8 @@ class ChunkRunner:
         self.cdir = ctx.out / "_chunks" / step / out_rel.replace("/", "__")
         self.cdir.mkdir(parents=True, exist_ok=True)
         self.chunk_size, self.cpi, self.bpi = chunk_size, contexts_per_item, branches_per_item
-        self.harmful = bool(harmful and ctx.harmful)              # benign steps (controls, capability) count nothing
+        self.harmful = bool(harmful and (ctx.harmful or getattr(ctx, "count_benign_as_harmful", False)))
+        # benign steps (controls, capability) count nothing; the test flag charges a dry run as if harmful (M7)
 
     def chunk_file(self, i):
         return self.cdir / f"c{i:05d}.jsonl"
