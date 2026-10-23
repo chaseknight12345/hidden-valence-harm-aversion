@@ -161,8 +161,10 @@ class ExposureLedger:
 
     def room_for(self, stage, contexts, branches):
         """True iff the stage's FULL worst case still fits its planned cap and the signed budget (the gate of the
-        descriptive p~0.78 dose point, rev2.1 §13.5 1b; it is never forced)."""
-        return not self.check(stage, contexts, branches, "stage")
+        descriptive p~0.78 dose point, rev2.1 §13.5 1b; it is never forced). Like `extra_admissible`, it reserves the
+        unused pooled resume allowance, so an optional block can never eat the headroom a later resume needs
+        (re-audit fix 1)."""
+        return self.extra_admissible(stage, contexts, branches)
 
     # ---------------- breach ----------------
     def breach(self, stage, chunk_id, contexts, branches, why):
