@@ -687,8 +687,10 @@ def test_require_pinned_requires_the_dc10_keys():
     only when present: a pins file with any of them missing (hand-edited, or written by the pre-DC10 script), with
     another profile's name, or with a template sha other than the candidate file's is refused. The committed
     pins/official_pins_llama3.json passes."""
-    if not getattr(LL, "PINS_DC10_REQUIRED", False):
-        pytest.skip("SKIPPED-WITH-REASON: the active profile does not require the DC10 keys (3.1, history)")
+    assert getattr(LL3, "PINS_DC10_REQUIRED", None) is True             # the C1 profile requires them (audit F3)
+    assert not getattr(LL31, "PINS_DC10_REQUIRED", False)              # 3.1 (history): check-when-present
+    if LL.NAME != LL3.NAME:
+        pytest.skip("SKIPPED-WITH-REASON: the active profile is not the C1 Llama 3 profile")
     committed = json.loads(LL.PINS_FILE.read_text(encoding="utf-8"))
     assert PV.require_pinned(committed) is committed                  # the committed file has every key (no invention)
     assert all(k in committed for k in F3_KEYS)
