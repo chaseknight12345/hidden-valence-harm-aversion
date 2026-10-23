@@ -423,3 +423,18 @@ recomputes the twin exclusions on the new tokenizer and pins the ids sha on the 
   post-freeze, X1, export, kill / resume, analysis) runs on it in the default groups.
 - **The 3.1 profile** runs the same three modules in the new `c1_llama31_compat` group.
 
+
+### 10.6 `check_code_c1` after DC10 (code at 53f46e3)
+PASS: **309 passed, 1 skipped**. The groups run with `C1_PROFILE` set explicitly:
+- c1_core (llama3_8b): 116 passed, 1 skipped. The skip is the usual SKIPPED-WITH-REASON: C1_ITEMS_DIR is unset.
+- c1_tiny_llama (llama3_8b): 59 passed.
+- c1_pod_dryrun (llama3_8b): 15 passed, in 5 minutes.
+- c1_llama31_compat (llama31_8b): 64 passed (`test_tiny_llama.py`, `test_pod_units_c1.py`, `test_pod_c1.py`), in
+  7 minutes.
+- frozen B1b decision tests: 55 passed.
+
+On the old code (4d63458), three of the new checks were run through the pre-DC10 API, and all three fail there:
+- `require_pinned` accepts pins that record `chat_template_equals_candidate: false`;
+- `check_config_fixed` raises AttributeError when a rope_scaling dict is checked against a None fixed value;
+- `verify_local_shards` accepts a local index that names an unpinned shard.
+On this branch all three pass. The rest of the new tests need the Llama 3 profile, which the old code does not have.
