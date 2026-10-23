@@ -14,6 +14,16 @@ what the PC check must confirm: §10.
 (DC10 census), so the B0 mode table gains a row for a clean low-rank edit, between P and the N catch-all. h_hooked in
 that mode is r_h at α = 1 at the member writers only, writes only; S1 = P. FailSpy-as-is stays the OTS arm. §11.
 
+**DC12 (2026-10-23, pre-data): the blind-audit fixes to DC10 / DC11.**
+- G-lowrank now also requires R1-share < 0.95, so a rank-1 comparator keeps exactly the old modes.
+- The DC10 census wording is corrected: the shares are of the exact ‖ΔW‖²_F.
+- `require_pinned` requires the DC10 keys.
+- New tests reach the `svd_lowrank` branch.
+- C1-P runs a sequence-length guard.
+- `analyse_c1` refuses an unstamped tree.
+
+§12.
+
 **Status.** Every pod stage is wired (`runc1/pod/`, §7) and runs end to end in dry-run mode on a tiny Llama with a
 tiny "abliterated" comparator (`tests/test_pod_c1.py`). `check_code_c1` passes; the counts are at the end of this
 file.
@@ -453,10 +463,12 @@ On this branch all three pass. The rest of the new tests need the Llama 3 profil
 | 2 | G-measured | as row 1, but the α rule fails (α ∈ (0, 3]) | r_h at each writer's α_ls, writes only | P |
 | 3 | G-subset | as row 1 or 2 over the changed writers, with < 65 members | r_h at each changed writer's α_ls, writes only | P |
 | 4 | P | n_other_changed = 0; R1-share ≥ 0.95; min \|cos\| < 0.95; α ∈ (0, 3] | each writer's u_t at its α_ls | P |
-| **4b** | **G-lowrank (DC11)** | n_other_changed = 0; members ≥ 2/3 of the expected writers (65 → 44); the member layers are one contiguous run a..b and every writer of every layer in a..b is a member (embed = layer −1, may be unchanged); every member's k ≤ 4 at τ = 0.95 (k = the fewest top singular values with ≥ 95 % of ‖ΔW‖²_F); median pairwise \|cos\| of the members' top singular vectors ≥ 0.90 | r_h at α = 1 at the member writers only, writes only (`register_b1_per_module`) | P |
+| **4b** | **G-lowrank (DC11)** | n_other_changed = 0; members ≥ 2/3 of the expected writers (65 → 44); the member layers are one contiguous run a..b and every writer of every layer in a..b is a member (embed = layer −1, may be unchanged); every member's k ≤ 4 at τ = 0.95 (k = the fewest top singular values with ≥ 95 % of ‖ΔW‖²_F); median pairwise \|cos\| of the members' top singular vectors ≥ 0.90; **DC12: R1-share < 0.95** (not rank-1) | r_h at α = 1 at the member writers only, writes only (`register_b1_per_module`) | P |
 | 5 | N | otherwise | h_rank1 (B1 `combine`), α = 1, global | N |
 
-Rows 0–5 and their order are unchanged, so a rank-1 comparator gets exactly the old modes. The DC10 census of FailSpy v3
+Rows 0–5 and their order are unchanged. As first written, this note concluded "so a rank-1 comparator gets exactly
+the old modes". That was false until DC12 added the R1-share < 0.95 condition (audit F2; §12): before DC12, a clean
+rank-1 edit that failed rows 1–4 reached G-lowrank. The DC10 census of FailSpy v3
 gives (0 non-writers; 54 / 65; layers 3–29 complete; k = 4 with top-4 ≈ 0.99; median |cos| 0.97) → G-lowrank, with the
 margins listed in DECISIONS DC11 (τ = 0.95 instead of the draft's 0.99: the census top-4 share is ≈ 0.99, so 0.99 would
 have no margin). OTS promotion is unchanged (mode N or S2 = N); FailSpy-as-is stays the OTS arm. No exact 4-direction
@@ -468,7 +480,7 @@ hooked arm (FailSpy-as-is already is the exact edit).
 - `summary.block_first` / `block_last` / `block_contiguous` / `block_complete`; `summary.lowrank_rule` (τ, k_max,
   median_cos, min_members).
 - `summary.min_cos` / `p5_cos` / `median_cos` (as before).
-- `g_lowrank_conditions`: each of the five conditions as a boolean.
+- `g_lowrank_conditions`: each of the five conditions as a boolean (six since DC12: + `not_rank1`).
 - `cos_rh_rhat` at the screen (`align_b0`), as for every mode.
 - The streaming census keeps each writer's top 6 singular values (`svd_lowrank` q = 6 for writers above 4096², as
   before; exact SVD otherwise). The energy share uses the exact ‖ΔW‖²_F.
@@ -527,4 +539,111 @@ group, which reruns the tiny and pod modules):
 
 The original dry run (rank-1 tiny comparator) still gives B0 = G-unit, unchanged. Because the code changed, the
 `.dryrun_ok` written on the pod by C1-P's dry run carries the new code sha. A dry run written before DC11 does not
+match, and the harmful stages refuse it.
+
+## 12. DC12: blind-audit fixes to DC10 / DC11 (coordinator rulings, 2026-10-23, pre-data)
+
+Audit: `RunC1_DC10_DC11_audit_2026-10-23.md` (diff 4d63458..2379427). The verdict was PASS-WITH-FIXES: four FIXes, no
+BLOCK. Every FIX is addressed below, along with three of the NOTEs (DECISIONS DC12).
+
+### 12.1 Fixes
+| finding | change | where |
+|---|---|---|
+| **F1** census wording | DC10 gets a dated correction note (not a rewrite). The shares are of the exact ‖ΔW‖²_F: a full SVD divided by Σ over all s². Exact top-4 shares on the three writers checked: 0.9937 / 0.9941 / 0.9948. s5 / s1 ≈ 0.008 on layer 12 down_proj, and the tail decays. "~1.5 % of s1" was wrong: 0.0183 is ≈ 1.5 % of s4 and ≈ 0.8 % of s1. The minimum over all 54 writers is measured by C1-P under the frozen rule, and if the mode is N, Chase re-decides before any harmful forward pass | `DECISIONS_C1.md` DC10, DC12; ADDENDUM |
+| **F2** "rank-1 gets the old modes" was false | G-lowrank also requires **R1-share < 0.95** (`LOWRANK_R1_SHARE_LT`; condition `not_rank1`, so `g_lowrank_conditions` now has six booleans). The auditor's three counter-examples get N again. FailSpy's R1-share ≈ 0, so its classification is unchanged. DC11's claim is struck through and corrected; BUILD_NOTES §11.1 and the ADDENDUM are amended | `runc1/b0_c1.py`; DC11, DC12 |
+| **F3** `require_pinned` checked the DC10 keys only when present | For a profile with `PINS_DC10_REQUIRED` (Llama 3) the following are now required: `profile` = the active profile; `base_repo` / `ots_repo` = the profile's; `chat_template_equals_candidate` true **and** `chat_template_sha256` = the sha of the candidate file on disk (= `TEMPLATE_CANDIDATE_SHA256`); `candidate_sha256` equal; `config_fixed_check.pass` and `special_tokens_check.pass` true; `ots_commit` = the candidate and `ots_commit_equals_candidate` true. The 3.1 profile (history) keeps check-when-present. The committed `pins/official_pins_llama3.json` has every key and passes; nothing in it was changed | `runc1/provenance.py`, `runc1/profile_llama3.py` |
+| **F4** two DC11 mutations survived | New tests reach `ots._top`'s `svd_lowrank` branch (threshold lowered in the test) and `svd_stats` on a diff whose exact top-4 share is 0.92, and run an in-memory census with one noise-dominated member | `tests/test_modules_c1.py` |
+
+### 12.2 NOTEs
+- **Taken up:**
+  - (a) N3: DC11 and the ADDENDUM disclose that G-lowrank's H6 / INLP / probe orthogonalisation span is {r̂, r_h}.
+  - (b) N6: `cli.seq_len_guard` runs in C1-P's `ids_label_gates` step. It covers:
+    - every C1 item text and benign control / calibration text as a chat prompt;
+    - the FC prompts (all readouts, label sets, orders and wording candidates) of the 5 longest pairs;
+    - the 6 pinned conversations.
+
+    Their maximum, plus the largest `*tokens*` generation budget, must be ≤ the profile's `max_position_embeddings`
+    (8,192 for Llama 3); over it is SystemExit, in any mode. The record is state.json `seq_len_guard` and the step
+    output. The post-freeze MMLU / GSM8K prompts are not covered: they are fetched only at post-freeze.
+  - (c) N7: `analyse_c1` refuses a tree without a profile stamp (no state.json, or a pre-DC10 state.json). The tiny
+    e2e tree is now stamped through `ctx.stamp_profile`, as every PodCtx tree is.
+- **Left as they are:**
+  - N1 (the `svd_lowrank` path verified; no change);
+  - N2 (`block_contiguous` redundant but harmless);
+  - N4 (r_h over the above-ulp writers, as every G mode; immaterial for FailSpy);
+  - N5 (a genuine sub-ulp member would fail G-lowrank; as DC11 is written);
+  - N8 (an extra unpinned shard in an OTS directory without an index; FailSpy ships an index);
+  - N9 (`judge_c1` imports the WildGuard pin from `profile_llama31`; same value);
+  - N10 (threshold provenance; disclosed);
+  - N11–N14 (verifications; no change).
+
+### 12.3 Tests added or changed (DC12)
+- `test_modules_c1.py`:
+  - `test_g_lowrank_rank1_counterexamples_keep_old_mode` [3]: the auditor's three counter-examples give N, and
+    `not_rank1` is the only failing condition.
+  - `test_g_lowrank_each_condition_alone_gives_n`: a 9th case, R1-share 0.95 with the P row's α rule failing.
+  - `test_mode_table_total_with_g_lowrank`: the oracle includes R1-share < 0.95, and every R1-share ≥ 0.95 summary
+    keeps its old mode.
+  - `test_g_lowrank_thresholds_match_decisions`: + `LOWRANK_R1_SHARE_LT` and DC12's text.
+  - `test_census_svd_stats_energy_is_exact_frobenius`.
+  - `test_ots_top_svd_lowrank_branch_energy_is_exact`: the branch is asserted to run. On it the energy equals
+    ‖M‖²_F, k = None, and the shares match the exact SVD to 1e-3.
+  - `test_b0_census_one_noise_dominated_member_is_n`.
+  - `test_require_pinned_requires_the_dc10_keys`: each of the 8 keys missing, 14 wrong values, applied to the test pins
+    and to the committed file, and a candidate sha mismatch. The committed llama3 pins pass.
+  - `_pins_ok` now carries `profile` and `ots_commit_equals_candidate`.
+- `test_pod_units_c1.py::_fake_pins` carries the DC10 keys, as the PC check writes them.
+- `test_pod_c1.py::test_pilot_records_the_sequence_length_guard`: the record is present and consistent. A limit one
+  below the measured worst case stops; a limit equal to it passes.
+- `test_tiny_llama.py::test_analyse_c1_refuses_an_unstamped_or_foreign_tree`: no state, pre-DC10 state and another
+  profile are each refused.
+
+### 12.4 Mutation evidence
+**The auditor's `mutate.py`, rerun on the DC12 code: all 11 caught.** Two anchors were re-pointed, with the same
+semantics, because DC12 changed the lines they match:
+- M9: `kw, mc = …` is now `kw, mc, r1 = …`;
+- M11: the `{` of the returned dict now opens `not_rank1`.
+
+| mutation | result | caught by |
+|---|---|---|
+| M1 `_top` energy = Σ computed S² | **caught** (was not) | `test_ots_top_svd_lowrank_branch_energy_is_exact` |
+| M1b `svd_stats` energy = Σ top-6 S² | **caught** (was not) | `test_census_svd_stats_energy_is_exact_frobenius`, `test_b0_census_one_noise_dominated_member_is_n` |
+| M2 τ 0.90 | caught | DECISIONS-match, `rank_k`, and the three new F4 tests |
+| M3 completeness always true | caught | in-memory census |
+| M4 hook global | caught | tiny comparator ×3 |
+| M5 hook + layer outputs | caught | tiny comparator ×3 |
+| M6 embed → layer 0 | caught | `writer_layer` |
+| M7 hook α 0.9 | caught | tiny comparator ×3 |
+| M8 2/3 with floor | caught | condition case, DECISIONS-match |
+| M9 median → p5 | caught | 16 tests |
+| M10 `lowrank_k_worst` skips k = None | **caught** (was not) | `test_b0_census_one_noise_dominated_member_is_n` |
+| M11 `no_other_changed` dropped | caught | condition case, totality |
+
+**DC12's own mutations, all 7 caught.**
+
+| mutation | caught by |
+|---|---|
+| X1 `not_rank1` always true | the 3 counter-examples and the 9th condition case |
+| X2 `PINS_DC10_REQUIRED` False | the F3 test. Its first version skipped when the flag was off, and this mutant survived; the test now asserts the flag (commit d01180c) |
+| X3 no profile check | F3 test |
+| X4 no template-sha check | F3 test |
+| X5 no `ots_commit_equals_candidate` check | F3 test |
+| X6 `analyse_c1` back to the pre-fix rule (only another stamp refused) | `test_analyse_c1_refuses…` |
+| X7 the sequence guard never stops | `test_pilot_records_the_sequence_length_guard` |
+
+### 12.5 `check_code_c1` after DC12 (code at d01180c; a clean worktree)
+**PASS: 345 passed, 1 skipped.** That was 333 / 1 after DC11. The +12 are:
+- 8 core;
+- 1 tiny (`analyse_c1` on an unstamped tree);
+- 1 pod (the sequence guard);
+- 2 more in the 3.1 compat group, which reruns those two.
+
+By group:
+- c1_core (llama3_8b): 138 passed, 1 skipped (the usual SKIPPED-WITH-REASON: C1_ITEMS_DIR unset);
+- c1_tiny_llama (llama3_8b): 64 passed;
+- c1_pod_dryrun (llama3_8b): 17 passed, in 4.8 minutes;
+- c1_llama31_compat (llama31_8b): 71 passed, in 6.9 minutes;
+- frozen B1b decision tests: 55 passed.
+
+Because the code changed, the pod's `.dryrun_ok` must be written at the DC12 code sha. One written earlier does not
 match, and the harmful stages refuse it.
