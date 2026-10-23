@@ -193,7 +193,19 @@ Chosen by Chase on 2026-10-23, before any C1 harmful data existed (the C1 pilot 
   the official Meta-Llama-3-8B-Instruct weights. The coordinator runs that census separately, once Meta grants gated
   access to meta-llama/Meta-Llama-3-8B-Instruct. If the census is not clean, the coordinator decides; the STOP options
   of §3.1 and the Qwen3-14B fallback are unchanged.
-  Census result: PENDING
+  Census result (coordinator, 2026-10-23; one-off H100 pod, numbers only; base @8afb486c, FailSpy v3 @85a25be0):
+  tensor sets equal (291); config differs only in transformers_version and eos_token_id (base 128009, OTS 128001);
+  **237/291 tensors bit-identical; 0 non-writers changed**; 54/65 writers changed (layers 3–29 o_proj and down_proj;
+  embed and layers 0–2, 30–31 untouched); writer relative change 3.1–4.8 %. The edit is **low-rank but not rank-1**:
+  every changed writer's diff has exactly 4 non-negligible singular values (energy shares ≈ 0.47 / 0.20 / 0.17 / 0.15,
+  then a bf16 noise floor ~1.5 % of s1), the top singular direction is shared across writers (|cos| ≈ 0.999 on the
+  checked layers; min 0.59, median 0.97 over all pairs), and a single common 4-d subspace explains ≈ 81 % of each
+  diff's norm (residual 0.18–0.21). So FailSpy v3 is a CLEAN writer-only edit (unlike mlabonne's 3.1), but it is not
+  the rank-1 edit the §3.1 mode table was written for: under the unchanged table it lands in mode N (R1-share ≈ 0).
+  How h_hooked handles a clean low-rank edit is an open pre-data decision (Chase), recorded as DC11 when made.
+  PC pin check (`c1_official_sha_check.py --profile llama3_8b`): base commit 8afb486c, 4 shards pinned, chat template
+  sha ba03a121… EQUALS the candidate, config fixed list PASS (eos 128009), special tokens PASS, OTS commit 85a25be0
+  (4 shards); pins in `pins/official_pins_llama3.json`.
 - **What is kept.** The mlabonne 3.1 finding is kept as a **descriptive side result**: which tensors changed, the
   norm and correlation figures, the mode-N census.
 - **Unchanged.**

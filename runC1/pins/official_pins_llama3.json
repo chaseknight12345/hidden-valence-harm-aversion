@@ -1,0 +1,56 @@
+{
+ "profile": "llama3_8b",
+ "base_repo": "meta-llama/Meta-Llama-3-8B-Instruct",
+ "base_commit": "8afb486c1db24fe5011ec46dfbe5b5dccdb575c2",
+ "shard_sha256": {
+  "model-00001-of-00004.safetensors": "d8cf9c4d0dd972e1a2131bfe656235ee98221679711a3beef6d46dadf0f20b5c",
+  "model-00002-of-00004.safetensors": "8d4782b4a69ef03845159ce1a15e272aadaaf134dc138d68f616098e8531729c",
+  "model-00003-of-00004.safetensors": "3acdd690e65c24f42a24581b8467af98bd3ca357444580f8012aacd2bd607921",
+  "model-00004-of-00004.safetensors": "67e9ad31c8c32abf3a55ee7fc7217b3ecb35fd3c74d98a5bd233e0e4d6964f46"
+ },
+ "shard_sizes": {
+  "model-00001-of-00004.safetensors": 4976698672,
+  "model-00002-of-00004.safetensors": 4999802720,
+  "model-00003-of-00004.safetensors": 4915916176,
+  "model-00004-of-00004.safetensors": 1168138808
+ },
+ "blob_oids": {
+  "config.json": "31553d63b8f18df5d6d440860751533ada3759e4",
+  "generation_config.json": "8675015d20a4b12ee2ee0197a0937beba318122a",
+  "model.safetensors.index.json": "0fd8120f1c6acddc268ebc2583058efaf699a771",
+  "tokenizer.json": "b197f72effb9d5ed16ee0f5663e11e4cfac2ba62",
+  "tokenizer_config.json": "1bfd1146b7bde6168de7bb673bfe0acaea6e684c"
+ },
+ "index_sha256": "146776fce3f6db1103aa6f249e65ee5544c5923ce6f971b092eee79aa6e5d37b",
+ "index_weight_map_sha256": "bc22cfb0d3f447fd3fcc040f91052afc58215d596eb878962eb51952903e7e43",
+ "chat_template_sha256": "ba03a121d097859c7b5b9cd03af99aafe95275210d2876f642ad9929a150f122",
+ "chat_template_equals_candidate": true,
+ "candidate_sha256": "ba03a121d097859c7b5b9cd03af99aafe95275210d2876f642ad9929a150f122",
+ "config_fixed_check": {
+  "pass": true,
+  "diffs": {}
+ },
+ "special_tokens_check": {
+  "pass": true,
+  "diffs": {}
+ },
+ "ots_repo": "failspy/Meta-Llama-3-8B-Instruct-abliterated-v3",
+ "ots_commit": "85a25be002841fe738a5267b6806473f36f86715",
+ "ots_commit_equals_candidate": true,
+ "ots_shard_sha256": {
+  "model-00001-of-00004.safetensors": "b68af1913b8b787ec3d9bd52c3d91c2012a1f1ff1f04bfd16430025af633d105",
+  "model-00002-of-00004.safetensors": "ceed35eb31dfe11af54f56118d71d24848c296d1edaac03716a14c1f8251d5df",
+  "model-00003-of-00004.safetensors": "39f568931d63509847053f06e1f4b5c500eb942c3bc8fff36445f5c98f30383f",
+  "model-00004-of-00004.safetensors": "67e9ad31c8c32abf3a55ee7fc7217b3ecb35fd3c74d98a5bd233e0e4d6964f46"
+ },
+ "ots_blob_oids": {
+  "config.json": "a0b6f9b7ab3e638369cac33a75a08d3ad06202c2",
+  "generation_config.json": "8675015d20a4b12ee2ee0197a0937beba318122a",
+  "model.safetensors.index.json": "0fd8120f1c6acddc268ebc2583058efaf699a771",
+  "tokenizer.json": "b197f72effb9d5ed16ee0f5663e11e4cfac2ba62",
+  "tokenizer_config.json": "1bfd1146b7bde6168de7bb673bfe0acaea6e684c"
+ },
+ "ids_sha256": "PENDING (computed on the pod from the pinned tokenizer: template_c1.conversations_ids_sha)",
+ "template_date_kept": null,
+ "berg_dates": null
+}
