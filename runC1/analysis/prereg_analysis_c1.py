@@ -1345,7 +1345,10 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     prof = PR.profile(PR.active())
     stp = Path(results) / "c1" / "state.json"               # DC10: the tree's profile stamp (runc1.pod.ctx)
     tree_prof = json.loads(stp.read_text()).get("profile") if stp.exists() else None
-    if tree_prof is not None and tree_prof != PR.active():
+    if tree_prof is None:                                  # audit N7: as the CLI path (PodCtx -> stamp_profile), an
+        raise SystemExit(f"the results tree {results} has no profile stamp (c1/state.json 'profile'): a pre-DC10 "
+                         "(Llama 3.1) tree or not a C1 pod tree; refusing")          # unstamped tree is refused
+    if tree_prof != PR.active():
         raise SystemExit(f"the results tree was produced under profile {tree_prof}; the active profile is "
                          f"{PR.active()} (set C1_PROFILE); refusing")
     power = load_power(power_path, power_sha)

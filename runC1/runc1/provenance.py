@@ -44,7 +44,14 @@ def require_pinned(pins=None, need=("base_commit", "shard_sha256", "chat_templat
     DC10 also refuses pins that RECORD a failed check: the official template not equal to the pinned candidate (or a
     candidate whose sha has changed since), a failed fixed-list config check, a failed special-token check, pins
     written for another base / OTS repo than the active profile's, or an OTS commit other than the profile's
-    candidate revision (Llama 3)."""
+    candidate revision (Llama 3).
+    Audit F3: for a profile with PINS_DC10_REQUIRED (Llama 3, the C1 profile) those keys are REQUIRED, not checked only
+    when present: profile == the active profile; base_repo / ots_repo == the profile's; chat_template_equals_candidate
+    is True AND chat_template_sha256 == the sha256 of the candidate file on disk (== the profile's
+    TEMPLATE_CANDIDATE_SHA256); candidate_sha256 present and equal to it; config_fixed_check.pass and
+    special_tokens_check.pass True; ots_commit == the profile's candidate and ots_commit_equals_candidate True. A
+    hand-edited pins file or one written by the pre-DC10 script is refused. (The 3.1 profile, history, keeps the
+    check-when-present rule.)"""
     pins = load_pins() if pins is None else pins
     if not pins:
         raise ProvenanceStop(f"{pins_file().name} missing: run scripts/c1_official_sha_check.py --profile {LL.NAME} "
@@ -52,19 +59,33 @@ def require_pinned(pins=None, need=("base_commit", "shard_sha256", "chat_templat
     bad = [k for k in need if not pins.get(k) or str(pins.get(k)).startswith("PENDING")]
     if bad:
         raise ProvenanceStop(f"provenance pins missing / PENDING: {bad}")
+    strict = bool(getattr(LL, "PINS_DC10_REQUIRED", False))
     failed = []
+    cur = hashlib.sha256(Path(LL.TEMPLATE_CANDIDATE_FILE).read_bytes()).hexdigest()
+    if strict:
+        missing = [k for k in ("profile", "base_repo", "ots_repo", "chat_template_equals_candidate", "candidate_sha256",
+                               "config_fixed_check", "special_tokens_check", "ots_commit_equals_candidate")
+                   if k not in pins]
+        if missing:
+            failed.append(f"DC10 keys missing: {missing}")
+        if pins.get("profile") != LL.NAME:
+            failed.append(f"profile {pins.get('profile')!r} != the active profile {LL.NAME!r}")
+        if cur != LL.TEMPLATE_CANDIDATE_SHA256:
+            failed.append("the candidate template file on disk is not the profile's TEMPLATE_CANDIDATE_SHA256")
+        if pins.get("chat_template_sha256") != cur:
+            failed.append("the pinned official chat template sha != the candidate file's sha")
+        if pins.get("ots_commit_equals_candidate") is not True:
+            failed.append("ots_commit_equals_candidate is not True")
     for k, want in (("base_repo", LL.BASE_REPO), ("ots_repo", LL.OTS_REPO)):
-        if k in pins and pins[k] != want:
-            failed.append(f"{k} {pins[k]!r} != the profile's {want!r}")
-    if "chat_template_equals_candidate" in pins and pins["chat_template_equals_candidate"] is not True:
+        if (strict or k in pins) and pins.get(k) != want:
+            failed.append(f"{k} {pins.get(k)!r} != the profile's {want!r}")
+    if (strict or "chat_template_equals_candidate" in pins) and pins.get("chat_template_equals_candidate") is not True:
         failed.append("the official chat template differs from the pinned candidate")
-    if "candidate_sha256" in pins:
-        cur = hashlib.sha256(Path(LL.TEMPLATE_CANDIDATE_FILE).read_bytes()).hexdigest()
-        if pins["candidate_sha256"] != cur:
-            failed.append("the candidate template changed since the pins were written")
+    if (strict or "candidate_sha256" in pins) and pins.get("candidate_sha256") != cur:
+        failed.append("the candidate template changed since the pins were written")
     for k in ("config_fixed_check", "special_tokens_check"):
-        if k in pins and not (pins[k] or {}).get("pass"):
-            failed.append(f"{k} failed: {sorted((pins[k] or {}).get('diffs') or {})}")
+        if (strict or k in pins) and (pins.get(k) or {}).get("pass") is not True:
+            failed.append(f"{k} failed or missing: {sorted((pins.get(k) or {}).get('diffs') or {})}")
     cand = getattr(LL, "OTS_REVISION_CANDIDATE", None)
     if cand and pins.get("ots_commit") != cand:
         failed.append(f"OTS commit {str(pins.get('ots_commit'))[:12]} != the profile's candidate {cand[:12]}")

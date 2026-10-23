@@ -176,7 +176,8 @@ def test_g_lowrank_on_the_census_shape():
 
 @pytest.mark.parametrize("kw", [{"n_other_changed": 1}, {"n_members": 43}, {"block_contiguous": False},
                                 {"block_complete": False}, {"lowrank_k_worst": 5}, {"lowrank_k_worst": None},
-                                {"median_cos": 0.899}, {"block_contiguous": None, "block_complete": None}])
+                                {"median_cos": 0.899}, {"block_contiguous": None, "block_complete": None},
+                                {"r1_share": 0.95, "alpha_all_in_range": False}])      # DC12: rank-1 (P row fails)
 def test_g_lowrank_each_condition_alone_gives_n(kw):
     s = census_like(**kw)
     assert B0.mode_table(s)[0] == "N"
@@ -200,8 +201,28 @@ def test_g_lowrank_keeps_the_old_rows_and_their_order():
     assert B0.mode_table(old)[0] == "N"
 
 
+@pytest.mark.parametrize("name,kw", [
+    ("one alpha_ls 3.2 in a 54-writer rank-1 block", dict(alpha_all_in_range=False, alpha_median=1.0)),
+    ("rank-1, spread directions, one alpha <= 0", dict(min_cos=0.6, median_cos=0.93, alpha_all_in_range=False)),
+    ("rank-1, 65 members, E1 = 0.85", dict(n_members=65, E1=0.85, block_first=-1, block_last=31)),
+])
+def test_g_lowrank_rank1_counterexamples_keep_old_mode(name, kw):
+    """DC12 (audit F2): the auditor's three counter-examples. Each is a CLEAN rank-1 edit that fails plan rows 1-4 (the
+    alpha rule, or E1), so the old table sends it to N; under DC11 as first written it reached G-lowrank (S1 N -> P,
+    alpha_ls ignored, OTS no longer promoted automatically). With DC12's R1-share < 0.95 condition it is N again, the
+    old mode, and `not_rank1` is the only G-lowrank condition that fails."""
+    r1 = dict(r1_share=1.0, E1=1.0, min_cos=1.0, median_cos=1.0, lowrank_k_worst=1)
+    s = census_like(**dict(r1, **kw))
+    assert old_rows(s) is None                                      # the old table: no row 1-4 -> N
+    assert B0.mode_table(s)[0] == "N" and B0.mode_table(s)[2] == "N", name
+    c = B0.g_lowrank_conditions(s)
+    assert [k for k, v in c.items() if not v] == ["not_rank1"], (name, c)
+    assert all(B0.g_lowrank_conditions(dict(s, r1_share=0.0)).values())       # the same summary, not rank-1
+
+
 def test_mode_table_total_with_g_lowrank():
-    """First match: G-lowrank only where rows 1-4 (oracle) fail, and then iff all five DC11 conditions hold."""
+    """First match: G-lowrank only where rows 1-4 (oracle) fail, and then iff all six conditions hold (DC11's five +
+    DC12's R1-share < 0.95), so every rank-1 summary (R1-share >= 0.95) gets exactly its old mode."""
     seen = set()
     grid = itertools.product((44, 54, 65), (0, 1), (0.0, 0.96), (0.47, 0.95), (0.59, 0.97), (1.0, 1.2), (0.05, 0.3),
                              (True, False), (1, 4, 5, None), ((True, True), (True, False), (False, True)),
@@ -214,8 +235,11 @@ def test_mode_table_total_with_g_lowrank():
         assert mode in B0.MODES and recipe
         seen.add(mode)
         o = old_rows(s)
-        lr = (no == 0 and nm >= 44 and bc and bk and kw is not None and kw <= 4 and max(med, mc) >= 0.90)
+        lr = (r1 < 0.95 and no == 0 and nm >= 44 and bc and bk and kw is not None and kw <= 4
+              and max(med, mc) >= 0.90)
         assert mode == (o or ("G-lowrank" if lr else "N")), (s, mode)
+        if r1 >= 0.95:
+            assert mode == (o or "N"), (s, mode)                   # DC12: a rank-1 summary keeps the old table
         assert s1 == {"G-unit": "R", "N": "N"}.get(mode, "P")
     assert seen == {"G-unit", "G-measured", "G-subset", "P", "G-lowrank", "N"}
 
@@ -226,6 +250,7 @@ def test_g_lowrank_thresholds_match_decisions():
     txt = (Path(__file__).resolve().parents[1] / "DECISIONS_C1.md").read_text(encoding="utf-8")
     dc11 = txt.split("## DC11", 1)[1]
     assert (B0.LOWRANK_TAU, B0.LOWRANK_KMAX, B0.LOWRANK_MEDIAN_COS) == (0.95, 4, 0.90)
+    assert B0.LOWRANK_R1_SHARE_LT == 0.95 and "R1-share < 0.95" in txt.split("## DC12", 1)[1]        # DC12 (audit F2)
     assert (B0.LOWRANK_MEMBER_NUM, B0.LOWRANK_MEMBER_DEN) == (2, 3) and B0.lowrank_min_members(65) == 44
     for frag in ("τ = **0.95**", "k ≤ 4", "2/3 of the expected writers (65 → ≥ 44)", "≥ **0.90**", "**S1 = P**"):
         assert frag in dc11, frag
@@ -275,6 +300,97 @@ def test_b0_census_lowrank_block_in_memory():
     c["o3"] = base["o3"].float()                                    # layer 3 half changed: block not complete
     s3 = B0.summarise(B0.census(b, c, w, D, dtype=torch.float32), b, w, n_writers_expected=len(w))
     assert s3["block_contiguous"] and not s3["block_complete"] and B0.mode_table(s3)[0] == "N"
+
+
+def _rank4_plus_tail(rows, cols, top4_share, n_tail, seed=11, scale=0.3):
+    """dW [rows, cols] with exact singular values: the DC10-like rank-4 part (LOWRANK_A shares) holding `top4_share` of
+    ||dW||_F^2 and n_tail EQUAL tail values holding the rest; left / right singular vectors orthonormal."""
+    from tiny_llama import LOWRANK_A
+    g = torch.Generator().manual_seed(seed)
+    m = 4 + n_tail
+    U, _ = torch.linalg.qr(torch.randn(rows, m, generator=g))
+    V, _ = torch.linalg.qr(torch.randn(cols, m, generator=g))
+    a = torch.tensor(LOWRANK_A[:4]) ** 2
+    e4 = a / a.sum() * top4_share
+    tail = torch.full((n_tail,), (1.0 - top4_share) / n_tail)
+    s = torch.cat([e4, tail]).sqrt() * scale
+    return -(U * s) @ V.T, U[:, 0]
+
+
+def test_census_svd_stats_energy_is_exact_frobenius():
+    """Audit F4 (M1b): b0_c1.svd_stats' energy is the exact ||dW||_F^2, not the sum of the kept top singular values. On a
+    rank-4 + flat-tail diff whose exact top-4 share is 0.92 (< tau), the top-6 denominator would read 0.979 (k = 4)."""
+    dW, _ = _rank4_plus_tail(16, 12, 0.92, 8)
+    st = B0.svd_stats(dW, 0)
+    assert abs(st["energy"] - float(dW.pow(2).sum())) <= 1e-6 * float(dW.pow(2).sum())
+    k, cum = B0.rank_k(st["svals"], st["energy"])
+    assert k is None and abs(cum[3] - 0.92) < 1e-4 and abs(cum[5] - 0.94) < 1e-4
+    assert B0.rank_k(st["svals"], sum(x * x for x in st["svals"]))[0] == 4     # what the top-6 denominator would give
+
+
+def test_ots_top_svd_lowrank_branch_energy_is_exact(monkeypatch):
+    """Audit F4 (M1): the streaming census' `pod.ots._top` on its svd_lowrank branch (taken for tensors above `big`;
+    lowered here so a small tensor reaches it - TESTS ONLY) must use the exact ||dW||_F^2 as the energy, not the sum of
+    the q = 6 computed singular values squared. Rank 4 (the DC10 shares) + i.i.d. noise holding 6 % of the energy: the
+    exact top-4 share is ~0.94 < tau (k = None), the top-6 denominator would read ~1.0 (k = 4, N -> G-lowrank)."""
+    from runc1.pod import ots as OTS
+    from tiny_llama import LOWRANK_A
+    g = torch.Generator().manual_seed(3)
+    rows, cols = 256, 1024
+    U, _ = torch.linalg.qr(torch.randn(rows, 4, generator=g))
+    V, _ = torch.linalg.qr(torch.randn(cols, 4, generator=g))
+    sh = torch.tensor(LOWRANK_A[:4]) ** 2
+    M = -(U * (sh / sh.sum()).sqrt()) @ V.T                          # ||M||_F^2 = 1
+    N = torch.randn(rows, cols, generator=g)
+    M = M + N * ((0.06 / 0.94) ** 0.5 / N.norm())                   # the noise holds ~6 % of the energy
+    calls = []
+    real = torch.svd_lowrank
+    monkeypatch.setattr(torch, "svd_lowrank", lambda *a, **k: calls.append(1) or real(*a, **k))
+    torch.manual_seed(0)
+    rec = OTS._top(M, 0, big=rows * cols - 1)
+    assert calls == [1]                                              # the svd_lowrank branch ran
+    E = float(M.pow(2).sum())
+    assert abs(rec["energy"] - E) <= 1e-6 * E
+    S = torch.linalg.svdvals(M)
+    assert abs(rec["sv_frac_top1"] - float(S[0] ** 2) / E) < 1e-4
+    k, cum = B0.rank_k(rec["svals"], rec["energy"])
+    ke, cume = B0.rank_k([float(x) for x in S[:6]], float((S ** 2).sum()))
+    assert k is None and ke is None and 0.90 < cum[3] < 0.95
+    assert all(abs(c - ce) < 1e-3 for c, ce in zip(cum[:4], cume[:4]))
+    assert B0.rank_k(rec["svals"], sum(x * x for x in rec["svals"]))[0] == 4   # what the top-6 denominator would give
+    rec_exact = OTS._top(M, 0)                                       # the default big: exact SVD branch, same answer
+    assert calls == [1] and abs(rec_exact["energy"] - E) <= 1e-6 * E
+    assert B0.rank_k(rec_exact["svals"], rec_exact["energy"])[0] is None
+
+
+def test_b0_census_one_noise_dominated_member_is_n():
+    """Audit F4 (M1b, M10): the in-memory census with 11 clean rank-4 members and ONE member (d3) whose exact top-4 share
+    is 0.92 (a flat 8-value tail; top-6 share 0.94 < tau): d3 has k = None, so lowrank_k_worst is None (not the max of
+    the other members' k = 4) and the mode is N, with `each_member_low_rank` the only failing condition."""
+    base, comp, writers, R = lowrank_model()
+    s0 = B0.summarise(B0.census(base, comp, writers, D, dtype=torch.float32), base, writers,
+                      n_writers_expected=len(writers))
+    assert B0.mode_table(s0)[0] == "G-lowrank"                       # the clean block (control)
+    from tiny_llama import LOWRANK_A
+    g = torch.Generator().manual_seed(29)
+    Vf, _ = torch.linalg.qr(torch.randn(12, 12, generator=g))         # d3's right singular vectors (12 = d3's width)
+    Q, _ = torch.linalg.qr(torch.cat([R, torch.randn(D, 8, generator=g)], 1))     # Q[:, :4] = +-R, Q[:, 4:] _|_ R
+    a = torch.tensor(LOWRANK_A[:4])
+    clean = -0.3 * R @ torch.diag(a) @ Vf[:, :4].T                    # the shared-direction rank-4 part
+    t = (float(clean.pow(2).sum()) * 0.08 / 0.92 / 8) ** 0.5          # 8 equal tail values: exact top-4 share 0.92
+    tail = t * Q[:, 4:12] @ Vf[:, 4:12].T                             # orthogonal to the rank-4 part on both sides
+    comp["d3"] = base["d3"].float() + clean + tail
+    cen = B0.census(base, comp, writers, D, dtype=torch.float32)
+    s = B0.summarise(cen, base, writers, n_writers_expected=len(writers))
+    d3 = s["lowrank"]["d3"]
+    assert d3["k"] is None and 0.90 < d3["share_top4"] < 0.95, d3
+    assert all(v["k"] == 4 for n, v in s["lowrank"].items() if n != "d3")
+    assert s["lowrank_k_worst"] is None
+    T = cen["tensors"]["d3"]
+    assert abs(T["energy"] - float((comp["d3"] - base["d3"].float()).pow(2).sum())) < 1e-5 * T["energy"]
+    c = B0.g_lowrank_conditions(s)
+    assert [k for k, v in c.items() if not v] == ["each_member_low_rank"], c
+    assert B0.mode_table(s)[0] == "N"
 
 
 def test_rank_k_and_writer_layer():
@@ -540,7 +656,8 @@ def _pins_ok(M):
             "ots_repo": M.OTS_REPO, "ots_commit": M.OTS_REVISION_CANDIDATE or "c" * 40,
             "ots_shard_sha256": {"s": "2" * 64}, "chat_template_equals_candidate": True,
             "candidate_sha256": hashlib.sha256(cand).hexdigest(), "config_fixed_check": {"pass": True, "diffs": {}},
-            "special_tokens_check": {"pass": True, "diffs": {}}}
+            "special_tokens_check": {"pass": True, "diffs": {}}, "profile": M.NAME,
+            "ots_commit_equals_candidate": True}
 
 
 def test_require_pinned_refuses_recorded_failures():
@@ -559,6 +676,47 @@ def test_require_pinned_refuses_recorded_failures():
     if M.OTS_REVISION_CANDIDATE:
         with pytest.raises(PV.ProvenanceStop):
             PV.require_pinned(dict(good, ots_commit="d" * 40))
+
+
+F3_KEYS = ("profile", "base_repo", "ots_repo", "chat_template_equals_candidate", "candidate_sha256",
+           "config_fixed_check", "special_tokens_check", "ots_commit_equals_candidate")
+
+
+def test_require_pinned_requires_the_dc10_keys():
+    """Audit F3: for the C1 profile (Llama 3, PINS_DC10_REQUIRED) every DC10 key is REQUIRED with its value, not checked
+    only when present: a pins file with any of them missing (hand-edited, or written by the pre-DC10 script), with
+    another profile's name, or with a template sha other than the candidate file's is refused. The committed
+    pins/official_pins_llama3.json passes."""
+    if not getattr(LL, "PINS_DC10_REQUIRED", False):
+        pytest.skip("SKIPPED-WITH-REASON: the active profile does not require the DC10 keys (3.1, history)")
+    committed = json.loads(LL.PINS_FILE.read_text(encoding="utf-8"))
+    assert PV.require_pinned(committed) is committed                  # the committed file has every key (no invention)
+    assert all(k in committed for k in F3_KEYS)
+    good = _pins_ok(LL)
+    assert PV.require_pinned(good) is good
+    for k in F3_KEYS:                                                 # each key missing -> refused
+        with pytest.raises(PV.ProvenanceStop, match="DC10 keys missing"):
+            PV.require_pinned({kk: v for kk, v in good.items() if kk != k})
+    wrong = [{"profile": "llama31_8b"}, {"profile": None}, {"base_repo": "meta-llama/Llama-3.1-8B-Instruct"},
+             {"ots_repo": "mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated"},
+             {"chat_template_equals_candidate": False}, {"chat_template_equals_candidate": "true"},
+             {"chat_template_sha256": "e" * 64}, {"candidate_sha256": "0" * 64},
+             {"config_fixed_check": {"pass": False, "diffs": {"eos_token_id": {}}}}, {"config_fixed_check": {}},
+             {"special_tokens_check": {"pass": False, "diffs": {"<|eot_id|>": {}}}}, {"special_tokens_check": None},
+             {"ots_commit_equals_candidate": False}, {"ots_commit": "d" * 40}]
+    for bad in wrong:
+        with pytest.raises(PV.ProvenanceStop):
+            PV.require_pinned(dict(good, **bad))
+    for bad in wrong:                                                 # the committed file with one wrong value
+        with pytest.raises(PV.ProvenanceStop):
+            PV.require_pinned(dict(committed, **bad))
+    with pytest.raises(PV.ProvenanceStop):                            # a candidate file not the profile's sha
+        orig = LL.TEMPLATE_CANDIDATE_SHA256
+        try:
+            LL.TEMPLATE_CANDIDATE_SHA256 = "f" * 64
+            PV.require_pinned(good)
+        finally:
+            LL.TEMPLATE_CANDIDATE_SHA256 = orig
 
 
 def test_pins_file_is_per_profile():

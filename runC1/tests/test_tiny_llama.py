@@ -224,3 +224,21 @@ def test_e2e_analysis_refuses_provisional_power(e2e, tmp_path):
         pw, sha = power_file(tmp_path, e2e["out"], **kw)
         with pytest.raises(SystemExit):
             PA.analyse_c1(e2e["out"], tmp_path / "an4", e2e["items"], REPO / "runA2" / "excluded_pairs.json", pw, sha)
+
+
+def test_analyse_c1_refuses_an_unstamped_or_foreign_tree(tmp_path):
+    """Audit N7: `analyse_c1` called directly refuses a results tree without a profile stamp (no c1/state.json, or a
+    pre-DC10 state.json with steps and no 'profile') and a tree stamped with another Llama profile, as the CLI path
+    does (PodCtx -> stamp_profile). It refuses before reading anything else from the tree."""
+    import prereg_analysis_c1 as PA
+    from runc1 import REPO
+    from runc1.llama_profile import LL
+    other = "llama31_8b" if LL.NAME == "llama3_8b" else "llama3_8b"
+    for name, state in (("none", None), ("pre_dc10", {"steps/C1-P": ["provenance_disk"]}), ("other", {"profile": other})):
+        tree = tmp_path / name
+        (tree / "c1").mkdir(parents=True)
+        if state is not None:
+            (tree / "c1" / "state.json").write_text(json.dumps(state))
+        with pytest.raises(SystemExit, match="profile"):
+            PA.analyse_c1(tree, tmp_path / f"an_{name}", tmp_path / "items", REPO / "runA2" / "excluded_pairs.json",
+                          tmp_path / "power.json", "0" * 64)

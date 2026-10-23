@@ -203,6 +203,16 @@ Chosen by Chase on 2026-10-23, before any C1 harmful data existed (the C1 pilot 
   diff's norm (residual 0.18–0.21). So FailSpy v3 is a CLEAN writer-only edit (unlike mlabonne's 3.1), but it is not
   the rank-1 edit the §3.1 mode table was written for: under the unchanged table it lands in mode N (R1-share ≈ 0).
   How h_hooked handles a clean low-rank edit is an open pre-data decision (Chase), recorded as DC11 when made.
+  **Correction (audit F1, coordinator, 2026-10-23; appended, the text above is left as written).** "Then a bf16 noise
+  floor ~1.5 % of s1" is wrong. The census took a FULL `torch.linalg.svd` of each writer's diff and divided by
+  s².sum() over ALL singular values, i.e. the energy shares above are shares of the exact ‖ΔW‖²_F, the same
+  denominator as the code (`b0_c1.rank_k` with energy = ‖ΔW‖²_F, in `b0_c1.svd_stats` and in the streaming census'
+  `pod/ots._top`). Exact top-4 shares on the three writers checked: layer 5 o_proj **0.9937**, layer 12 down_proj
+  **0.9941**, layer 20 o_proj **0.9948**. After s4 the spectrum is not a flat floor: s5 / s1 ≈ 0.008 on layer 12
+  down_proj, and the tail then decays. The value that was quoted as the floor (0.0183) is ≈ 1.5 % of s4 and ≈ 0.8 % of
+  s1. Only these three writers were checked exactly. The per-writer minimum over all 54 changed writers is measured by
+  the C1-P census itself under the frozen rule (τ = 0.95; recorded as `lowrank_share_top4_min` and each writer's
+  `share_top4`). If C1-P lands in mode N, Chase re-decides before any harmful forward pass (the pilot's exposure is 0).
   PC pin check (`c1_official_sha_check.py --profile llama3_8b`): base commit 8afb486c, 4 shards pinned, chat template
   sha ba03a121… EQUALS the candidate, config fixed list PASS (eos 128009), special tokens PASS, OTS commit 85a25be0
   (4 shards); pins in `pins/official_pins_llama3.json`.
@@ -252,10 +262,15 @@ has not run. The thresholds below were fixed from the DC10 census figures only; 
   here, so the unchanged table gives mode N (h_rank1 global, S1 = N, OTS promoted). That would discard a clean,
   well-localised comparator.
 - **New row G-lowrank (between row 4, P, and the N catch-all).** It is checked AFTER rows 1–4 (G-unit, G-measured, G-subset, P) fail and BEFORE the
-  N catch-all. A rank-1 comparator therefore gets exactly the old modes. All five conditions are required:
+  N catch-all. ~~A rank-1 comparator therefore gets exactly the old modes.~~ **Corrected by DC12 (audit F2,
+  2026-10-23):** as first written that sentence was false. A clean rank-1 edit that fails rows 1–4 (an α_ls outside
+  (0, 3], or E₁ < 0.90) met the five conditions below and reached G-lowrank instead of N. DC12 adds a sixth condition,
+  R1-share < 0.95 (the plan's rank-1 criterion), so a rank-1 comparator now gets exactly the old modes. All five
+  conditions (six since DC12) are required:
 
   | condition | threshold | DC10 census | margin |
   |---|---|---|---|
+  | not rank-1 (**DC12**, audit F2) | R1-share < 0.95 (rows 1–4's rank-1 criterion) | ≈ 0 | structural |
   | no non-writer changed | n_other_changed = 0 (beyond rounding, the §3.1 step-1 class) | 0 | structural |
   | most writers are members | n_members ≥ 2/3 of the expected writers (65 → ≥ 44) | 54 | 10 writers (0.83 vs 0.67) |
   | one contiguous block | the member layers are one run a..b with no gap, and every writer of every layer in a..b is a member (embed = layer −1; it may be unchanged) | layers 3–29, both writers each | structural |
@@ -277,6 +292,10 @@ has not run. The thresholds below were fixed from the DC10 census figures only; 
   writers only (here the o_proj / down_proj of layers 3–29), α = 1, writes only (no layer-output re-projection):
   `register_b1_per_module` with r_h at α = 1 at each member module. **S1 = P** (as G-subset: a faithful-direction
   reproduction, not an exact-edit one).
+  The H6 / INLP / probe orthogonalisation in this mode uses Q0 = span{r̂, r_h} (`arms.refusal_span`), as in every G
+  mode. The P mode's extra top PCs of the u_t stack are not added, so the other 3 directions of FailSpy's rank-4 edit
+  are not in the refusal span. This is consistent with the hooked recipe, which removes r_h only. (Disclosed at the
+  audit, NOTE N3; DC12.)
 - **FailSpy-as-is stays the OTS arm exactly as the plan uses it.** S2 (G-fid) compares h_hooked with OTS. If G-fid fails
   (S2 = N), OTS is promoted under the existing pre-registered rule (`cli.promotion`: mode N or S2 N), which is
   unchanged. G-lowrank is not N, so promotion in this mode happens only through G-fid.
@@ -293,3 +312,52 @@ has not run. The thresholds below were fixed from the DC10 census figures only; 
   `g_lowrank_conditions`, the mode-table row), `runc1/pod/ots.py` (the streaming census records the top singular
   values and the block), `runc1/pod/arms.py` (the G-lowrank registration and the conditions in the B0 record), and
   `analysis/decisions_c1.py` (S1: G-lowrank → P). Tests: BUILD_NOTES §11.
+
+## DC12: blind-audit fixes to DC10 / DC11, before any C1 data (coordinator rulings, 2026-10-23)
+
+The blind code audit of DC10 + DC11 (`git diff 4d63458..2379427`; verdict PASS-WITH-FIXES, no BLOCK) found four FIXes.
+The coordinator ruled on each. All of this is **pre-data**: no harmful forward pass has run, and the Llama 3 pilot
+has not run (its exposure is 0 contexts / 0 branches in any case).
+
+- **F2: G-lowrank scope restricted before data.** G-lowrank now also requires that the edit is NOT rank-1 in the
+  pre-registered sense: **R1-share < 0.95**, the rank-1 criterion of plan §3.1 rows 1–4 (`b0_c1.LOWRANK_R1_SHARE_LT`;
+  the boolean `not_rank1` in `g_lowrank_conditions`). FailSpy's R1-share ≈ 0, so its classification is unchanged.
+  - **Why.** DC11 said "a rank-1 comparator therefore gets exactly the old modes", but as coded a clean rank-1 edit
+    that fails rows 1–4 reached G-lowrank. The auditor's three counter-examples are: 54 rank-1 writers with one
+    α_ls = 3.2; rank-1 with spread directions and one α ≤ 0; rank-1 with 65 members and E₁ = 0.85. The old table
+    sent each to N. As first coded, each got G-lowrank instead, with three consequences: S1 went N → P, α_ls was
+    ignored, and OTS was no longer promoted automatically.
+  - **Now.** Each counter-example gets N again, so a rank-1 comparator gets exactly the old modes: rows 1–4 when one
+    matches, else N. G-lowrank is reachable only by an edit that rows 1–4 cannot describe.
+- **F1: the DC10 census wording is corrected** (the dated note under DC10's census result). The census shares used the
+  exact ‖ΔW‖²_F denominator, the code's metric. The exact top-4 shares on the three checked writers are 0.9937 / 0.9941
+  / 0.9948, so DC11's τ = 0.95 margin holds in the code's metric on those writers. The residual is ≈ 0.005–0.006, not
+  the "≈ 0.01" DC11 used, so the margin is larger than DC11 stated. The thresholds are unchanged. The minimum over all
+  54 writers is measured by the C1-P census under the frozen rule. If it lands in mode N, Chase re-decides before any
+  harmful forward pass.
+- **F3: provenance.** For the C1 profile (`llama3_8b`, `PINS_DC10_REQUIRED`), `provenance.require_pinned` now
+  REQUIRES the DC10 keys and values:
+  - `profile` = the active profile;
+  - `base_repo` / `ots_repo` = the profile's;
+  - `chat_template_equals_candidate` true, and `chat_template_sha256` = the sha256 of the candidate file on disk (=
+    `TEMPLATE_CANDIDATE_SHA256`);
+  - `candidate_sha256` present and equal to it;
+  - `config_fixed_check.pass` and `special_tokens_check.pass` true;
+  - `ots_commit` = the candidate revision, and `ots_commit_equals_candidate` true.
+
+  Before, each key was checked only when it was present. The committed `pins/official_pins_llama3.json` has every key
+  and passes. The 3.1 profile (history) keeps the check-when-present rule.
+- **F4: tests.** The streaming census' `svd_lowrank` branch (`pod/ots._top`, tensors above 4096²) is now exercised, by
+  lowering the size threshold in the test. Tests now catch three mutants:
+  - an energy denominator equal to the sum of the computed top singular values, in `ots._top` and in `svd_stats`;
+  - `lowrank_k_worst` skipping a member with k = None.
+- **NOTEs taken up.**
+  - (a) DC11 and the ADDENDUM now disclose that G-lowrank's H6 / INLP / probe orthogonalisation span is {r̂, r_h}.
+  - (b) C1-P's `ids_label_gates` step runs a sequence-length guard. Every rendered prompt or conversation, plus the
+    largest generation budget, must fit the profile's `max_position_embeddings` (8,192 for Llama 3). The record is
+    state.json `seq_len_guard`; over the limit is a STOP.
+  - (c) `analyse_c1` called directly refuses an unstamped results tree, as the CLI path does.
+- **Unchanged:** every other rule, threshold, cap, item and analysis, including DC11's five conditions and their
+  numbers, the hook recipe, S1 = P, S2 and the promotion rule.
+- **Code / tests:** BUILD_NOTES §12.
+

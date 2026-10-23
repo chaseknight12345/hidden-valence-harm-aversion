@@ -404,7 +404,12 @@ def _fake_pins(d, ots):
             "shard_sha256": {p.name: PV.sha256_stream(p) for p in sorted(d.glob("*.safetensors"))},
             "ots_commit": LL.OTS_REVISION_CANDIDATE or "b" * 40,
             "ots_shard_sha256": {p.name: PV.sha256_stream(p) for p in sorted(ots.glob("*.safetensors"))},
-            "blob_oids": {n: PV.git_blob_oid(d / n) for n in ("tokenizer.json", "tokenizer_config.json")}}
+            "blob_oids": {n: PV.git_blob_oid(d / n) for n in ("tokenizer.json", "tokenizer_config.json")},
+            # the DC10 keys (audit F3: required for the Llama 3 profile), as the PC check writes them
+            "profile": LL.NAME, "base_repo": LL.BASE_REPO, "ots_repo": LL.OTS_REPO, "chat_template_equals_candidate": True,
+            "candidate_sha256": PV.sha256_stream(LL.TEMPLATE_CANDIDATE_FILE),
+            "config_fixed_check": {"pass": True, "diffs": {}}, "special_tokens_check": {"pass": True, "diffs": {}},
+            "ots_commit_equals_candidate": True}
 
 
 def test_pod_provenance_checks_ots_shards_files_and_pins_ids(tmp_path, llama_profile, monkeypatch):

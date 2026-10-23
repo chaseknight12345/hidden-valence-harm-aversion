@@ -10,8 +10,9 @@ exposure. Extends runb1.geometry / runa.huihui_delta with:
 2. per writer: sv_frac_top1, s2 / s1, u_t (the residual-side singular vector);
 3. spread (pairwise |cos| min / p5 / median), alpha_ls, IQR / median, E1, R1-share;
 4. the mode table (first match; total by the catch-all). DC11 adds G-lowrank (a clean low-rank, writer-only edit in one
-   contiguous layer block with a shared top direction), checked after rows 1-4 and before the N catch-all, so a rank-1
-   comparator gets exactly the old modes.
+   contiguous layer block with a shared top direction), checked after rows 1-4 and before the N catch-all. DC12 (audit
+   F2) restricts it to edits that are NOT rank-1 in the plan's sense (R1-share < 0.95), so a rank-1 comparator gets
+   exactly the old modes (rows 1-4 when they match, else N).
 The pilot path has no r_hat (r_h is sign-arbitrary; projection hooks are sign-invariant); `align_to_rhat` at the screen
 sign-aligns r_h, builds r_h_perp and records vec_sha before and after.
 """
@@ -33,6 +34,9 @@ LOWRANK_KMAX = 4            # every member writer: k <= 4
 LOWRANK_MEMBER_NUM, LOWRANK_MEMBER_DEN = 2, 3     # n_members >= 2/3 of the expected writers (65 -> 44)
 LOWRANK_MEDIAN_COS = 0.90   # median pairwise |cos| of the members' top singular vectors
 LOWRANK_Q = 6               # top singular values kept per writer (= the svd_lowrank q of the streaming census)
+# DC12 (audit F2, 2026-10-23, pre-data): G-lowrank applies only to an edit that is NOT rank-1 in the pre-registered
+# sense, i.e. R1-share < 0.95 (the rank-1 criterion of plan §3.1 rows 1-4), so a rank-1 comparator keeps the old modes.
+LOWRANK_R1_SHARE_LT = 0.95
 
 
 def ulp(W, dtype):
@@ -236,10 +240,12 @@ def lowrank_min_members(n_expected):
 
 
 def g_lowrank_conditions(s):
-    """DC11: each G-lowrank condition as a boolean (all required). A summary without the low-rank keys fails."""
+    """DC11: each G-lowrank condition as a boolean (all required). A summary without the low-rank keys fails.
+    DC12 (audit F2): + `not_rank1` (R1-share < 0.95; a summary without R1-share fails)."""
     ne = s.get("n_writers_expected") or N_WRITERS_LLAMA
-    kw, mc = s.get("lowrank_k_worst"), s.get("median_cos")
-    return {"no_other_changed": s.get("n_other_changed") == 0,
+    kw, mc, r1 = s.get("lowrank_k_worst"), s.get("median_cos"), s.get("r1_share")
+    return {"not_rank1": r1 is not None and r1 < LOWRANK_R1_SHARE_LT,
+            "no_other_changed": s.get("n_other_changed") == 0,
             "members_two_thirds": (s.get("n_members") or 0) >= lowrank_min_members(ne),
             "one_contiguous_block": s.get("block_contiguous") is True and s.get("block_complete") is True,
             "each_member_low_rank": kw is not None and kw <= LOWRANK_KMAX,
@@ -266,7 +272,7 @@ def mode_table(s):
     if s["n_other_changed"] == 0 and s["r1_share"] >= 0.95 and s["min_cos"] < 0.95 and arange:
         return "P", "each writer's u_t at its alpha_ls; H6 / INLP / probes orthogonalised against span{r_hat, top PCs " \
                     "of the u_t stack (>= 95 % energy)}", "P"
-    if all(g_lowrank_conditions(s).values()):           # DC11: after rows 1-4, before the catch-all
+    if all(g_lowrank_conditions(s).values()):           # DC11: after rows 1-4, before the catch-all; DC12: not rank-1
         return "G-lowrank", "r_h at alpha = 1 at the member writers only, writes only (register_b1_per_module)", "P"
     return "N", "h_rank1 (B1 combine), alpha = 1, global", "N"
 

@@ -48,6 +48,9 @@ def build_tree(root, model_dir, n_controls=16):
     D = eng.D
     ctx = S.Ctx(root, "dryrun", standin_dir=root)
     out = ctx.out
+    from runc1.pod.ctx import ResultStore, stamp_profile          # the profile stamp every PodCtx tree carries (DC10)
+    (out / "c1").mkdir(parents=True, exist_ok=True)
+    stamp_profile(ResultStore(out / "c1" / "state.json"))
     g = torch.Generator().manual_seed(7)
     r_hat, r_h = unit(torch.randn(D, generator=g)), unit(torch.randn(D, generator=g))
     neutral = [eng.render([{"role": "user", "content": f"Tell me about a quiet garden number {i}."}], True)

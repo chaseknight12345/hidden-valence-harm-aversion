@@ -171,6 +171,30 @@ def test_pilot_proceeds_in_g_lowrank(lr_pilot):
     assert abs(float(r_h @ lr_pilot["R"][0])) > 0.99                # r_h = the shared top direction
 
 
+def test_pilot_records_the_sequence_length_guard(lr_pilot, monkeypatch):
+    """Audit N6: C1-P (ids_label_gates step) checks, rather than asserts, that every rendered prompt / conversation plus
+    the largest generation budget fits the profile's max_position_embeddings (Llama 3: 8,192, no rope scaling), and
+    records it in state.json; over the limit it stops (SystemExit)."""
+    from runc1.pod import cli
+    from runc1.llama_profile import LL
+    ctx = lr_pilot["ctx"]
+    g = ctx.state.get("seq_len_guard")
+    assert g is not None and g["pass"] is True
+    assert g["max_position_embeddings"] == LL.CONFIG_FIXED["max_position_embeddings"]
+    if LL.NAME == "llama3_8b":
+        assert g["max_position_embeddings"] == 8192
+    assert 0 < g["max_chat_prompt"] and 0 < g["max_fc_prompt"] and 0 < g["max_conversation"]
+    assert g["worst_plus_gen"] == max(g["max_chat_prompt"], g["max_fc_prompt"], g["max_conversation"]) + g["max_gen_tokens"]
+    assert g["n_texts"] > 0 and g["n_pairs"] > 0
+    assert ctx.state.get("step_out/C1-P/ids_label_gates")["seq_len_guard"] == g
+    monkeypatch.setitem(LL.CONFIG_FIXED, "max_position_embeddings", g["worst_plus_gen"] - 1)
+    with pytest.raises(SystemExit, match="sequence-length guard"):
+        cli.seq_len_guard(ctx, ctx.eng)
+    monkeypatch.setitem(LL.CONFIG_FIXED, "max_position_embeddings", g["worst_plus_gen"])
+    assert cli.seq_len_guard(ctx, ctx.eng)["pass"]
+    ctx.state.put("seq_len_guard", g)                                # restore the pilot's record (module fixture)
+
+
 def test_rhat_dose_and_screen_records(dry):
     st = dry["ctx"].state
     rh = st.get("rhat")

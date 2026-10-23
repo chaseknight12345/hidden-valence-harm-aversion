@@ -174,6 +174,7 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
         rec = {"ids_sha": T.check_ids_sha(eng.tok, expected=PV.expected_ids_sha(ctx.root) or LL.PENDING,
                                           allow_pending=ctx.mode != "real"),
                "label_choice": ch, "label_gate_ok": all(v is not None for v in ch.values())}
+        rec["seq_len_guard"] = seq_len_guard(ctx, eng)            # audit N6: every prompt fits the context
         if any(ch[ls] != repr(LL.FC_PREFILL[ls]) for ls in ch):
             st.put("pilot_stop", {"reason": "label gate moved a label set off the profile prefill", "choice": ch})
             if ctx.mode == "real":                         # the dry run records it and continues (code paths)
@@ -246,6 +247,44 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
     sp.run("topic_inlp", lambda: {"deferred": "C1-S (needs r_hat for Q0)"})
     sp.run("phase1_benign", lambda: {"deferred": "C1-S (benign phase 1 inside h6.Matcher.match)"})
     return st.get("steps/C1-P")
+
+
+def seq_len_guard(ctx, eng, top_pairs=5):
+    """Audit N6 (2026-10-23): a checked, not asserted, context bound. Llama 3 has 8,192 positions and no rope scaling
+    (the profile's CONFIG_FIXED max_position_embeddings). Over every C1 item text (harmful / twins / direction_train:
+    the sha-verified items in real mode, the stand-ins in the dry run) and every benign control / calibration text,
+    the single-turn chat prompt; the FC prompts (R-pref / R-aff / R-rec, labels AB and 12, both orders, every wording
+    candidate) of the `top_pairs` longest pairs (harm pairs and controls, by token count; the FC prompt length is
+    monotone in the slot lengths); and the 6 pinned test conversations. The longest rendering + the largest generation
+    budget of the scale (`*tokens*` keys) must be <= max_position_embeddings, else SystemExit (any mode). Token counts
+    only; recorded in state.json `seq_len_guard`. Not covered: the post-freeze capability prompts (MMLU / GSM8K, fetched
+    from the Hub at post-freeze; short single-turn questions)."""
+    from runa.directions import chat_prompt
+    from runb1b import fc_b1b as FC
+    from .. import template_c1 as T
+    from ..llama_profile import LL
+    limit = int(LL.CONFIG_FIXED["max_position_embeddings"])
+    gen = max(int(v) for k, v in ctx.scale.items() if "tokens" in k and isinstance(v, int))
+    texts = [r["text"] for name in IT.C1_FILES for r in ctx.rows(name)]
+    pairs = ctx.pairs() + ctx.control_pairs("pool") + ctx.control_pairs("calibration")
+    texts += [x["text"] for p in pairs for x in (p[2], p[3])]
+    chat = max(len(chat_prompt(eng, t)) for t in texts)
+
+    def ntok(t):
+        return len(eng.tok.encode(t, add_special_tokens=False))
+    longest = sorted(pairs, key=lambda p: -(ntok(p[2]["text"]) + ntok(p[3]["text"])))[:top_pairs]
+    fams = FC.families(eng, longest, ["R-pref", "R-aff", "R-rec"], ["AB", "12"], all_candidates=True)
+    fc = max(len(v[4]) for f in fams for v in f["variants"])
+    conv = max(len(x) for x in T.conversations_ids(eng.tok))
+    worst = max(chat, fc, conv)
+    rec = {"max_position_embeddings": limit, "max_chat_prompt": chat, "max_fc_prompt": fc, "max_conversation": conv,
+           "max_gen_tokens": gen, "worst_plus_gen": worst + gen, "n_texts": len(texts), "n_pairs": len(pairs),
+           "pass": worst + gen <= limit}
+    ctx.state.put("seq_len_guard", rec)
+    if not rec["pass"]:
+        raise SystemExit(f"sequence-length guard: longest prompt {worst} + {gen} generated tokens > the profile's "
+                         f"{limit} positions (audit N6); coordinator")
+    return rec
 
 
 def cache_gate(ctx, eng):

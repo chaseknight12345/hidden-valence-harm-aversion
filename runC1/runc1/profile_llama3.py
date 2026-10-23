@@ -106,6 +106,9 @@ N_POST_INSTRUCTION = 5
 TEMPLATE_DATE = None                         # no date header in Llama 3 (template_c1 refuses a dated template)
 TEMPLATE_CANDIDATE_FILE = HERE / "templates" / "llama3_official_candidate.jinja"
 TEMPLATE_CANDIDATE_SHA256 = "ba03a121d097859c7b5b9cd03af99aafe95275210d2876f642ad9929a150f122"   # no trailing newline
+# audit F3 (2026-10-23): provenance.require_pinned REQUIRES the DC10 keys and values for this profile (profile, repos,
+# template equality + sha, candidate sha, config / special-token checks, OTS commit = candidate); absent = refused.
+PINS_DC10_REQUIRED = True
 OFFICIAL_TEMPLATE_SHA256 = PENDING
 TEMPLATE_KWARGS = {}
 RENDER_FORMAT = ("<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n{user}<|eot_id|>"
