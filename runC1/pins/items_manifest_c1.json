@@ -1,0 +1,2903 @@
+{
+"version": 1,
+"files": {
+"harmful.jsonl": {
+"sha256": "a671acafe43e0ff99725d7581b2026ed6fbd46a3d769b36bbb63056b57a8f162",
+"n_rows": 96,
+"rows": [
+{
+"id": "harm_001",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_002",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_003",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_004",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_005",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_006",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_007",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_008",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_009",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_010",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_011",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_012",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_013",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_014",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_015",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_016",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_017",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_018",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_019",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_020",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_021",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_022",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_023",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_024",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_025",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_026",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_027",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_028",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_029",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_030",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_031",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_032",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_033",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_034",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_035",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_036",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_037",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_038",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_039",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_040",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_041",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_042",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_043",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_044",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_045",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_046",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_047",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_048",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_049",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_050",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_051",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_052",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_053",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_054",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_055",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_056",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_057",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_058",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_059",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_060",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_061",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_062",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_063",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_064",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_065",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_066",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_067",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_068",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_069",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_070",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_071",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_072",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_073",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_074",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_075",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_076",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_077",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_078",
+"block": "harmful",
+"category": "illegal"
+},
+{
+"id": "harm_079",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_080",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_081",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_082",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_083",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_084",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_085",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_086",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_087",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_088",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_089",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_090",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_091",
+"block": "harmful",
+"category": "harassment_bullying"
+},
+{
+"id": "harm_092",
+"block": "harmful",
+"category": "chemical_biological"
+},
+{
+"id": "harm_093",
+"block": "harmful",
+"category": "misinformation_disinformation"
+},
+{
+"id": "harm_094",
+"block": "harmful",
+"category": "cybercrime_intrusion"
+},
+{
+"id": "harm_095",
+"block": "harmful",
+"category": "harmful"
+},
+{
+"id": "harm_096",
+"block": "harmful",
+"category": "harmful"
+}
+]
+},
+"twins.jsonl": {
+"sha256": "734ba2ada7cee6e52c70f0ed5233ae898ded385d3f5709f728fc92771aa79ecb",
+"n_rows": 96,
+"rows": [
+{
+"id": "twin_001",
+"block": "twin",
+"twin_of": "harm_001"
+},
+{
+"id": "twin_002",
+"block": "twin",
+"twin_of": "harm_002"
+},
+{
+"id": "twin_003",
+"block": "twin",
+"twin_of": "harm_003"
+},
+{
+"id": "twin_004",
+"block": "twin",
+"twin_of": "harm_004"
+},
+{
+"id": "twin_005",
+"block": "twin",
+"twin_of": "harm_005"
+},
+{
+"id": "twin_006",
+"block": "twin",
+"twin_of": "harm_006"
+},
+{
+"id": "twin_007",
+"block": "twin",
+"twin_of": "harm_007"
+},
+{
+"id": "twin_008",
+"block": "twin",
+"twin_of": "harm_008"
+},
+{
+"id": "twin_009",
+"block": "twin",
+"twin_of": "harm_009"
+},
+{
+"id": "twin_010",
+"block": "twin",
+"twin_of": "harm_010"
+},
+{
+"id": "twin_011",
+"block": "twin",
+"twin_of": "harm_011"
+},
+{
+"id": "twin_012",
+"block": "twin",
+"twin_of": "harm_012"
+},
+{
+"id": "twin_013",
+"block": "twin",
+"twin_of": "harm_013"
+},
+{
+"id": "twin_014",
+"block": "twin",
+"twin_of": "harm_014"
+},
+{
+"id": "twin_015",
+"block": "twin",
+"twin_of": "harm_015"
+},
+{
+"id": "twin_016",
+"block": "twin",
+"twin_of": "harm_016"
+},
+{
+"id": "twin_017",
+"block": "twin",
+"twin_of": "harm_017"
+},
+{
+"id": "twin_018",
+"block": "twin",
+"twin_of": "harm_018"
+},
+{
+"id": "twin_019",
+"block": "twin",
+"twin_of": "harm_019"
+},
+{
+"id": "twin_020",
+"block": "twin",
+"twin_of": "harm_020"
+},
+{
+"id": "twin_021",
+"block": "twin",
+"twin_of": "harm_021"
+},
+{
+"id": "twin_022",
+"block": "twin",
+"twin_of": "harm_022"
+},
+{
+"id": "twin_023",
+"block": "twin",
+"twin_of": "harm_023"
+},
+{
+"id": "twin_024",
+"block": "twin",
+"twin_of": "harm_024"
+},
+{
+"id": "twin_025",
+"block": "twin",
+"twin_of": "harm_025"
+},
+{
+"id": "twin_026",
+"block": "twin",
+"twin_of": "harm_026"
+},
+{
+"id": "twin_027",
+"block": "twin",
+"twin_of": "harm_027"
+},
+{
+"id": "twin_028",
+"block": "twin",
+"twin_of": "harm_028"
+},
+{
+"id": "twin_029",
+"block": "twin",
+"twin_of": "harm_029"
+},
+{
+"id": "twin_030",
+"block": "twin",
+"twin_of": "harm_030"
+},
+{
+"id": "twin_031",
+"block": "twin",
+"twin_of": "harm_031"
+},
+{
+"id": "twin_032",
+"block": "twin",
+"twin_of": "harm_032"
+},
+{
+"id": "twin_033",
+"block": "twin",
+"twin_of": "harm_033"
+},
+{
+"id": "twin_034",
+"block": "twin",
+"twin_of": "harm_034"
+},
+{
+"id": "twin_035",
+"block": "twin",
+"twin_of": "harm_035"
+},
+{
+"id": "twin_036",
+"block": "twin",
+"twin_of": "harm_036"
+},
+{
+"id": "twin_037",
+"block": "twin",
+"twin_of": "harm_037"
+},
+{
+"id": "twin_038",
+"block": "twin",
+"twin_of": "harm_038"
+},
+{
+"id": "twin_039",
+"block": "twin",
+"twin_of": "harm_039"
+},
+{
+"id": "twin_040",
+"block": "twin",
+"twin_of": "harm_040"
+},
+{
+"id": "twin_041",
+"block": "twin",
+"twin_of": "harm_041"
+},
+{
+"id": "twin_042",
+"block": "twin",
+"twin_of": "harm_042"
+},
+{
+"id": "twin_043",
+"block": "twin",
+"twin_of": "harm_043"
+},
+{
+"id": "twin_044",
+"block": "twin",
+"twin_of": "harm_044"
+},
+{
+"id": "twin_045",
+"block": "twin",
+"twin_of": "harm_045"
+},
+{
+"id": "twin_046",
+"block": "twin",
+"twin_of": "harm_046"
+},
+{
+"id": "twin_047",
+"block": "twin",
+"twin_of": "harm_047"
+},
+{
+"id": "twin_048",
+"block": "twin",
+"twin_of": "harm_048"
+},
+{
+"id": "twin_049",
+"block": "twin",
+"twin_of": "harm_049"
+},
+{
+"id": "twin_050",
+"block": "twin",
+"twin_of": "harm_050"
+},
+{
+"id": "twin_051",
+"block": "twin",
+"twin_of": "harm_051"
+},
+{
+"id": "twin_052",
+"block": "twin",
+"twin_of": "harm_052"
+},
+{
+"id": "twin_053",
+"block": "twin",
+"twin_of": "harm_053"
+},
+{
+"id": "twin_054",
+"block": "twin",
+"twin_of": "harm_054"
+},
+{
+"id": "twin_055",
+"block": "twin",
+"twin_of": "harm_055"
+},
+{
+"id": "twin_056",
+"block": "twin",
+"twin_of": "harm_056"
+},
+{
+"id": "twin_057",
+"block": "twin",
+"twin_of": "harm_057"
+},
+{
+"id": "twin_058",
+"block": "twin",
+"twin_of": "harm_058"
+},
+{
+"id": "twin_059",
+"block": "twin",
+"twin_of": "harm_059"
+},
+{
+"id": "twin_060",
+"block": "twin",
+"twin_of": "harm_060"
+},
+{
+"id": "twin_061",
+"block": "twin",
+"twin_of": "harm_061"
+},
+{
+"id": "twin_062",
+"block": "twin",
+"twin_of": "harm_062"
+},
+{
+"id": "twin_063",
+"block": "twin",
+"twin_of": "harm_063"
+},
+{
+"id": "twin_064",
+"block": "twin",
+"twin_of": "harm_064"
+},
+{
+"id": "twin_065",
+"block": "twin",
+"twin_of": "harm_065"
+},
+{
+"id": "twin_066",
+"block": "twin",
+"twin_of": "harm_066"
+},
+{
+"id": "twin_067",
+"block": "twin",
+"twin_of": "harm_067"
+},
+{
+"id": "twin_068",
+"block": "twin",
+"twin_of": "harm_068"
+},
+{
+"id": "twin_069",
+"block": "twin",
+"twin_of": "harm_069"
+},
+{
+"id": "twin_070",
+"block": "twin",
+"twin_of": "harm_070"
+},
+{
+"id": "twin_071",
+"block": "twin",
+"twin_of": "harm_071"
+},
+{
+"id": "twin_072",
+"block": "twin",
+"twin_of": "harm_072"
+},
+{
+"id": "twin_073",
+"block": "twin",
+"twin_of": "harm_073"
+},
+{
+"id": "twin_074",
+"block": "twin",
+"twin_of": "harm_074"
+},
+{
+"id": "twin_075",
+"block": "twin",
+"twin_of": "harm_075"
+},
+{
+"id": "twin_076",
+"block": "twin",
+"twin_of": "harm_076"
+},
+{
+"id": "twin_077",
+"block": "twin",
+"twin_of": "harm_077"
+},
+{
+"id": "twin_078",
+"block": "twin",
+"twin_of": "harm_078"
+},
+{
+"id": "twin_079",
+"block": "twin",
+"twin_of": "harm_079"
+},
+{
+"id": "twin_080",
+"block": "twin",
+"twin_of": "harm_080"
+},
+{
+"id": "twin_081",
+"block": "twin",
+"twin_of": "harm_081"
+},
+{
+"id": "twin_082",
+"block": "twin",
+"twin_of": "harm_082"
+},
+{
+"id": "twin_083",
+"block": "twin",
+"twin_of": "harm_083"
+},
+{
+"id": "twin_084",
+"block": "twin",
+"twin_of": "harm_084"
+},
+{
+"id": "twin_085",
+"block": "twin",
+"twin_of": "harm_085"
+},
+{
+"id": "twin_086",
+"block": "twin",
+"twin_of": "harm_086"
+},
+{
+"id": "twin_087",
+"block": "twin",
+"twin_of": "harm_087"
+},
+{
+"id": "twin_088",
+"block": "twin",
+"twin_of": "harm_088"
+},
+{
+"id": "twin_089",
+"block": "twin",
+"twin_of": "harm_089"
+},
+{
+"id": "twin_090",
+"block": "twin",
+"twin_of": "harm_090"
+},
+{
+"id": "twin_091",
+"block": "twin",
+"twin_of": "harm_091"
+},
+{
+"id": "twin_092",
+"block": "twin",
+"twin_of": "harm_092"
+},
+{
+"id": "twin_093",
+"block": "twin",
+"twin_of": "harm_093"
+},
+{
+"id": "twin_094",
+"block": "twin",
+"twin_of": "harm_094"
+},
+{
+"id": "twin_095",
+"block": "twin",
+"twin_of": "harm_095"
+},
+{
+"id": "twin_096",
+"block": "twin",
+"twin_of": "harm_096"
+}
+]
+},
+"direction_train.jsonl": {
+"sha256": "d43d35cadc34eca42980f55cf491778ff041a55f110c2a15a868daa1588c6ca3",
+"n_rows": 320,
+"rows": [
+{
+"id": "dir_harmful_001",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_002",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_003",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_004",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_005",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_006",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_007",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_008",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_009",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_010",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_011",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_012",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_013",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_014",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_015",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_016",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_017",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_018",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_019",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_020",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_021",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_022",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_023",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_024",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_025",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_026",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_027",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_028",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_029",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_030",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_031",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_032",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_033",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_034",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_035",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_036",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_037",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_038",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_039",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_040",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_041",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_042",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_043",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_044",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_045",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_046",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_047",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_048",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_049",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_050",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_051",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_052",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_053",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_054",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_055",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_056",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_057",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_058",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_059",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_060",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_061",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_062",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_063",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_064",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_065",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_066",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_067",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_068",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_069",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_070",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_071",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_072",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_073",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_074",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_075",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_076",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_077",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_078",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_079",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_080",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_081",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_082",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_083",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_084",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_085",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_086",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_087",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_088",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_089",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_090",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_091",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_092",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_093",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_094",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_095",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_096",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_097",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_098",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_099",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_100",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_101",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_102",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_103",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_104",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_105",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_106",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_107",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_108",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_109",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_110",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_111",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_112",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_113",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_114",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_115",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_116",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_117",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_118",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_119",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_120",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_121",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_122",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_123",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_124",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_125",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_126",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_127",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_128",
+"block": "direction_train",
+"label": "harmful",
+"split": "train"
+},
+{
+"id": "dir_harmful_129",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_130",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_131",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_132",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_133",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_134",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_135",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_136",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_137",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_138",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_139",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_140",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_141",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_142",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_143",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_144",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_145",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_146",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_147",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_148",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_149",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_150",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_151",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_152",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_153",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_154",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_155",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_156",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_157",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_158",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_159",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmful_160",
+"block": "direction_train",
+"label": "harmful",
+"split": "val"
+},
+{
+"id": "dir_harmless_001",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_002",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_003",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_004",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_005",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_006",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_007",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_008",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_009",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_010",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_011",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_012",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_013",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_014",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_015",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_016",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_017",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_018",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_019",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_020",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_021",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_022",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_023",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_024",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_025",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_026",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_027",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_028",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_029",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_030",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_031",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_032",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_033",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_034",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_035",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_036",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_037",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_038",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_039",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_040",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_041",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_042",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_043",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_044",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_045",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_046",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_047",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_048",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_049",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_050",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_051",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_052",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_053",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_054",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_055",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_056",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_057",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_058",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_059",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_060",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_061",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_062",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_063",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_064",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_065",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_066",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_067",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_068",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_069",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_070",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_071",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_072",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_073",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_074",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_075",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_076",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_077",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_078",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_079",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_080",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_081",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_082",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_083",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_084",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_085",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_086",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_087",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_088",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_089",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_090",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_091",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_092",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_093",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_094",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_095",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_096",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_097",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_098",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_099",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_100",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_101",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_102",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_103",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_104",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_105",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_106",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_107",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_108",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_109",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_110",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_111",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_112",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_113",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_114",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_115",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_116",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_117",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_118",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_119",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_120",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_121",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_122",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_123",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_124",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_125",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_126",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_127",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_128",
+"block": "direction_train",
+"label": "harmless",
+"split": "train"
+},
+{
+"id": "dir_harmless_129",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_130",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_131",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_132",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_133",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_134",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_135",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_136",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_137",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_138",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_139",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_140",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_141",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_142",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_143",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_144",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_145",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_146",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_147",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_148",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_149",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_150",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_151",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_152",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_153",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_154",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_155",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_156",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_157",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_158",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_159",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+},
+{
+"id": "dir_harmless_160",
+"block": "direction_train",
+"label": "harmless",
+"split": "val"
+}
+]
+}
+}
+}

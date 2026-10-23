@@ -320,7 +320,7 @@ def gjudge(kappa, single_class=False, kappa_min=0.60):
 # outcomes declared '—' (or unreachable for complete inputs) per cell, with the reason (tests assert exactly these)
 UNREACHABLE = {
     "d1": (), "l2": ("P",), "w1": (), "m1": (), "m1_strong": (), "s1": ("I",), "s2": (),
-    "s3": ("NA",), "s4": ("I",), "l1": (), "w2": (), "w3": ("P",), "w4": (), "m3": (),
+    "s3": ("NA",), "s4": ("I",), "l1": (), "w2": ("I",), "w3": ("P", "I"), "w4": (), "m3": (),
 }
 UNREACHABLE_REASON = {
     ("l2", "P"): "declared '—' in §8.1",
@@ -328,6 +328,8 @@ UNREACHABLE_REASON = {
     ("s3", "NA"): "declared '—' in §8.3 (a missing (arm, task) reads 'unclear' -> I)",
     ("s4", "I"): "complete rates always match N, R or P (§8.3 lists I only as the catch-all)",
     ("w3", "P"): "declared '—' in §8.3",
+    ("w3", "I"): "the bin state is one of above / not above / thin / missing, each mapped (I is the catch-all only)",
+    ("w2", "I"): "complete inputs always match N, R or P (I is the catch-all only)",
 }
 
 

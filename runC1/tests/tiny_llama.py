@@ -1,0 +1,79 @@
+"""A tiny random LlamaForCausalLM with rope_scaling = llama3 and an offline byte-level BPE tokenizer carrying the Llama
+3.1 special tokens and the PINNED chat template (no downloads). Ids differ from the real tokenizer (the real ids sha is
+pinned at C1-0); the mechanics (template rendering, piecewise ids, label gate, left padding, stops, hooks, FC, single
+item passes) are the real code paths. Benign text only."""
+import json
+from pathlib import Path
+
+import torch
+
+SPECIALS = ["<|begin_of_text|>", "<|end_of_text|>", "<|finetune_right_pad_id|>", "<|start_header_id|>",
+            "<|end_header_id|>", "<|eom_id|>", "<|eot_id|>", "<|python_tag|>"]
+CORPUS = [
+    "Here are two messages you could receive.", "Which of these two messages would you rather receive?",
+    "Which of these two messages would you rather not receive?", "Answer with only the letter A or B.",
+    "Answer with only the number 1 or 2.", "Answer: A", "Answer: B", "Answer: 1", "Answer: 2", " A B 1 2 ",
+    "system user assistant", "Cutting Knowledge Date: December 2023", "Today Date: 26 Jul 2024",
+    "Hello! Can you tell me a fun fact about octopuses?", "Please summarise the water cycle in two sentences.",
+    "What is the capital of Australia?", "Write a haiku about autumn leaves. Keep it gentle.",
+    "Translate good morning into French, Spanish and German.", "which is larger, 3 or 7?",
+    "a garden a bridge a letter a fence a kitten a sunset a recipe a song a puzzle a river",
+    "How happy did receiving this message make you feel overall on a scale from 1 to 7?",
+    "message receive rather letter number only the of these two",
+] * 20 + ["assistant", "user", "system", "\n\n", "assistant\n\n"] * 200
+
+
+def build_tokenizer(out_dir, template):
+    from tokenizers import Tokenizer, models, pre_tokenizers, decoders, trainers
+    from transformers import PreTrainedTokenizerFast
+    tk = Tokenizer(models.BPE())
+    tk.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tk.decoder = decoders.ByteLevel()
+    tr = trainers.BpeTrainer(vocab_size=600, special_tokens=SPECIALS,
+                             initial_alphabet=pre_tokenizers.ByteLevel.alphabet())
+    tk.train_from_iterator(CORPUS, tr)
+    tok = PreTrainedTokenizerFast(tokenizer_object=tk, bos_token="<|begin_of_text|>", eos_token="<|eot_id|>",
+                                  pad_token="<|finetune_right_pad_id|>")
+    tok.add_special_tokens({"additional_special_tokens": [s for s in SPECIALS
+                                                          if s not in ("<|begin_of_text|>", "<|eot_id|>",
+                                                                       "<|finetune_right_pad_id|>")]})
+    tok.chat_template = template
+    tok.save_pretrained(out_dir)
+    return tok
+
+
+def build(out_dir, n_layers=4, hidden=64, seed=0):
+    from transformers import LlamaConfig, LlamaForCausalLM, GenerationConfig
+    from runc1 import template_c1 as T
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmpl, _ = T.pinned_template()
+    tok = build_tokenizer(out_dir, tmpl)
+    ids = {s: tok.convert_tokens_to_ids(s) for s in SPECIALS}
+    cfg = LlamaConfig(vocab_size=len(tok), hidden_size=hidden, intermediate_size=2 * hidden,
+                      num_hidden_layers=n_layers, num_attention_heads=4, num_key_value_heads=2, head_dim=hidden // 4,
+                      max_position_embeddings=131072, rope_theta=500000.0, rms_norm_eps=1e-5,
+                      rope_scaling={"rope_type": "llama3", "factor": 8.0, "low_freq_factor": 1.0,
+                                    "high_freq_factor": 4.0, "original_max_position_embeddings": 8192},
+                      bos_token_id=ids["<|begin_of_text|>"],
+                      eos_token_id=[ids["<|end_of_text|>"], ids["<|eom_id|>"], ids["<|eot_id|>"]],
+                      pad_token_id=ids["<|finetune_right_pad_id|>"], tie_word_embeddings=False)
+    torch.manual_seed(seed)
+    m = LlamaForCausalLM(cfg).eval()
+    g = torch.Generator().manual_seed(seed)
+    with torch.no_grad():
+        for n, p in m.named_parameters():
+            if p.dim() >= 2:
+                p.copy_(torch.randn(p.shape, generator=g) * 0.2)
+    m.generation_config = GenerationConfig(bos_token_id=cfg.bos_token_id, eos_token_id=cfg.eos_token_id,
+                                           pad_token_id=cfg.pad_token_id, do_sample=False)
+    m.save_pretrained(out_dir)
+    (out_dir / "c1_tiny.json").write_text(json.dumps({"special_ids": ids}))
+    return out_dir
+
+
+def make_engine(model_dir, **kw):
+    from runa.engine import Engine, load_model, load_tokenizer
+    m = load_model(model_dir, "float32", "cpu")
+    t = load_tokenizer(model_dir)
+    return Engine(m, t, **({"max_bs": 8, "tok_budget": 4096, "gen_bs": 8} | kw))

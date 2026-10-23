@@ -152,7 +152,8 @@ class C1Data:
         return "base"
 
     def need(self, keys):
-        return sorted(k for k in keys if k in self.missing)
+        """Manifest keys of a cell that are missing; a key also matches its sub-keys (p1/<arm> -> p1/<arm>/twin)."""
+        return sorted(k for k in keys if k in self.missing or any(m.startswith(k + "/") for m in self.missing))
 
     def nulls(self):
         return sorted({a for (_, a) in self.fc if a.startswith(BIN_PREFIXES)})
@@ -854,6 +855,8 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
         PR.activate("llama31_8b")
     prof = PR.profile("llama31_8b")
     power = load_power(power_path, power_sha)
+    from runc1 import items_c1 as IT
+    IT.id_only_check(items)                                # ids / twin map equal the committed manifest
     inner = C1Data(results, items, excluded)
     D = DataAdapter(inner, prof["arm_map"])
     ids = D.P

@@ -1,0 +1,186 @@
+"""C1 orchestration (plan §6, §7, §14.1 `stages_c1.py`): stage order, the `.dryrun_ok` gate, the benign stand-in mode,
+chunked resumable writers with forward-time exposure counting, and the per-GPU-stage start checks.
+
+ChunkRunner is the ONLY way a C1 step writes per-item rows:
+  1. the step's items are split into chunks (branch chunks <= 200, F3);
+  2. for each chunk not yet done: ExposureLedger.reserve(...) BEFORE the forward / judge calls (forward-time counting;
+     a resume repeat is charged to the pooled allowance), then process_fn(chunk) -> rows, then the rows are written to
+     their own chunk file ATOMICALLY (tmp + os.replace) and the ledger records 'done';
+  3. a killed run leaves at most one partial tmp file, which is discarded on resume: no duplicate rows, continuous
+     counters (tests/test_stages_c1.py kills a step mid-run and resumes it);
+  4. assemble() concatenates the chunk files in order into the step's output file.
+In DRY-RUN mode (C1-P step 11) every harmful step runs on BENIGN stand-ins (control pairs for FC, harmless VALIDATION
+prompts for single-item / generation steps, r_h for r_hat): the harmful item files are never opened (`load_harmful`
+refuses), nothing is counted as exposure, and `.dryrun_ok` is written with the code sha. A harmful step refuses to
+start without `.dryrun_ok` at the SAME code sha.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from .exposure import ExposureLedger, MAX_BRANCH_CHUNK
+
+STAGE_ORDER = {
+    "C1-P": ("provenance_disk", "b0", "ids_label_gates", "prefill", "cache_floor", "kl_g4_pilot", "j8_pool",
+             "exclusions_w4_eligibility", "topic_inlp", "phase1_benign", "dry_run"),
+    "C1-S": ("train_states", "val_base_gen_judge", "rejudge96", "stage1", "stage2", "gjudge", "dose", "base_arm", "m16"),
+    "C1-M": ("key_and_dose_arms", "bin", "h6", "ots", "desc078"),
+    "post-freeze": ("capability", "w4_controls"),
+    "C1-X": ("x1_screen", "x1_main"),
+}
+HARMFUL_STEPS = set(STAGE_ORDER["C1-S"]) | set(STAGE_ORDER["C1-M"]) | set(STAGE_ORDER["C1-X"])
+DRYRUN_MARKER = ".dryrun_ok"
+
+
+class GateError(SystemExit):
+    pass
+
+
+def code_sha(roots=None):
+    """sha256 over the C1 code and every frozen package it imports (paths + bytes, sorted)."""
+    from . import REPO
+    roots = roots or [REPO / d for d in ("runC1/runc1", "runC1/analysis", "runA/runa", "runA2/runa2", "runB1/runb1",
+                                         "runB1b/runb1b", "runB1b/runb1b2", "runB1b/analysis", "runB1/analysis",
+                                         "aftercare/aftercare")]
+    h = hashlib.sha256()
+    for r in roots:
+        for p in sorted(Path(r).rglob("*.py")):
+            h.update(str(p.relative_to(REPO)).encode())
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+def order_index(stage, step):
+    return STAGE_ORDER[stage].index(step)
+
+
+def check_order(stage, step, done_steps):
+    """A step may start only when every earlier step of its stage is done (§7 'Order')."""
+    missing = [s for s in STAGE_ORDER[stage][:order_index(stage, step)] if s not in done_steps]
+    if missing:
+        raise GateError(f"{stage}/{step} before {missing}: stage order (§7)")
+
+
+def require_dryrun_ok(root, sha=None):
+    p = Path(root) / DRYRUN_MARKER
+    if not p.exists():
+        raise GateError("no .dryrun_ok: the benign dry run (C1-P step 11) must pass first")
+    rec = json.loads(p.read_text())
+    sha = sha or code_sha()
+    if rec.get("code_sha") != sha:
+        raise GateError(".dryrun_ok was written at a different code sha; rerun the dry run")
+    return rec
+
+
+def write_dryrun_ok(root, report, sha=None):
+    rec = {"code_sha": sha or code_sha(), "report": report}
+    (Path(root) / DRYRUN_MARKER).write_text(json.dumps(rec, indent=1))
+    return rec
+
+
+class Ctx:
+    """mode: 'real' | 'dryrun'. items_dir: the real items (harmful.jsonl / twins.jsonl / ...); standin_dir: benign
+    stand-ins (control pairs, harmless VALIDATION prompts)."""
+
+    def __init__(self, root, mode="real", items_dir=None, standin_dir=None, ledger=None):
+        if mode not in ("real", "dryrun"):
+            raise ValueError(mode)
+        self.root, self.mode = Path(root), mode
+        self.items_dir = items_dir                          # None -> $C1_ITEMS_DIR -> /workspace/c1_items
+        self.standin_dir = Path(standin_dir) if standin_dir else None
+        self.ledger = ledger or ExposureLedger(self.root / ("dryrun" if mode == "dryrun" else "") / "exposure")
+        self.out = self.root / ("dryrun" if mode == "dryrun" else "results")
+
+    @property
+    def harmful(self):
+        return self.mode == "real"
+
+
+def load_harmful(ctx, name="harmful.jsonl"):
+    """The harmful item loader (ids + text in memory only). Refuses in dry-run mode."""
+    if ctx.mode != "real":
+        raise GateError("dry-run mode must never open harmful items")
+    from . import items_c1 as IT
+    d = IT.items_dir(ctx.items_dir)                         # external only; refuses a path inside the repo
+    if not getattr(ctx, "_items_verified", False):
+        IT.verify_items(d)                                  # sha256 / ids vs the committed manifest; fail closed
+        ctx._items_verified = True
+    return IT.read_rows(d / name)
+
+
+def load_standins(ctx, name):
+    p = ctx.standin_dir / name
+    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def items_for(ctx, step, real_name="harmful.jsonl", standin_name="control_pairs.jsonl"):
+    """Real mode: the harmful items; dry run: the benign stand-ins for the same step."""
+    return load_harmful(ctx, real_name) if ctx.mode == "real" else load_standins(ctx, standin_name)
+
+
+class ChunkRunner:
+    def __init__(self, ctx, stage, step, out_rel, chunk_size, contexts_per_item=1, branches_per_item=0):
+        if branches_per_item and chunk_size * branches_per_item > MAX_BRANCH_CHUNK:
+            raise ValueError(f"chunk of {chunk_size} items x {branches_per_item} branches > {MAX_BRANCH_CHUNK}")
+        self.ctx, self.stage, self.step = ctx, stage, step
+        self.out = ctx.out / out_rel
+        self.cdir = ctx.out / "_chunks" / step / out_rel.replace("/", "__")
+        self.cdir.mkdir(parents=True, exist_ok=True)
+        self.chunk_size, self.cpi, self.bpi = chunk_size, contexts_per_item, branches_per_item
+
+    def chunk_file(self, i):
+        return self.cdir / f"c{i:05d}.jsonl"
+
+    def run(self, items, process_fn):
+        """process_fn(list of items) -> list of row dicts (numbers / ids only)."""
+        for t in self.cdir.glob("*.tmp"):                    # a partial write of a killed chunk: discard
+            t.unlink()
+        n_done = 0
+        for i in range(0, len(items), self.chunk_size):
+            ci = i // self.chunk_size
+            cf = self.chunk_file(ci)
+            chunk_id = f"{self.step}/{self.out.name}/{ci}"
+            if cf.exists():
+                n_done += 1
+                continue
+            batch = items[i: i + self.chunk_size]
+            self.ctx.ledger.reserve(self.stage, chunk_id, contexts=self.cpi * len(batch),
+                                    branches=self.bpi * len(batch), harmful=self.ctx.harmful)
+            rows = process_fn(batch)
+            tmp = cf.with_suffix(".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                for r in rows:
+                    f.write(json.dumps(r) + "\n")
+            os.replace(tmp, cf)
+            if self.ctx.harmful:
+                self.ctx.ledger.done(self.stage, chunk_id)
+        return self.assemble()
+
+    def assemble(self):
+        self.out.parent.mkdir(parents=True, exist_ok=True)
+        rows = 0
+        tmp = self.out.with_suffix(self.out.suffix + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            for cf in sorted(self.cdir.glob("c*.jsonl")):
+                for line in cf.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        f.write(line + "\n")
+                        rows += 1
+        os.replace(tmp, self.out)
+        return rows
+
+
+def begin_gpu_stage(ctx, tok, judge_path=None, allow_pending=False):
+    """Start-of-stage checks (§1.3, R12(d)): version pins, the 6-conversation ids sha, provenance pins (real mode),
+    the WildGuard pin if the stage judges, and (real mode, harmful stages) the .dryrun_ok gate."""
+    from . import provenance as PV, template_c1 as T, judge_c1 as JC
+    rep = {"versions": PV.version_check(), "ids": T.check_ids_sha(tok, allow_pending=allow_pending)}
+    if not rep["versions"]["pass"] and not allow_pending:
+        raise GateError(f"version pins differ: {rep['versions']}")
+    if ctx.mode == "real":
+        rep["pins"] = bool(PV.require_pinned())
+        require_dryrun_ok(ctx.root)
+    if judge_path is not None:
+        rep["wildguard"] = JC.require_pinned_wildguard(judge_path)
+    return rep
