@@ -10,6 +10,14 @@ export C1_ITEMS_DIR
 
 c1_die() { echo "C1 FATAL: $*" >&2; exit 1; }
 
+C1_MIN_GPU_GB="${C1_MIN_GPU_GB:-48}"             # audit B1: >= 48 GB (target RTX PRO 6000 96 GB / H100 80 GB)
+c1_gpu() {           # the card must have >= 48 GB (the CLI's memory preflight then checks the planned resident set)
+  command -v nvidia-smi >/dev/null || c1_die "no nvidia-smi: a GPU stage needs a CUDA card (>= ${C1_MIN_GPU_GB} GB)"
+  local mib; mib=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1 | tr -dc '0-9')
+  [ $(( ${mib:-0} * 1048576 / 1000000000 )) -ge $(( C1_MIN_GPU_GB - 2 )) ] || \
+    c1_die "GPU has ${mib} MiB (< ~${C1_MIN_GPU_GB} GB): use an RTX PRO 6000 (96 GB) or an H100 80 GB"
+}
+
 c1_disk() {          # >= 110 GB free on the work volume (C1-P step 1)
   mkdir -p "$C1_WORK"
   local free_gb; free_gb=$(df -BG --output=avail "$C1_WORK" | tail -1 | tr -dc '0-9')

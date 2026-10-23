@@ -8,6 +8,9 @@
 # the ids sha, .dryrun_ok for every harmful stage, the frozen power sha after the freeze, no exposure breach marker),
 # then execs `python -m runc1.pod.cli <stage>`: its harmful units are reserved in the exposure ledger at forward time
 # against the stage's planned cap and the signed caps.
+# GPU requirement (audit B1): >= 48 GB. The pod is an RTX PRO 6000 (96 GB) or an H100 80 GB. At most two big
+# models are resident together ({base, WildGuard} or {OTS, WildGuard}, ~39.1 GB with the fp32 head and a 6 GiB
+# margin); OTS and WildGuard load lazily; `python -m runc1.pod.cli` runs a memory preflight before any model loads.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/c1_lib.sh"
 CMD="${1:-}"; shift || true
@@ -29,6 +32,7 @@ esac
 c1_items                                         # every command: the private items present and sha-verified
 if [ -n "$STAGE" ]; then
   c1_disk
+  c1_gpu
   c1_check_code
   c1_ledger_ok
   [ -n "$WG" ] && c1_wildguard_pin "$WG"

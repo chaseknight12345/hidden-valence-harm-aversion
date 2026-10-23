@@ -575,3 +575,26 @@ def test_code_sha_covers_templates_pins_launchers_and_export():
                 "runB1b/launch/b1b2_safe_export.py", "runB1b/launch/b1b_safe_export.py",
                 "runB1/launch/b1_safe_export.py"):
         assert rel in got, rel
+
+
+def test_launcher_gpu_requirement(tmp_path):
+    """B1: the launcher refuses a card under ~48 GB (or no CUDA card) before anything runs."""
+    lib = RUNC1 / "launch" / "c1_lib.sh"
+
+    def run(mib):
+        b = tmp_path / f"bin{mib}"
+        b.mkdir()
+        if mib is not None:
+            f = b / "nvidia-smi"
+            f.write_text(f"#!/bin/sh\necho {mib}\n")
+            f.chmod(0o755)
+        env = dict(os.environ, PATH=f"{b}:/usr/bin:/bin", C1_WORK=str(tmp_path / "w"))
+        return subprocess.run(["bash", "-c", f"source {lib}; c1_gpu && echo GPU-OK"], capture_output=True,
+                              text=True, env=env, timeout=60)
+    assert "GPU-OK" in run(98_304).stdout                     # RTX PRO 6000
+    assert "GPU-OK" in run(81_559).stdout                     # H100 80 GB
+    assert "GPU-OK" in run(46_068).stdout                     # a 48 GB card (L40S / A40)
+    r = run(24_576)
+    assert r.returncode != 0 and "RTX PRO 6000" in r.stderr
+    r = run(None)
+    assert r.returncode != 0 and "nvidia-smi" in r.stderr

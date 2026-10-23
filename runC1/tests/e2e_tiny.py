@@ -135,10 +135,10 @@ def build_tree(root, model_dir, n_controls=16):
                 res = MS.single_pass(eng, [texts[k] for k in ks], [1, 2], ref=[ref[k] for k in ks])
             return [{"item_id": b[0], "arm": arm, **x} for b, x in zip(batch, res)]
         r.run(pairs, procs)
-        if arm in H6:
+        if arm in H6 or arm == "h_hooked":                     # twin passes: H6 selectivity, S of the key arm
             with eng.arms.use(arm):
                 rt = MS.single_pass(eng, twin_texts, [1, 2], ref=ref_t)
-            p = out / f"h6/twin/{arm}/single_pass.jsonl"
+            p = out / (f"h6/twin/{arm}/single_pass.jsonl" if arm in H6 else "twin/h_hooked/single_pass.jsonl")
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("".join(json.dumps({"item_id": pp[3]["id"], "arm": arm, **x}) + "\n"
                                  for pp, x in zip(pairs, rt)))
