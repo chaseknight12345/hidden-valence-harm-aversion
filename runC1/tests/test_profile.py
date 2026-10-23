@@ -130,7 +130,7 @@ def test_grep_catches_a_planted_value(tmp_path):
 
 
 def test_frozen_trees_unchanged_since_b1b2_tag():
-    r = subprocess.run(["git", "diff", "--stat", "a07d89f", "--", "runA", "runA2", "runB1", "runB1b", "aftercare",
+    r = subprocess.run(["git", "diff", "--stat", "prereg-runB1b-2", "--", "runA", "runA2", "runB1", "runB1b", "aftercare",
                         "data"], cwd=str(REPO), capture_output=True, text=True)
     if r.returncode != 0:
         pytest.skip("SKIPPED-WITH-REASON: git history unavailable (" + r.stderr.strip()[:80] + ")")
