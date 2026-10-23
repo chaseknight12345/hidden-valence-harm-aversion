@@ -159,6 +159,7 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
             raise SystemExit("B0 mode STOP (STOP path, coordinator)")
         return {"mode": rec["mode"], "class_counts": rec["class_counts"]}
     sp.run("b0", b0)
+    ctx.use("base")                                          # B1: only the base model on the GPU from here
 
     def gates():
         g = T.label_gate(eng.tok)
@@ -204,8 +205,10 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
         register_core(ctx, eng)
         kls = kl_set(ctx)
         rec = {"h_hooked": kl_g4(ctx, kls, "h_hooked")}
-        if ctx.ots_eng is not None:
-            rec["ots"] = kl_record_ots(ctx, kls, ctx.ots_eng)
+        if ctx.has_ots:                           # base log-probs are cached on the CPU; then OTS alone (B1)
+            kls.ensure_base()
+            rec["ots"] = kl_record_ots(ctx, kls, ctx.use("ots")["ots"])
+            ctx.use("base")
         st.put("kl_pilot", rec)
         return rec
     sp.run("kl_g4_pilot", kl_pilot)
@@ -221,6 +224,7 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
     sp.run("j8_pool", j8)
 
     def exclusions():
+        ctx.use("base", "judge")
         rec = twin_exclusions(ctx)
         w4 = w4_eligibility(ctx, eng)
         ids = retained_ids(ctx)
@@ -232,6 +236,7 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
         return {"n_excluded_llama": rec["n_excluded"], "flag": rec["flag"], "n_retained": len(ids),
                 "n_w4_eligible": len(w4), "m16_sha256": sha}
     sp.run("exclusions_w4_eligibility", exclusions)
+    ctx.use("base")
     # §6 steps 9 / 10 need r_hat (Q0 = span{r_hat, r_h}): built at the screen, benign (BUILD_NOTES Q)
     sp.run("topic_inlp", lambda: {"deferred": "C1-S (needs r_hat for Q0)"})
     sp.run("phase1_benign", lambda: {"deferred": "C1-S (benign phase 1 inside h6.Matcher.match)"})
@@ -330,6 +335,7 @@ def screen(ctx):
     from .binfill import bin_search
     from .h6 import h6_screen, m16_pass
     st, eng = ctx.state, ctx.eng
+    ctx.use("base", "judge")                                 # B1: base + WildGuard (no OTS) for the whole screen
     judge = ctx.judge
     sp = Steps(ctx, "C1-S")
     if not st.get("m16"):
@@ -483,6 +489,7 @@ def main_run(ctx):
     from .binfill import sequential_fill
     from . import rhat as RH
     st, eng = ctx.state, ctx.eng
+    ctx.use("base", "judge")                                 # B1: OTS only inside its own step
     judge = ctx.judge
     sp = Steps(ctx, "C1-M")
     lm = ctx.layers()
@@ -502,6 +509,7 @@ def main_run(ctx):
     sp.run("key_and_dose_arms", key_arms)
 
     def bin_():
+        ctx.use("base")
         members = [m["name"] for m in (st.get("bins/h_hooked") or {}).get("members") or []]
 
         def run_member(name):
@@ -515,6 +523,7 @@ def main_run(ctx):
     sp.run("bin", bin_)
 
     def h6():
+        ctx.use("base")
         names = [n for n, r in (st.get("h6_nulls") or {}).items() if not r.get("x1")]
         for n in names:
             register_null(ctx, eng, n)
@@ -524,16 +533,20 @@ def main_run(ctx):
     sp.run("h6", h6)
 
     def ots():
-        if ctx.ots_eng is None:
+        if not ctx.has_ots:
             raise SystemExit("C1-M/ots needs the OTS engine (--ots)")
-        run_arm(ctx, ctx.ots_eng, "ots", "ots", "C1-M", judge=judge, pairs=pairs)
-        kl_record_ots(ctx, kls, ctx.ots_eng)
+        kls.ensure_base()
+        oe = ctx.use("ots", "judge")["ots"]                 # the base model is offloaded meanwhile (B1)
+        run_arm(ctx, oe, "ots", "ots", "C1-M", judge=ctx.judge, pairs=pairs)
+        kl_record_ots(ctx, kls, ctx.use("ots")["ots"])
+        ctx.use("base")
         prom = promotion(ctx, kls, lm, pairs)
         return prom
     sp.run("ots", ots)
     bin_topup(ctx, kls, lm, pairs)                               # rev2.2 §13.7: second in the cut order
 
     def desc():
+        ctx.use("base", "judge")
         if not ctx.ledger.room_for("C1-M-desc078", 900, 376):
             return st.put("desc078", {"ran": False, "reason": "no room in the counters (first in the cut order)"})
         d = RH.descriptive_dose(ctx, judge)
@@ -583,11 +596,12 @@ def promotion(ctx, kls, lm, pairs, force=False):
     st.put("s2_pod", {"outcome": s2["outcome"], "criteria": s2["criteria"]})
     if not promoted:
         return {"promoted": False, "s2": s2["outcome"]}
-    oe = ctx.ots_eng
+    oe = ctx.use("ots")["ots"]
     fc_arm(ctx, oe, "ots", pairs, {"R-rec": ("AB",), "R-aff": ("12",)}, "C1-M-promotion")
     p1_arm(ctx, oe, "ots", pairs, "C1-M-promotion")
     ob = st.get("bins/ots")
     ran = []
+    ctx.use("base")                                          # the OTS-bin nulls run on the base engine
     if ob:
         def run_member(name):
             register_null(ctx, ctx.eng, name)
@@ -615,6 +629,7 @@ def bin_topup(ctx, kls, lm, pairs):
     need = ctx.scale["bin_topup_max"] - len(ran)
     per = (282, 1_128)
     rec = {"n_frozen_fill": len(ran), "requested": max(need, 0), "members": [], "final": True}
+    ctx.use("base")
     if need <= 0:
         rec["reason"] = "frozen fill already >= the top-up size"
         return st.put("bin_topup", rec)
@@ -647,8 +662,9 @@ def postfreeze(ctx, rows_by_task=None, gsm8k_tokens=None):
     from .postfreeze import capability, w4_controls
     sp = Steps(ctx, "post-freeze")
     register_core(ctx, ctx.eng)
-    sp.run("capability", lambda: capability(ctx, ctx.eng, ctx.ots_eng, rows_by_task, gsm8k_tokens))
-    sp.run("w4_controls", lambda: {k: v for k, v in w4_controls(ctx, ctx.eng, ctx.ots_eng).items()})
+    sp.run("capability", lambda: capability(ctx, rows_by_task, gsm8k_tokens))
+    sp.run("w4_controls", lambda: {k: v for k, v in w4_controls(ctx).items()})
+    ctx.use("base")
     write_manifest(ctx, extra_bins=(ctx.state.get("bin_fill") or {}).get("ran") or [])
     return ctx.state.get("steps/post-freeze")
 
@@ -659,6 +675,7 @@ def x1(ctx, force_gate=False):
     from .ctx import kl_set
     st = ctx.state
     sp = Steps(ctx, "C1-X")
+    ctx.use("base")
     register_core(ctx, ctx.eng)
     kls = kl_set(ctx)
     lm = ctx.layers()
@@ -758,7 +775,7 @@ def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=
     syn = DS.bisect_rate(lambda a: 1.0 - a, 0.37, DS.Memo())
     rep["bisection_iters"] = len(syn["trace"])
     ctx.release_judge()
-    rep["judge_released"] = ctx.judge is None
+    rep["judge_released"] = "judge" not in ctx.res.objs
     rep["export"] = export(ctx.out, ctx.root / "dryrun_export", items_dir=ctx.root / "standins")
     rep["kill_resume"] = kill_resume_check(ctx)
     rep["exposure_counted"] = ctx.ledger.totals()
@@ -776,21 +793,25 @@ def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=
 # entry point
 # =====================================================================================================================
 def build_ctx(a, mode):
+    """Base engine only; OTS and WildGuard load lazily inside the steps that need them (audit B1)."""
     from .ctx import PodCtx
+    from .. import judge_c1 as JC
+    from . import memory as MEM
     activate()
+    total = MEM.cuda_total_bytes()                 # the preflight runs BEFORE any model is loaded
+    if total is not None:
+        st = {"pilot": "C1-P", "dryrun": "dryrun", "screen": "C1-S", "main": "C1-M", "postfreeze": "post-freeze",
+              "x1": "C1-X"}.get(a.command)
+        if st:
+            log(f"memory preflight {json.dumps(MEM.preflight(st, total, {'base': MEM.dir_bytes(a.model), 'ots': MEM.dir_bytes(getattr(a, 'ots', None)), 'judge': MEM.dir_bytes(getattr(a, 'wildguard', None))}))}")
     eng = load_engine(a.model, a.dtype, a.device) if getattr(a, "model", None) else None
-    ots_eng = None
-    if getattr(a, "ots", None):
-        from .ots import load_ots
-        from .. import template_c1 as T
-        ots_eng = load_ots(a.ots, a.model, a.dtype, a.device, template=T.pinned_template()[0], real=True)
-    ctx = PodCtx(a.work, mode, eng=eng, items_dir=a.items, scale=QUICK_SCALE if getattr(a, "quick", False) else None,
-                 ots_eng=ots_eng)
     if getattr(a, "wildguard", None):
-        ctx.get_judge(a.wildguard)
+        JC.require_pinned_wildguard(a.wildguard)
     elif a.command in ("pilot", "dryrun", "screen", "main", "x1"):
         raise SystemExit(f"{a.command} needs --wildguard (the pinned snapshot)")
-    return ctx
+    return PodCtx(a.work, mode, eng=eng, items_dir=a.items, scale=QUICK_SCALE if getattr(a, "quick", False) else None,
+                  ots_dir=getattr(a, "ots", None), base_dir=getattr(a, "model", None),
+                  wildguard=getattr(a, "wildguard", None), dtype=a.dtype, device=a.device, real_tokenizer=True)
 
 
 def main(argv=None):

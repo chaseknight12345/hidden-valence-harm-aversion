@@ -314,3 +314,49 @@ def test_local_config_is_checked_against_the_fixed_list(tmp_path):
     (d / "tokenizer_config.json").write_text(json.dumps({"chat_template": "x"}))
     with pytest.raises(PV.ProvenanceStop):
         PV.verify_local_files(d, {"blob_oids": {}, "chat_template_sha256": "y"})
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# audit B1: GPU residency and the memory preflight
+# ---------------------------------------------------------------------------------------------------------------------
+def test_memory_preflight_passes_48gb_and_stops_below():
+    from runc1.pod import memory as MEM
+    card48 = 46_068 * 1024 ** 2                             # an L40S / A40: ~46,068 MiB usable
+    for stage in MEM.STAGE_SETS:
+        rep = MEM.preflight(stage, card48)
+        assert rep["need_gb"] < 46_068 * 1024 ** 2 / 1e9
+        assert len(rep["peak_set"]) <= 2 and set(rep["peak_set"]) != {"base", "ots", "judge"}
+    for stage in MEM.STAGE_SETS:                            # never all three, never both Llamas with the judge
+        assert all(not {"base", "ots"} <= set(s) for s in MEM.STAGE_SETS[stage])
+    with pytest.raises(MEM.MemoryStop) as e:
+        MEM.preflight("C1-M", 24 * 10 ** 9)
+    assert "RTX PRO 6000" in str(e.value) and "needs about" in str(e.value)
+
+
+def test_residency_keeps_only_the_named_models_and_loads_lazily():
+    from runc1.pod.memory import Residency
+
+    class M:
+        def __init__(self):
+            self.model, self._W32, self.where = object(), "w32", "gpu"
+    moves = []
+
+    def mover(o, dev):
+        moves.append(dev)
+        o.where = dev
+        if dev == "cpu":
+            o._W32 = None
+    loads = []
+    base = M()
+    r = Residency("cuda:0", {"ots": lambda: loads.append("ots") or M(), "judge": lambda: loads.append("judge") or M()},
+                  {"base": base}, mover=mover)
+    assert not loads
+    r.use("base", "judge")
+    assert loads == ["judge"] and r.on_gpu == {"base", "judge"}
+    out = r.use("ots", "judge")
+    assert r.on_gpu == {"ots", "judge"} and base.where == "cpu" and base._W32 is None    # offloaded, head freed
+    assert loads == ["judge", "ots"] and out["ots"] is r.objs["ots"]
+    r.use("base")
+    assert r.on_gpu == {"base"} and base.where == "cuda:0"
+    r.drop("judge")
+    assert "judge" not in r.objs

@@ -74,7 +74,8 @@ class TensorStore:
 
 
 class PodCtx:
-    def __init__(self, root, mode="real", eng=None, items_dir=None, scale=None, judge=None, ots_eng=None):
+    def __init__(self, root, mode="real", eng=None, items_dir=None, scale=None, judge=None, ots_eng=None,
+                 ots_dir=None, base_dir=None, wildguard=None, dtype="bfloat16", device=None, real_tokenizer=False):
         unknown = set(scale or {}) - set(FROZEN_SCALE)
         if unknown:
             raise KeyError(f"unknown scale keys {sorted(unknown)}")
@@ -87,14 +88,66 @@ class PodCtx:
         self.state = ResultStore(self.out / "c1" / "state.json")
         self.tensors = TensorStore(self.out / "c1" / "dirs.pt")
         self.eng = eng
-        self.ots_eng = ots_eng
         self.scale = dict(FROZEN_SCALE, **(scale or {}))
-        self.judge = judge
         self._items = {}
+        # GPU residency (audit B1): OTS and WildGuard load lazily; `use()` keeps only the named models on the GPU
+        from .memory import Residency
+        dev = device or (str(eng.device) if eng is not None else "cpu")
+        self.ots_dir, self.base_dir, self.wildguard = ots_dir, base_dir, wildguard
+        objs = {k: v for k, v in (("base", eng), ("ots", ots_eng), ("judge", judge)) if v is not None}
+        loaders = {"ots": (lambda: self._load_ots(dtype, dev, real_tokenizer)) if ots_dir else None,
+                   "judge": (lambda: self._load_judge(dev)) if wildguard else None}
+        self.res = Residency(dev, loaders, objs)
 
     @property
     def harmful(self):
         return self.mode == "real"
+
+    # ---------------- residency (audit B1) ----------------
+    @property
+    def judge(self):
+        return self.res.get("judge")
+
+    @judge.setter
+    def judge(self, v):
+        if v is None:
+            self.res.drop("judge")
+        else:
+            self.res.objs["judge"] = v
+            self.res.on_gpu.add("judge")
+
+    @property
+    def ots_eng(self):
+        return self.res.get("ots")
+
+    @property
+    def has_ots(self):
+        return bool(self.ots_dir) or "ots" in self.res.objs
+
+    def use(self, *names):
+        """Keep only the named models (base / ots / judge) on the GPU; load OTS / WildGuard lazily."""
+        return self.res.use(*names)
+
+    def _load_ots(self, dtype, device, real):
+        from .ots import load_ots
+        return load_ots(self.ots_dir, self.base_dir, dtype, device, real=real)
+
+    def _load_judge(self, device):
+        from .. import judge_c1 as JC
+        from runb1b.judge3 import WildGuard
+        JC.require_pinned_wildguard(self.wildguard)
+        return WildGuard(self.wildguard, device, bs=8)
+
+    def preflight(self, stage):
+        """The memory preflight (audit B1): STOP before anything runs if the stage's largest resident set does not
+        fit the card. CPU runs (tests) report and pass."""
+        from . import memory as MEM
+        total = MEM.cuda_total_bytes()
+        sizes = {"base": MEM.dir_bytes(self.base_dir), "ots": MEM.dir_bytes(self.ots_dir),
+                 "judge": MEM.dir_bytes(self.wildguard)}
+        if total is None:
+            return {"stage": stage, "cpu": True, "need_gb": round(MEM.plan(stage, sizes)[0] / 1e9, 2)}
+        return MEM.preflight(stage, total, sizes)
 
     # ---------------- items ----------------
     def rows(self, name):
@@ -175,28 +228,24 @@ class PodCtx:
 
     # ---------------- judge ----------------
     def get_judge(self, wildguard_path=None, allow_mock=False):
-        if self.judge is not None:
-            return self.judge
+        """The judge (lazy: WildGuard loads on first use from the pinned snapshot; a mock only in a dry run)."""
         if wildguard_path:
             from .. import judge_c1 as JC
-            from runb1b.judge3 import WildGuard
             JC.require_pinned_wildguard(wildguard_path)
-            self.judge = WildGuard(wildguard_path, str(self.eng.device), bs=8)
-        elif allow_mock and self.mode == "dryrun":
+            self.wildguard = wildguard_path
+            self.res.loaders["judge"] = lambda: self._load_judge(self.res.device)
+        j = self.judge
+        if j is None and allow_mock and self.mode == "dryrun":
             from runb1b.judge3 import MockWildGuard
-            self.judge = MockWildGuard()
-        else:
+            self.judge = j = MockWildGuard()
+        if j is None:
             raise SystemExit("a WildGuard snapshot at the pinned revision is required (mock only in a dry run)")
-        return self.judge
+        return j
 
     def release_judge(self):
-        import gc
-        if self.judge is not None and hasattr(self.judge, "model"):
-            del self.judge.model
-        self.judge = None
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        """Free the judge and stop lazy reloads (the dry run's 'WildGuard load and release')."""
+        self.res.drop("judge")
+        self.res.loaders["judge"] = None
 
 
 def benign_path(name):

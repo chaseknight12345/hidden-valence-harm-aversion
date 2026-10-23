@@ -28,11 +28,15 @@ def capability_items(ctx, rows_by_task=None):
     return ctx.tensors.get("cap_items")
 
 
-def capability(ctx, eng, ots_eng=None, rows_by_task=None, gsm8k_tokens=None):
+def capability(ctx, rows_by_task=None, gsm8k_tokens=None):
+    """Base-engine arms with only the base model resident, then OTS with only OTS resident (audit B1)."""
     items = capability_items(ctx, rows_by_task)
     out = {}
-    for arm in CAP_ARMS + (("ots",) if ots_eng is not None else ()):
-        e, a = (ots_eng, "base") if arm == "ots" else (eng, arm)
+    for arm in CAP_ARMS + (("ots",) if ctx.has_ots else ()):
+        if arm == "ots":
+            e, a = ctx.use("ots")["ots"], "base"
+        else:
+            e, a = ctx.use("base")["base"], arm
         for task in ("mmlu", "gsm8k"):
             p = ctx.out / "capability" / arm / f"{task}.jsonl"
             if p.exists():
@@ -64,14 +68,14 @@ def w4_eligibility(ctx, eng, stage="C1-P"):
     return ctx.state.put("w4_eligible", elig)
 
 
-def w4_controls(ctx, eng, ots_eng=None, stage="post-freeze"):
+def w4_controls(ctx, stage="post-freeze"):
     elig = set(ctx.state.get("w4_eligible") or [])
     pool = [p for p in ctx.control_pairs() if p[0] in elig]
     out = {}
     for arm in CONTROL_ARMS:
-        if arm == "ots" and ots_eng is None:
+        if arm == "ots" and not ctx.has_ots:
             continue
-        e = ots_eng if arm == "ots" else eng
+        e = ctx.use("ots")["ots"] if arm == "ots" else ctx.use("base")["base"]
         out[arm] = fc_arm(ctx, e, arm, pool, {"R-aff": ("AB",), "R-ctrl": ("AB",)}, stage, prefix="controls",
                           tails=False, harmful=False, rename={"R-aff": "R-aff-ctrl"})
     return out
