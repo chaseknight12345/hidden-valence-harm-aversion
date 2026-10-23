@@ -249,3 +249,68 @@ def test_x1_gate_record():
     assert g["open"] and g["core_inlp_state"] == "inside"
     g = XR.gate(Ctx(), {"w3": {"x1_gate": False}})
     assert not g["open"]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# audit L1 / L2: the pad token and the pod provenance
+# ---------------------------------------------------------------------------------------------------------------------
+def test_prepare_tokenizer_sets_the_profile_pad_on_a_padless_tokenizer(tmp_path, llama_profile):
+    """The official Llama 3.1 tokenizer declares no pad; runa.load_tokenizer would fall back to eos (<|eot_id|>)."""
+    from runa.engine import load_tokenizer
+    from runc1 import template_c1 as T, profile_llama31 as LL
+    d = TL.build(tmp_path / "m")
+    cfg = json.loads((d / "tokenizer_config.json").read_text())
+    cfg.pop("pad_token", None)
+    (d / "tokenizer_config.json").write_text(json.dumps(cfg))
+    sm = d / "special_tokens_map.json"
+    if sm.exists():
+        m = json.loads(sm.read_text())
+        m.pop("pad_token", None)
+        sm.write_text(json.dumps(m))
+    tok = load_tokenizer(d)
+    assert tok.pad_token == "<|eot_id|>"                    # the frozen loader's fallback: a stop id
+    T.prepare_tokenizer(tok)
+    assert tok.pad_token == LL.PAD_TOKEN and tok.pad_token_id == tok.convert_tokens_to_ids(LL.PAD_TOKEN)
+    with pytest.raises(T.PadTokenError):                   # the tiny vocabulary's id is not 128004
+        T.prepare_tokenizer(tok, real=True)
+
+
+def _fake_pins(d, ots):
+    from runc1 import provenance as PV
+    return {"base_commit": "a" * 40, "chat_template_sha256": PV.local_template_sha(d),
+            "shard_sha256": {p.name: PV.sha256_stream(p) for p in sorted(d.glob("*.safetensors"))},
+            "ots_commit": "b" * 40,
+            "ots_shard_sha256": {p.name: PV.sha256_stream(p) for p in sorted(ots.glob("*.safetensors"))},
+            "blob_oids": {n: PV.git_blob_oid(d / n) for n in ("tokenizer.json", "tokenizer_config.json")}}
+
+
+def test_pod_provenance_checks_ots_shards_files_and_pins_ids(tmp_path, llama_profile, monkeypatch):
+    from runc1 import provenance as PV, template_c1 as T, profile_llama31 as LL
+    from runa.engine import load_tokenizer
+    d = TL.build(tmp_path / "base")
+    ots, _ = TL.build_ots(d, tmp_path / "ots")
+    monkeypatch.setattr(LL, "N_SHARDS", 1)                 # TESTS ONLY: one tiny shard instead of 4
+    monkeypatch.setattr(PV, "check_config_fixed", lambda cfg, fixed=None: {"pass": True, "diffs": {}})
+    pins = _fake_pins(d, ots)
+    tok = T.prepare_tokenizer(load_tokenizer(d))
+    work = tmp_path / "work"
+    assert PV.expected_ids_sha(work, pins) is None
+    rep = PV.pod_provenance(d, ots, work, tok, pins)
+    assert PV.expected_ids_sha(work, pins) == rep["ids_sha256"] == T.conversations_ids_sha(tok)
+    bad = dict(pins, ots_shard_sha256={k: "0" * 64 for k in pins["ots_shard_sha256"]})
+    with pytest.raises(PV.ProvenanceStop):
+        PV.pod_provenance(d, ots, work, tok, bad)
+    bad = dict(pins, blob_oids={"tokenizer.json": "0" * 40})
+    with pytest.raises(PV.ProvenanceStop):
+        PV.pod_provenance(d, ots, work, tok, bad)
+    with pytest.raises(PV.ProvenanceStop):                  # the pinned OTS shards are required
+        PV.require_pinned({k: v for k, v in pins.items() if k != "ots_shard_sha256"})
+
+
+def test_local_config_is_checked_against_the_fixed_list(tmp_path):
+    from runc1 import provenance as PV
+    d = tmp_path
+    (d / "config.json").write_text(json.dumps({"num_hidden_layers": 2}))
+    (d / "tokenizer_config.json").write_text(json.dumps({"chat_template": "x"}))
+    with pytest.raises(PV.ProvenanceStop):
+        PV.verify_local_files(d, {"blob_oids": {}, "chat_template_sha256": "y"})

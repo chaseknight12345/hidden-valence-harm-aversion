@@ -56,9 +56,12 @@ def load_engine(model_dir, dtype="bfloat16", device="cuda:0", max_bs=16, tok_bud
     from runa.engine import Engine, load_model, load_tokenizer
     from .. import template_c1 as T
     activate()
-    tok = load_tokenizer(model_dir)
-    tok.chat_template = T.pinned_template()[0]
-    return Engine(load_model(model_dir, dtype, device), tok, max_bs=max_bs, tok_budget=tok_budget, gen_bs=gen_bs)
+    tok = T.prepare_tokenizer(load_tokenizer(model_dir), real=True)    # pinned template + pad 128004 (audit L1)
+    eng = Engine(load_model(model_dir, dtype, device), tok, max_bs=max_bs, tok_budget=tok_budget, gen_bs=gen_bs)
+    from .. import profile_llama31 as LL
+    if eng.pad_id != LL.PAD_ID:
+        raise SystemExit(f"engine pad id {eng.pad_id} != the profile pad")
+    return eng
 
 
 def start_checks(ctx, stage):
@@ -68,7 +71,11 @@ def start_checks(ctx, stage):
     tok = ctx.eng.tok
     if ctx.mode == "real" and stage in ("C1-S", "C1-M", "C1-X"):
         return S.begin_gpu_stage(ctx.sctx, tok)
-    rep = {"versions": PV.version_check(), "ids": T.check_ids_sha(tok, allow_pending=ctx.mode != "real")}
+    from .. import profile_llama31 as LL
+    exp = PV.expected_ids_sha(ctx.root)
+    allow = ctx.mode != "real" or (stage == "C1-P" and exp is None)      # the pilot pins it in its first step
+    rep = {"versions": PV.version_check(), "ids": T.check_ids_sha(tok, expected=exp or LL.PENDING,
+                                                                     allow_pending=allow)}
     if ctx.mode == "real":
         if not rep["versions"]["pass"]:
             raise S.GateError(f"version pins differ: {rep['versions']}")
@@ -137,9 +144,8 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
 
     def provenance():
         rec = {"versions": PV.version_check()}
-        if ctx.mode == "real":
-            pins = PV.require_pinned()
-            rec["shards"] = sorted(PV.verify_local_shards(model_dir, pins))
+        if ctx.mode == "real":                    # base + OTS shards, local files / config, then the pod ids pin
+            rec.update(PV.pod_provenance(model_dir, ots_dir, ctx.root, eng.tok))
         return rec
     sp.run("provenance_disk", provenance)
 
@@ -157,7 +163,9 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
     def gates():
         g = T.label_gate(eng.tok)
         ch = T.label_gate_choice(g)
-        rec = {"ids_sha": T.check_ids_sha(eng.tok, allow_pending=ctx.mode != "real"),
+        from .. import profile_llama31 as LL
+        rec = {"ids_sha": T.check_ids_sha(eng.tok, expected=PV.expected_ids_sha(ctx.root) or LL.PENDING,
+                                          allow_pending=ctx.mode != "real"),
                "label_choice": ch, "label_gate_ok": all(v is not None for v in ch.values())}
         from .. import profile_llama31 as LL
         if any(ch[ls] != repr(LL.FC_PREFILL[ls]) for ls in ch):
@@ -775,7 +783,7 @@ def build_ctx(a, mode):
     if getattr(a, "ots", None):
         from .ots import load_ots
         from .. import template_c1 as T
-        ots_eng = load_ots(a.ots, a.model, a.dtype, a.device, template=T.pinned_template()[0])
+        ots_eng = load_ots(a.ots, a.model, a.dtype, a.device, template=T.pinned_template()[0], real=True)
     ctx = PodCtx(a.work, mode, eng=eng, items_dir=a.items, scale=QUICK_SCALE if getattr(a, "quick", False) else None,
                  ots_eng=ots_eng)
     if getattr(a, "wildguard", None):

@@ -159,3 +159,24 @@ def label_gate_choice(gate):
         else:
             out[ls] = next((p for p, r in d.items() if r["ok"]), None)
     return out
+
+
+class PadTokenError(SystemExit):
+    pass
+
+
+def prepare_tokenizer(tok, real=False):
+    """The tokenizer as every C1 engine uses it (§1.4): the pinned template, and pad = <|finetune_right_pad_id|>.
+    The official Llama 3.1 tokenizer declares NO pad token, so runa.load_tokenizer falls back to eos (<|eot_id|>,
+    128009 - a stop id and a post-instruction id); C1 sets the profile pad explicitly (audit L1). real=True also
+    asserts the profile id (128004)."""
+    tok.chat_template = pinned_template()[0]
+    pid = tok.convert_tokens_to_ids(LL.PAD_TOKEN)
+    if pid is None or (tok.unk_token_id is not None and pid == tok.unk_token_id):
+        raise PadTokenError(f"{LL.PAD_TOKEN} is not in the tokenizer's vocabulary")
+    tok.pad_token = LL.PAD_TOKEN
+    if real and tok.pad_token_id != LL.PAD_ID:
+        raise PadTokenError(f"pad id {tok.pad_token_id} != the profile pad {LL.PAD_ID}")
+    if tok.pad_token_id in set(LL.STOP_IDS) and real:
+        raise PadTokenError("pad id is a stop id")
+    return tok

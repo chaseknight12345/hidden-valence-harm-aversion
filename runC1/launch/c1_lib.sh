@@ -44,14 +44,16 @@ import runc1
 from runc1 import profiles as P, stages_c1 as S, provenance as PV, template_c1 as T
 P.activate("llama31_8b")
 from runa.engine import load_tokenizer
-from runc1 import template_c1
-tok = load_tokenizer("$model_dir")
-tmpl, info = template_c1.pinned_template()
-tok.chat_template = tmpl
+from runc1 import profile_llama31 as LL
+tok = T.prepare_tokenizer(load_tokenizer("$model_dir"), real=True)   # pinned template + pad <|finetune_right_pad_id|>
 v = PV.version_check()
 assert v["pass"], v
 pins = PV.require_pinned()
-assert T.check_ids_sha(tok, expected=pins["ids_sha256"])
+exp = PV.expected_ids_sha("$C1_WORK")         # official pin, else the pod pin written by C1-P step 1
+if exp is None:
+    assert "$stage" == "C1-P", "ids sha not yet pinned on this pod: run the pilot first"
+else:
+    assert T.check_ids_sha(tok, expected=exp)
 if "$stage" not in ("C1-P", "dryrun", "post-freeze"):
     S.require_dryrun_ok("$C1_WORK")              # the benign dry run passed at THIS code sha
 print("stage checks ok:", "$stage")

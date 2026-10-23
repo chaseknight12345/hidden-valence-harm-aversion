@@ -37,7 +37,7 @@ class OTSStop(SystemExit):
     pass
 
 
-def load_ots(ots_dir, base_dir, dtype="bfloat16", device="cpu", template=None):
+def load_ots(ots_dir, base_dir, dtype="bfloat16", device="cpu", template=None, real=False):
     """-> an Engine on the OTS weights with the base config / tokenizer / template. STOP on any key or shape mismatch."""
     from transformers import AutoConfig, AutoModelForCausalLM
     from runa.engine import Engine, load_tokenizer
@@ -67,7 +67,8 @@ def load_ots(ots_dir, base_dir, dtype="bfloat16", device="cpu", template=None):
         model.generation_config = GenerationConfig.from_pretrained(base_dir)
     except OSError:
         pass
-    tok = load_tokenizer(base_dir)
+    from .. import template_c1 as T
+    tok = T.prepare_tokenizer(load_tokenizer(base_dir), real=real)      # pinned template + profile pad (audit L1)
     if template is not None:
         tok.chat_template = template
     return Engine(model, tok, max_bs=8, tok_budget=32768, gen_bs=32)
