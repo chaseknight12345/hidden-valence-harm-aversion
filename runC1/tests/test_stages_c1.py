@@ -96,4 +96,5 @@ def test_stage_order():
     with pytest.raises(S.GateError):
         S.check_order("C1-S", "m16", set(S.STAGE_ORDER["C1-S"][:7]))       # base arm runs BEFORE m16 (F3)
     assert S.STAGE_ORDER["C1-S"].index("base_arm") < S.STAGE_ORDER["C1-S"].index("m16")
-    assert S.STAGE_ORDER["C1-M"][-1] == "desc078"                          # descriptive point last in C1-M
+    assert S.STAGE_ORDER["C1-M"] == ("key_and_dose_arms", "bin", "h6", "ots")    # DC9: no desc078 step
+    assert not any("desc" in st or "078" in st for steps in S.STAGE_ORDER.values() for st in steps)

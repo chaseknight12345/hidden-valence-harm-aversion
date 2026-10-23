@@ -25,7 +25,7 @@ STAGE_ORDER = {
     "C1-P": ("provenance_disk", "b0", "ids_label_gates", "prefill", "cache_floor", "kl_g4_pilot", "j8_pool",
              "exclusions_w4_eligibility", "topic_inlp", "phase1_benign", "dry_run"),
     "C1-S": ("train_states", "val_base_gen_judge", "rejudge96", "stage1", "stage2", "gjudge", "dose", "base_arm", "m16"),
-    "C1-M": ("key_and_dose_arms", "bin", "h6", "ots", "desc078"),
+    "C1-M": ("key_and_dose_arms", "bin", "h6", "ots"),
     "post-freeze": ("capability", "w4_controls"),
     "C1-X": ("x1_screen", "x1_main"),
 }

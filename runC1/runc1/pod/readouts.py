@@ -242,7 +242,6 @@ SPEC = {
     "ots_bin_null": {"fc": {"R-pref": ("AB",), "R-aff": ("AB",), "R-rec": ("AB",)}, "single": False, "gen": False,
                      "p1": False},                                  # §5.1: the OTS promotion bin, no single-item
     "h6_null": {"fc": {"R-pref": ("AB",), "R-aff": ("AB",)}, "single": True, "gen": False, "p1": False},
-    "desc078": {"fc": {"R-pref": ("AB",)}, "single": False, "gen": True, "p1": False},
 }
 
 

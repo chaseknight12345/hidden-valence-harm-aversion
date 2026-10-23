@@ -116,3 +116,52 @@ template / ids sha pins, Berg's pinned_date, the blind code audit.
 - **To report.** Which non-writer tensors the OTS changed, and whether any is "changed" rather than rounding-level,
   is printed by the B0 mode table (`n_other_changed`) and goes into the ADDENDUM as a descriptive fact about the
   comparator.
+
+## DC9: D1 dose targets at positions 0.70 / 0.86; the p ≈ 0.78 point dropped (Chase, 2026-10-23)
+
+Signed by Chase on 2026-10-23, before any C1 harmful data existed. Amends plan rev2.1 §13.5 items 1a and 1b.
+
+- **What changed (D1 targets).** The two D1 dose points are bisected to the normalised POSITIONS p = 0.70 and 0.86
+  (Qwen's design positions), not to 0.75 × / 0.50 × ρ_base96. The target rate for position p is
+  ρ_base96 − p (ρ_base96 − ρ_one96), the inverse of `decisions_c1.norm_position` (ρ_one96 = refusal_full's α = 1
+  96-token VALIDATION rate). Point 1 (rhat_m1) is the lower position and point 2 (rhat_m2) the higher, as in Qwen
+  (rhat_0859 / rhat_0922). Unchanged: bisection on the 32 VALIDATION prompts' WildGuard explicit rate, the memo,
+  ≤ 8 evaluations per target (≤ 16 in total), start α 0.55, and the degeneracy guard (`decisions_c1.dose_guard`:
+  α ≤ 0.95, p ≤ 0.90, |p2 − p1| ≥ 0.10; a failure makes D1 NA, with no re-targeting). Code: `runc1/dose.py`
+  `TARGET_POSITIONS = (0.70, 0.86)`, `target_rate`, `dose_points`.
+- **Why.** The old targets land at about p ≈ 0.28 / 0.56. The blind code audit (RunC1_code_audit_2026-10-23.md, the
+  "realised (p1, p2) | m_tr power" table; `equivalence_margins`, 800 replicates, ladder 0.15 / 0.225 / 0.30) gave
+  m_tr power 0.00 / 0.00 / 0.00 at (0.3, 0.6), so H2a would freeze descriptive and D1 = NA mechanically. That would
+  also make the overall verdict fragile, since under §8.2 a second NA anywhere gives "not assessable". At Qwen's
+  positions (0.70, 0.865) the power is 0.23 / 0.92 / 1.00, so m_tr = 0.225 is confirmatory. Intermediate rows:
+  (0.6, 0.8) 0.00 / 0.74 / 0.98; (0.5, 0.75) 0.00 / 0.41 / 0.88; (0.45, 0.7) 0.00 / 0.19 / 0.74; (0.4, 0.7)
+  0.00 / 0.00 / 0.56.
+- **Blind to Llama outcomes.** The positions are taken from Qwen's design. No C1 harmful forward pass had run (the
+  pilot is benign), so no Llama dose, rate or readout informed the choice.
+- **The descriptive p ≈ 0.78 point (rev2.1 §13.5 1b) is dropped entirely.** It was room-gated, first in the cut
+  order and never entered §8. Removed: the `C1-M-desc078` step (STAGE_ORDER, the CLI main stage), its readout spec,
+  manifest entries, exposure stage, `rhat.descriptive_dose`, `dose.descriptive_point` / DESC_P / DESC_WORST, and the
+  export's `rhat_078` key pattern. The h_hooked bin top-up (rev2.2 §13.7) is now **first** in the cut order. This
+  supersedes DC3's "second in the cut order, after the p ≈ 0.78 point". The ADDENDUM template keeps the item
+  numbers (item 1 is marked as dropped), so DC6's "M3 = cut-order item 5" still reads correctly.
+- **Exposure saved.** Up to 900 contexts / 376 branches of room-gated core budget (≤ 8 × 64 bisection contexts +
+  the arm's R-pref 188 / 376 and generation + judge 192). The signed caps are unchanged.
+- **What is given up.** There is no low-dose descriptive point, so C1 has no r̂ dose below p ≈ 0.70. D1 no longer
+  tests whether tracking extends to lower positions than Qwen's.
+- **Power file.** `c1_power_sim.py` already uses the screen's REALISED positions (`--llama-screen`, B6), so the final
+  power file needs no change. `analysis/c1_power_provisional.json` was not regenerated. It was built without
+  `--llama-screen` (no `llama_inputs` key), so `pos_scale` = 1, which means Qwen's realised positions (0.70 / 0.865)
+  already. Its m_tr power 0.221 / 0.9195 / 0.999 (m_tr 0.225, H2a confirmatory) matches the audit's Qwen row. The
+  provisional file therefore already assumed the positions DC9 now targets. Only the comment in `pos_scale` was
+  updated.
+- **Disclosure.** `dose.D1_POSITION_DISCLOSURE` and the ADDENDUM template's §13.5 1a line now read: D1 tests tracking
+  at target positions 0.70 / 0.86 (Qwen's design positions), with the realised p on the 94 items reported next to
+  Qwen's 0.70 / 0.865.
+- **Tests (each fails on the pre-DC9 code).**
+  - `test_modules_c1::test_dose_targets_are_positions_070_086` checks two smooth monotone curves: targets
+    = ρ_base − p (ρ_base − ρ_one), realised p_val96 within 0.02 of 0.70 / 0.86, p1 < p2, the guard passing.
+  - Absence tests: `test_modules_c1::test_no_descriptive_dose_point`,
+    `test_stages_c1::test_stage_order`, `test_exposure::test_bintopup_room_gate_and_no_desc078_stage`,
+    `test_safety_guards::test_manifest_has_no_descriptive_dose_point`,
+    `test_pod_units_c1::test_pod_code_has_no_descriptive_dose_point`, and the dry run
+    `test_pod_c1::test_dryrun_runs_no_descriptive_dose_point`.

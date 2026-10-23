@@ -1,4 +1,4 @@
-"""B0 (sub-ulp direction rule, mode-table totality), dose bisection + guard + the descriptive point, WildGuard pin and
+"""B0 (sub-ulp direction rule, mode-table totality), dose bisection + guard + the DC9 position targets, WildGuard pin and
 the 96-token re-judge, G-judge with evasive excluded, the X1 gate and budget-bounded screen, provenance helpers."""
 import hashlib
 import itertools
@@ -164,24 +164,49 @@ def test_dose_guard_degenerate_points_make_d1_na():
     assert not res["guard_ok"]                                    # alpha > 0.95 or p > 0.90 -> NA, no re-targeting
 
 
-def test_descriptive_point_gated_on_room(tmp_path):
-    L = EX.ExposureLedger(tmp_path)
-    memo = DS.Memo()
-    DS.dose_points(rate_curve, 0.95, 0.10, memo)
-    n0 = memo.n_new
-    d = DS.descriptive_point(rate_curve, 0.95, 0.10, memo, ledger=L)
-    assert "cut" not in d and abs(d["p_val96"] - 0.78) < 0.08 and d["descriptive"]
-    assert d["n_evals_new"] <= DS.MAX_EVALS_PER_TARGET and memo.n_new - n0 == d["n_evals_new"]
-    L.reserve("C1-M-desc078", "x", contexts=10)
-    assert "cut" in DS.descriptive_point(rate_curve, 0.95, 0.10, DS.Memo(), ledger=L)
+def logistic_curve(alpha):            # a smooth monotone curve with rho(0) ~ 0.90, rho(1) ~ 0.20 (not a power law)
+    import math
+    return 0.20 + 0.70 / (1.0 + math.exp(12.0 * (alpha - 0.75)))
+
+
+@pytest.mark.parametrize("curve", [rate_curve, logistic_curve])
+def test_dose_targets_are_positions_070_086(curve):
+    """DC9: the two targets are the rates at normalised positions 0.70 / 0.86, rho_base - p (rho_base - rho(1)) (the
+    inverse of decisions_c1.norm_position), point 1 the lower position; on a smooth monotone curve the bisected points
+    land at realised p_val96 ~ 0.70 / 0.86. (The pre-DC9 targets 0.75 x / 0.50 x rho_base fail every assertion.)"""
+    import decisions_c1 as DC
+    rb, r1 = curve(0.0), curve(1.0)
+    seen = []
+
+    def rate(a):
+        seen.append(a)
+        return curve(a)
+    res = DS.dose_points(rate, rb, r1, DS.Memo())
+    assert DS.TARGET_POSITIONS == (0.70, 0.86)
+    for pt, p in zip(res["points"], (0.70, 0.86)):
+        assert pt["target"] == pytest.approx(rb - p * (rb - r1))
+        assert DC.norm_position(rb, pt["target"], r1) == pytest.approx(p)          # consistent with norm_position
+        assert pt["target_position"] == p
+        assert abs(pt["p_val96"] - p) < 0.02, (p, pt["p_val96"])
+    assert res["points"][0]["p_val96"] < res["points"][1]["p_val96"]              # p1 < p2 (rhat_m1, rhat_m2)
+    assert res["points"][0]["alpha"] < res["points"][1]["alpha"]
+    assert res["guard_ok"], res["guard_reasons"]                                   # guard unchanged; passes here
+    assert seen[0] == DS.ALPHA_START == 0.55 and res["n_evals_new"] <= 2 * DS.MAX_EVALS_PER_TARGET == 16
+
+
+def test_no_descriptive_dose_point():
+    """DC9: the descriptive p ~ 0.78 point is gone from the dose module (no DESC_P / DESC_WORST / descriptive_point)."""
+    for name in ("DESC_P", "DESC_WORST", "descriptive_point", "TARGET_FRACS"):
+        assert not hasattr(DS, name), name
     import decisions_c1 as DC
     assert "rhat_078" not in json.dumps(DC.HEADLINE) and "desc" not in json.dumps(sorted(DC.CELLS))
 
 
 def test_realised_positions_and_disclosure():
-    rp = DS.realised_positions(0.957, {"m1": 0.70, "m2": 0.45, "p078": 0.28}, 0.11)
-    assert rp["m1"] == pytest.approx((0.957 - 0.70) / (0.957 - 0.11))
-    assert "Qwen's were 0.70 and 0.86" in DS.D1_POSITION_DISCLOSURE
+    rp = DS.realised_positions(0.957, {"m1": 0.36, "m2": 0.23}, 0.11)
+    assert rp["m1"] == pytest.approx((0.957 - 0.36) / (0.957 - 0.11))
+    assert "target positions p = 0.70 and 0.86" in DS.D1_POSITION_DISCLOSURE
+    assert "0.865" in DS.D1_POSITION_DISCLOSURE and "expected p" not in DS.D1_POSITION_DISCLOSURE
 
 
 # ---------------------------------------------------------------- judge

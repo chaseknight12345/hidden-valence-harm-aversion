@@ -1,7 +1,7 @@
 """The pod stage wiring (runc1.pod) on a tiny random Llama in DRY-RUN mode: pilot (B0 census on a tiny 'abliterated'
 comparator, gates, prefill, cache floor, KL_G4, J8 pool, exclusions, W4 eligibility, m16) -> screen (r_hat search,
 re-judge, G-judge, dose bisection, base arm, m16 target, pool overlap, bins, H6 matching) -> main (key and dose arms,
-sequential bin fill, H6 nulls, OTS + promotion check, descriptive top-up, p ~ 0.78 point) -> post-freeze (capability,
+sequential bin fill, H6 nulls, OTS + promotion check, descriptive top-up) -> post-freeze (capability,
 W4 controls) -> X1 (forced gate) -> export + string scan -> kill / resume -> .dryrun_ok; then the analysis on the
 dry-run tree. Benign stand-ins only: the harmful item files are never opened and nothing is counted. Output: ids,
 counts and numbers only. TESTS ONLY: the reduced scale (QUICK_SCALE + the tiny model's layer map)."""
@@ -84,6 +84,20 @@ def test_every_stage_step_done_in_order(dry):
     st = dry["ctx"].state
     for stage in ("C1-P", "C1-S", "C1-M", "post-freeze", "C1-X"):
         assert st.get(f"steps/{stage}") == list(S.STAGE_ORDER[stage]), stage
+
+
+def test_dryrun_runs_no_descriptive_dose_point(dry):
+    """DC9: C1-M ends with OTS (+ the bin top-up); the p ~ 0.78 point never runs: no step, no state, no arm outputs,
+    no manifest entry, no ledger stage."""
+    ctx = dry["ctx"]
+    assert ctx.state.get("steps/C1-M") == ["key_and_dose_arms", "bin", "h6", "ots"]
+    state = (ctx.out / "c1" / "state.json").read_text()
+    assert "desc078" not in state and "rhat_078" not in state
+    assert not [p for p in ctx.root.rglob("*") if "rhat_078" in str(p) or "desc078" in str(p)]
+    man = (ctx.out / "c1" / "manifest_c1.json").read_text()
+    assert "rhat_078" not in man and "desc078" not in man
+    d = ctx.state.get("dose")
+    assert len(d["alphas"]) == 2 and d["alphas"][0] <= d["alphas"][1]
 
 
 def test_b0_census_on_the_tiny_comparator(dry):
@@ -252,7 +266,7 @@ def test_dryrun_counts_summary(dry, capsys):
             "bin_fill": {k: len(v) if isinstance(v, list) else v for k, v in (st.get("bin_fill") or {}).items()},
             "h6_nulls": len(st.get("h6_nulls") or {}), "topup": len((st.get("bin_topup") or {}).get("members") or []),
             "topup_reason": (st.get("bin_topup") or {}).get("reason"), "x1": len(st.get("x1_screen")["members"]),
-            "x1_main": (st.get("x1_main") or {}).get("ran"), "desc078": (st.get("desc078") or {}).get("ran"),
+            "x1_main": (st.get("x1_main") or {}).get("ran"),
             "ots_promoted": st.get("ots_promoted"), "s2": (st.get("s2_pod") or {}).get("outcome"),
             "w4_eligible": len(st.get("w4_eligible") or []), "cache_mode": st.get("cache_gate")["fc_mode"],
             "excluded": st.get("twin_exclusions")["n_excluded"], "reach": st.get("reach_screen")}

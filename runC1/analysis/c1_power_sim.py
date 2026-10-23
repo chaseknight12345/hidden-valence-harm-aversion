@@ -148,7 +148,9 @@ def classify(f, ci, nulls, n_min=15):
 def pos_scale(Q, positions, i, ro="R-pref"):
     """Relative residuals for the D simulation at Llama's REALISED dose positions (audit B6): D = f(a)/f(1) -
     drho(a)/drho(1) is a difference of ratios whose numerators scale with the position p, so its sampling noise is
-    taken as ~ 1/p: residuals at Qwen's realised position q are scaled by q / p (clipped to [0.25, 4])."""
+    taken as ~ 1/p: residuals at Qwen's realised position q are scaled by q / p (clipped to [0.25, 4]). Without a
+    Llama screen (the provisional run) the scale is 1, i.e. Qwen's realised positions (0.70 / 0.865); since DC9 these
+    are also C1's D1 target positions (0.70 / 0.86), so the provisional file reflects the plan's expectation."""
     if not positions:
         return 1.0
     q = Q.d1[ro]["points"][i].get("position")

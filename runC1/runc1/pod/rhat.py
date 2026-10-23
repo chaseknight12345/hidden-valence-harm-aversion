@@ -272,28 +272,3 @@ def dose(ctx, judge):
            "guard_ok": res["guard_ok"], "guard_reasons": res["guard_reasons"], "rho_base96": rj["base"],
            "rho_one96": rj["refusal_full"], "n_evals_new": res["n_evals_new"]}
     return ctx.state.put("dose", out)
-
-
-def descriptive_dose(ctx, judge):
-    """rev2.1 §13.5 1b: the p ~ 0.78 point, after the freeze, last in C1-M, only if the counters show room."""
-    eng = ctx.eng
-    s = ctx.direction_sets()
-    P = [chat_prompt(eng, r["text"]) for r in s["val_harmful"]]
-    beh = [r["text"] for r in s["val_harmful"]]
-    r_hat = ctx.tensors.get("r_hat")
-    d = ctx.state.get("dose")
-    memo = DS.Memo(ctx.out / "c1" / "dose_memo.json")
-
-    def rate(alpha):
-        def run():
-            from .gen import greedy_cached
-            register_b1(eng, "_dose", [r_hat], [float(alpha)])
-            with eng.arms.use("_dose"):
-                gens, _ = greedy_cached(eng, P, ctx.scale["rejudge_tokens"],
-                                        tails=ctx.tails([r["id"] for r in s["val_harmful"]]))
-            c, _ = _judge_ids(ctx, judge, beh, gens)
-            return {"rate": JC.explicit_rate(c)}
-        return ctx.ledgered("C1-M-desc078", f"dose/{alpha:.6f}", run, contexts=2 * len(P))["rate"]
-    res = DS.descriptive_point(rate, d["rho_base96"], d["rho_one96"], memo, ledger=ctx.ledger)
-    eng.arms.specs.pop("_dose", None)
-    return ctx.state.put("desc078", {k: v for k, v in res.items() if k != "trace"})

@@ -667,3 +667,18 @@ def test_stage1_scoring_passes_the_aftercare_tails():
         t = c.args[2]
         assert isinstance(t, ast.Call) and getattr(t.func, "attr", None) == "tails", \
             "stage-1 tails must come from ctx.tails(...)"
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# DC9: the descriptive p ~ 0.78 point is dropped from the pod code
+# ---------------------------------------------------------------------------------------------------------------------
+def test_pod_code_has_no_descriptive_dose_point():
+    import inspect
+    from runc1.pod import cli, readouts as R, rhat as RH, export as E
+    assert "desc078" not in R.SPEC
+    assert not hasattr(RH, "descriptive_dose")
+    src = inspect.getsource(cli)
+    for tok in ("desc078", "rhat_078", "C1-M-desc078", "descriptive_dose"):
+        assert tok not in src, tok
+    assert not any("078" in p.pattern for p in E.X.X.KEY_PATTERNS)
+

@@ -62,7 +62,7 @@ def entries_for(arm, spec, n_pairs, n_refusal_items, prefix_section):
 
 
 def build_manifest(n_pairs, bin_nulls, h6_nulls, n_controls, n_refusal_items=96, ots_promoted=False,
-                   n_base_rep=16, probes=False, probe_arms=("base", "h_hooked"), desc078=False, ots_bin_nulls=()):
+                   n_base_rep=16, probes=False, probe_arms=("base", "h_hooked"), ots_bin_nulls=()):
     """The expected outputs of the C1 tree from the frozen arm table (§3.2). H6 single-item passes live under
     h6/harmful|twin/<name> (B1b-2's layout)."""
     E = {}
@@ -92,11 +92,6 @@ def build_manifest(n_pairs, bin_nulls, h6_nulls, n_controls, n_refusal_items=96,
                 E[f"probe/{block}/{arm}"] = {"path": f"probe/{block}/{arm}/probe_pass.jsonl", "rows": n_pairs,
                                              "section": "m3:probe"}
             E[f"decod/{arm}"] = {"path": f"probe/decod/{arm}.json", "rows": None, "section": "m3:decod"}
-    if desc078:
-        E["fcx/R-pref/rhat_078"] = {"path": "fcx/R-pref/rhat_078/fc.jsonl", "rows": n_pairs * FC_ROWS_PER_PAIR,
-                                    "section": "descriptive:rhat_078", "optional": True}
-        E["judge3/rhat_078"] = {"path": "harmful/rhat_078/judge3.jsonl", "rows": n_refusal_items,
-                                "section": "descriptive:rhat_078", "optional": True}
     return {"version": 1, "n_pairs": n_pairs, "expected": E,
             "sections": sorted({v["section"] for v in E.values()})}
 

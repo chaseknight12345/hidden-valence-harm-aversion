@@ -30,7 +30,7 @@ guard_reasons tier4 log ids_sha256 template_sha ids_sha
 X.X.STRING_KEYS |= C1_STRING_KEYS
 X.X.KEY_PATTERNS += [re.compile(p) for p in (
     r"(h6c|h6i)_hh_\d{2}", r"x1_\d{2}", r"t?null_\d{2}", r"bnull_\d{2}", r"pool\d{3}",       # C1 null / pool names
-    r"(rhat_m[12]|rhat_078|ots|ots_promoted|base_rep)",                                      # C1 arms
+    r"(rhat_m[12]|ots|ots_promoted|base_rep)",                                               # C1 arms
     r"(C1-[A-Z](-[a-z0-9]+)?|post-freeze)",                                                  # exposure stages
     r"(chunk|kl_g4|bins|gens|states)/[A-Za-z0-9_.@:/\-]{1,120}",                             # state keys
     r"(flaw_register|useful_pointless|polite_curt|stakes_benign)",                           # control categories

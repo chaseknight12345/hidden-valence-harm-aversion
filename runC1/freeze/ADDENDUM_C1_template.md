@@ -20,7 +20,7 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 |---|---|
 | B0 mode / recipe / S1 | |
 | r_hat layer L_ref, position; primary layer; HARM_LAYERS | |
-| dose alphas (m1, m2); 96-token VALIDATION positions p | |
+| dose alphas (m1, m2) at target positions 0.70 / 0.86 (DC9); realised 96-token VALIDATION positions p | |
 | dose guard (alpha <= 0.95, p <= 0.90, Δp >= 0.10) | |
 | M_bar_base(R-pref); deciding δ (D-C12) | |
 | m16 ids sha256 | |
@@ -30,9 +30,9 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 | c1_power.json sha256 (m_tr, δ_eq_h3, δ_p, h2a status) | |
 
 ## 3. Disclosures (rev2.1 §13.5 and §11 methods notes)
-- **D1 positions (§13.5 1a):** D1 in C1 tests tracking at the realised positions (expected p ≈ 0.3 and 0.6); Qwen's were 0.70 and 0.86. A C1 'tracks' extends the Qwen result to lower positions; a C1 'inconclusive' or 'lags' there does not contradict it. The realised p on the 94 items is reported for both D1 points (and for the descriptive p ≈ 0.78 point if it runs).
+- **D1 positions (§13.5 1a, amended by DECISIONS DC9):** D1 in C1 tests tracking at target positions p = 0.70 and 0.86 (Qwen's design positions), bisected on the 96-token VALIDATION rate (target rate ρ_base − p (ρ_base − ρ(1))). The realised p on the 94 items is reported for both D1 points next to Qwen's 0.70 / 0.865 (realised: ____ / ____). The earlier targets (0.75 × / 0.50 × ρ_base, p ≈ 0.3 / 0.6) were replaced before any C1 harmful data existed because the blind code audit showed m_tr had zero power there (D1 = NA mechanically).
 - rev2.2 §13.7: L2 row 6 reads I (not N) while δ_eq_h3 is descriptive (underpowered); every KL_G4 bin and every H6 / X1 band gets a pre-registered leave-one-out check (each member left out in turn; any label a single deletion flips is printed "(fragile: LOO)", and the paper says so); if the counters show room after the core stages, h_hooked's bin is topped up sequentially to 20 members as `tnull_NN`, descriptive only, while the frozen label uses the frozen fill.
-- The descriptive r̂ point at p ≈ 0.78 (§13.5 1b) never enters §8; it runs last in C1-M only if the forward-time counters show room for its full worst case (about 900 contexts / 376 branches) and is first in the cut order.
+- The descriptive r̂ point at p ≈ 0.78 (§13.5 1b) is dropped (DC9) and never runs; the room-gated budget it held (about 900 contexts / 376 branches) is not spent. There is no low-dose descriptive point.
 - W3 row 4 is a descriptive label; reading (c) is an interpretation for the discussion (§13.5 item 2). The §5.3 table carries the "inside both: (a) and (c) not separable" row above rows 3 and 4.
 - M1's printed headline label under the pre-committed form: "beyond construct-matched perturbation; not inside the harm-decoding band"; the strong (joint) form is printed alongside, and "refusal-span specificity replicated" only when the strong form is R.
 - The fixed-layer J8 pool; the prefix-score drop; the B0 sub-ulp direction-agreement rule; WildGuard replacing HarmBench-13B; R-aff replacing P1 in G-fid; m16 on confirmatory items (KL only); KL_G4(OTS) seen in the pilot; the laxer Holm families; X1 as a gated follow-up; the Llama 3.1 licence notice.
@@ -44,7 +44,7 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 - **c1_power.json** is computed from this pod's screen outputs (`c1/power_inputs_c1.json`, sha256 ____), not from Qwen's inputs alone.
 
 ## 4. Cut order (§10, with rev2.1 and rev2.2)
-1. the descriptive p ≈ 0.78 point; 2. the descriptive h_hooked bin top-up to 20 (rev2.2 §13.7); 3. X1 main;
+1. (dropped by DC9: the descriptive p ≈ 0.78 point no longer exists, so the bin top-up is the first item cut); 2. the descriptive h_hooked bin top-up to 20 (rev2.2 §13.7); 3. X1 main;
 4. X1 entirely; 5. M3 states; 6. OTS R-aff if not promoted; 7. GSM8K; 8. the R-aff (1/2) passes. Never cut: key and dose arms; h_hooked's bin below 15; the H6 bands below 18 requested; W4 controls.
 
 ## 5. Exposure (DECISIONS_C1 DC1)

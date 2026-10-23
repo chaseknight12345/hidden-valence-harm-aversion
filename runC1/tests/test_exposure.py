@@ -104,11 +104,13 @@ def test_x1_budget_separate(tmp_path):
     assert L.totals()["x1"]["contexts"] == 16 and L.totals()["core"]["contexts"] == 0
 
 
-def test_desc078_room_gate(tmp_path):
+def test_bintopup_room_gate_and_no_desc078_stage(tmp_path):
+    """DC9: no C1-M-desc078 stage; the bin top-up (now first in the cut order) keeps its full-worst-case room gate."""
+    assert "C1-M-desc078" not in X.STAGES and not any("desc" in s or "078" in s for s in X.STAGES)
     L = X.ExposureLedger(tmp_path)
-    assert L.room_for("C1-M-desc078", 900, 376)
-    L.reserve("C1-M-desc078", "e0", contexts=64)
-    assert not L.room_for("C1-M-desc078", 900, 376)                  # the full worst case no longer fits its cap
+    assert L.room_for("C1-M-bintopup", 5 * 282, 5 * 1_128)
+    L.reserve("C1-M-bintopup", "e0", contexts=64)
+    assert not L.room_for("C1-M-bintopup", 5 * 282, 5 * 1_128)        # the full worst case no longer fits its cap
 
 
 def test_benign_not_counted_and_reconciliation(tmp_path):

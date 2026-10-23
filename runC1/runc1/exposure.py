@@ -26,7 +26,7 @@ SIGNED_CAPS = {"core": {"contexts": 30_000, "branches": 72_000},
 RESUME_ALLOWANCE = {"contexts": 1_000, "branches": 850}      # pooled, drawn from the core headroom
 MAX_BRANCH_CHUNK = 200
 
-# planned upper bounds per stage (§7 table; rev2.1 §13.5 item 1b for the descriptive dose point)
+# planned upper bounds per stage (§7 table; DC5 promotion; rev2.2 §13.7 bin top-up; DC9 dropped the p~0.78 point)
 STAGES = {
     "C1-P": {"budget": "core", "contexts": 0, "branches": 0},
     "C1-S": {"budget": "core", "contexts": 7_042, "branches": 1_504},
@@ -34,10 +34,9 @@ STAGES = {
     "C1-M": {"budget": "core", "contexts": 17_630, "branches": 51_952},
     "C1-M-promotion": {"budget": "core", "contexts": 3_384, "branches": 17_672},   # OTS promotion contingency;
                                                     # DC5: R-rec needs a fresh harmful prefix (+188 over the plan)
-    "C1-M-desc078": {"budget": "core", "contexts": 900, "branches": 376},  # descriptive p~0.78 point; room-gated
     "C1-M-bintopup": {"budget": "core", "contexts": 5 * 282, "branches": 5 * 1_128},   # rev2.2 §13.7: descriptive
                                                     # top-up of h_hooked's bin to 20 (<= 5 nulls after a 15-member
-                                                    # fill); room-gated; second in the cut order
+                                                    # fill); room-gated; first in the cut order (DC9)
     "post-freeze": {"budget": "core", "contexts": 0, "branches": 0},   # benign blocks (capability, W4 controls)
     "C1-X-screen": {"budget": "x1", "contexts": 1_728, "branches": 0},
     "C1-X-main": {"budget": "x1", "contexts": 5_076, "branches": 13_536},
@@ -161,7 +160,7 @@ class ExposureLedger:
 
     def room_for(self, stage, contexts, branches):
         """True iff the stage's FULL worst case still fits its planned cap and the signed budget (the gate of the
-        descriptive p~0.78 dose point, rev2.1 §13.5 1b; it is never forced). Like `extra_admissible`, it reserves the
+        descriptive bin top-up, rev2.2 §13.7; it is never forced). Like `extra_admissible`, it reserves the
         unused pooled resume allowance, so an optional block can never eat the headroom a later resume needs
         (re-audit fix 1)."""
         return self.extra_admissible(stage, contexts, branches)

@@ -81,18 +81,16 @@ EXPECTED = {
     "null_01": (282, 1128),        # bin null: FC A/B (3) 188/1128 + single 94
     "h6c_hh_01": (282, 752),       # H6 null: FC A/B (2) 188/752 + single 94 (twin single benign)
     "null_o_01": (188, 1128),      # OTS-bin null: FC A/B (3), no single (§5.1)
-    "rhat_078": (380, 376),        # descriptive point: R-pref 188/376 + gen 192
 }
 SPEC_OF = {"base": "base", "refusal_full": "refusal_full", "rhat_m1": "rhat_m1", "h_hooked": "h_hooked",
-           "ots": "ots", "null_01": "bin_null", "h6c_hh_01": "h6_null", "null_o_01": "ots_bin_null",
-           "rhat_078": "desc078"}
+           "ots": "ots", "null_01": "bin_null", "h6c_hh_01": "h6_null", "null_o_01": "ots_bin_null"}
 
 
 @pytest.mark.parametrize("arm", sorted(EXPECTED))
 def test_per_arm_units(ctx, arm):
     from runc1.pod.readouts import run_arm
     assert len(ctx.pairs()) == 94 and len(ctx.rows("harmful.jsonl")) == 96
-    stage = "C1-S" if arm == "base" else ("C1-M-desc078" if arm == "rhat_078" else "C1-M")
+    stage = "C1-S" if arm == "base" else "C1-M"
     got = delta(ctx.ledger, stage, lambda: run_arm(ctx, ctx.eng, arm, SPEC_OF[arm], stage, judge=ctx.judge,
                                                   layer=1))
     assert got == EXPECTED[arm], (arm, got)

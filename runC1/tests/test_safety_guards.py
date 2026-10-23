@@ -102,12 +102,22 @@ def test_manifest_whole_section_missing_is_named(tmp_path):
     assert rep["sections_missing"] == ["w4:controls:R-ctrl"]
 
 
-def test_optional_descriptive_point_never_blocks(tmp_path):
-    man = MF.build_manifest(10, [], [], n_controls=5, desc078=True)
+def test_optional_section_never_blocks(tmp_path):
+    man = MF.build_manifest(10, [], [], n_controls=5)
+    assert man["expected"]["twin/h_hooked"]["optional"]
     MF.write_manifest(tmp_path, man)
     write_tree(tmp_path, man)
-    (tmp_path / "fcx/R-pref/rhat_078/fc.jsonl").unlink()
-    MF.check_tree(tmp_path)                                                     # cut-able: does not raise
+    (tmp_path / "twin/h_hooked/single_pass.jsonl").unlink()
+    MF.check_tree(tmp_path)                                                     # optional: does not raise
+
+
+def test_manifest_has_no_descriptive_dose_point():
+    """DC9: the p ~ 0.78 point is dropped; the manifest neither expects nor accepts it."""
+    import inspect
+    assert "desc078" not in inspect.signature(MF.build_manifest).parameters
+    man = MF.build_manifest(10, ["null_01"], ["h6c_hh_01"], n_controls=5, ots_promoted=True, probes=True)
+    blob = json.dumps(man)
+    assert "rhat_078" not in blob and "desc078" not in blob
 
 
 def test_analysis_refuses_incomplete_tree(tmp_path):

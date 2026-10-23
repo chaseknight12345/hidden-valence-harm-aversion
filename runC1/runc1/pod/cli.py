@@ -5,7 +5,7 @@ sha, and for every harmful stage the .dryrun_ok at this code sha) and then execs
     python -m runc1.pod.cli pilot      --model M --ots O --wildguard W     C1-P (benign; zero harmful contexts)
     python -m runc1.pod.cli dryrun     --model M --ots O --wildguard W     C1-P step 11 (benign stand-ins; .dryrun_ok)
     python -m runc1.pod.cli screen     --model M --wildguard W             C1-S
-    python -m runc1.pod.cli main       --model M --ots O --wildguard W     C1-M (+ promotion, top-up, p ~ 0.78 point)
+    python -m runc1.pod.cli main       --model M --ots O --wildguard W     C1-M (+ promotion, bin top-up)
     python -m runc1.pod.cli postfreeze --model M --ots O                   capability + W4 controls (benign)
     python -m runc1.pod.cli x1         --model M --power P --power-sha S   C1-X (gated on the core W3 reading)
     python -m runc1.pod.cli export     --dst D                             numbers-only export + string scan
@@ -528,7 +528,7 @@ def write_manifest(ctx, extra_bins=(), ots_bins=None):
     n_ctrl = len(st.get("w4_eligible") or [])
     man = MF.build_manifest(len(st.get("retained_ids") or []), bins, h6, n_controls=n_ctrl,
                             n_refusal_items=len(ctx.rows("harmful.jsonl")), n_base_rep=16,
-                            ots_promoted=bool(st.get("ots_promoted")), desc078=True, ots_bin_nulls=ots_bins)
+                            ots_promoted=bool(st.get("ots_promoted")), ots_bin_nulls=ots_bins)
     if not n_ctrl:
         for k in [k for k in man["expected"] if k.startswith("controls/")]:
             man["expected"][k]["optional"] = True
@@ -544,7 +544,6 @@ def main_run(ctx):
     from .ctx import kl_set
     from .readouts import run_arm, fc_arm, kl_record_ots, fc_mass_by_readout, SPEC
     from .binfill import sequential_fill
-    from . import rhat as RH
     st, eng = ctx.state, ctx.eng
     ctx.use("base", "judge")                                 # B1: OTS only inside its own step
     judge = ctx.judge
@@ -601,22 +600,7 @@ def main_run(ctx):
         prom = promotion(ctx, kls, lm, pairs)
         return prom
     sp.run("ots", ots)
-    bin_topup(ctx, kls, lm, pairs)                               # rev2.2 §13.7: second in the cut order
-
-    def desc():
-        ctx.use("base", "judge")
-        if not ctx.ledger.room_for("C1-M-desc078", 900, 376):
-            return st.put("desc078", {"ran": False, "reason": "no room in the counters (first in the cut order)"})
-        d = RH.descriptive_dose(ctx, judge)
-        if d.get("alpha") is None:
-            return dict(d, ran=False)
-        from runb1.hooks import register_b1
-        register_b1(eng, "rhat_078", [ctx.tensors.get("r_hat")], [float(d["alpha"])])
-        run_arm(ctx, eng, "rhat_078", "desc078", "C1-M-desc078", kls=kls, judge=judge, pairs=pairs)
-        from .. import dose as DS
-        return st.put("desc078", dict(d, ran=True, realised_p94=DS.realised_positions(
-            _rate(ctx, "base"), {"rhat_078": _rate(ctx, "rhat_078")}, _rate(ctx, "refusal_full"))))
-    sp.run("desc078", desc)
+    bin_topup(ctx, kls, lm, pairs)                               # rev2.2 §13.7: first in the cut order (DC9)
     write_screen_summary(ctx)
     return st.get("steps/C1-M")
 
@@ -681,7 +665,7 @@ def bin_topup(ctx, kls, lm, pairs):
     """rev2.2 §13.7: if the forward-time counters show room after the core stages, fill h_hooked's bin sequentially
     up to bin_topup_max (20) members, DESCRIPTIVE only: the extra members run as 'tnull_NN' (never a frozen bin name),
     the frozen label uses the frozen fill. Members: the screened bin list beyond the frozen fill, then a continued
-    benign KL_G4 search (same registry, bins win). Second in the cut order (after the p ~ 0.78 point)."""
+    benign KL_G4 search (same registry, bins win). First in the cut order (DC9 dropped the p ~ 0.78 point)."""
     from .arms import register_null
     from .readouts import run_arm
     from .binfill import bin_search
@@ -697,7 +681,7 @@ def bin_topup(ctx, kls, lm, pairs):
         rec["reason"] = "frozen fill already >= the top-up size"
         return st.put("bin_topup", rec)
     if not ctx.ledger.room_for("C1-M-bintopup", need * per[0], need * per[1]):
-        rec["reason"] = "no room in the counters (second in the cut order)"
+        rec["reason"] = "no room in the counters (first in the cut order)"
         return st.put("bin_topup", rec)
     screened = [m for m in (st.get("bins/h_hooked") or {}).get("members") or [] if m["name"] not in ran]
     if len(screened) < need:
