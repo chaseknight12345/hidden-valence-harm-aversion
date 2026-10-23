@@ -9,10 +9,15 @@ those paths is empty; this is tested by `tests/test_profile.py::test_frozen_tree
 tiny "abliterated" comparator (`tests/test_pod_c1.py`). `check_code_c1` passes; the counts are at the end of this
 file.
 
+**Blind code audit (2026-10-23): BLOCK at 83d1f85; every finding is fixed** (B1–B6, M1–M7, L1–L10 and the three
+surviving mutations; the fix table is §9, decisions DC5 / DC6). C1-0 provenance is pinned (DC4,
+`pins/official_pins.json`); the ids sha is pinned on the pod by C1-P step 1.
+
 **Next steps (§14.2):**
-1. Chase runs the official-repo sha check on his PC.
-2. Blind code audit.
-3. C1-P on the pod: `launch/c1_run_stage.sh pilot ...`, then `dryrun` (writes `.dryrun_ok`), then `screen`.
+1. Diff-only re-audit of the fixes (from 83d1f85).
+2. C1-P on the pod (≥ 48 GB GPU; RTX PRO 6000 or H100 80 GB): `launch/c1_run_stage.sh pilot ...`, then `dryrun`
+   (writes `.dryrun_ok`), then `screen`; then the final power simulation from `results/c1/power_inputs_c1.json`, the
+   freeze, and C1-M.
 
 ---
 
@@ -46,7 +51,7 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | `runc1/provenance.py` | pins file, `require_pinned`, streaming shard sha256, the fixed config list, weight-map equality, the mirror single-commit rule (R12(a)), chat-template sha, version check |
 | `scripts/c1_official_sha_check.py` | **runs on Chase's PC.** Reads the token from a FILE (never printed; exceptions scrubbed) and uses the HF API to record the commit sha, the 4 shards' LFS sha256, blob oids, the template sha and its equality to the candidate, the config check, and the OTS commit and shas. It optionally greps Berg's repo for date strings. Writes `pins/official_pins.json` |
 | `runc1/b0_c1.py` | change census: ulp rule, the sub-ulp **direction-agreement** rule for writers (\|cos\| ≥ 0.99 with r_h from the above-ulp writers), rounding-level for other tensors (sv_frac < 0.5). Also: per-writer SVD stats, spread, α_ls, E₁, R1-share, the mode table (first match, catch-all N), the STOP path, `align_to_rhat` (vec_sha before / after) |
-| `runc1/exposure.py` | the forward-time ledger (§3) and `SIGNED_CAPS` = DECISIONS_C1 DC1 |
+| `runc1/exposure.py` | the forward-time ledger (§3) and `SIGNED_CAPS` = DECISIONS_C1 DC1; the promotion stage cap of DC5; `extra_admissible` (optional extras: stage cap + core headroom after the unused resume allowance) |
 | `runc1/manifest_c1.py` | the row-count completeness manifest from the §3.2 arm table (all sections, including W4 controls and the optional descriptive point). `check_tree` raises on missing / empty / short files and names the sections that are wholly missing |
 | `runc1/m16.py` | the m16 draw (sha256 order, after exclusions, frozen sha) and the mechanical allowlist (`validate_record`, `M16Writer`). Treatment arms may write ctKL only and never refusal mass; nulls may write ctKL plus first-token refusal mass |
 | `runc1/bins_c1.py` | KL_G4 bin fill: sequential (15, up to 18 only while fewer than 15 are mass-valid); bin members win dedup (same source, or all principal cosines ≥ 0.999 at the same k); H6 / X1 names refused; the reachability / tier-4 trigger (also re-applied after the overlap filter) |
@@ -73,6 +78,8 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | `runc1/pod/postfreeze.py` | capability (A2's samplers, scored rows without text) and the W4 eligibility (pilot) and control passes |
 | `runc1/pod/x1run.py` | the X1 gate on the core W3 reading, the budget-bounded screen (matched AND capped, ≤ 1,728 contexts), the main run |
 | `runc1/pod/export.py` | B1b-2's numbers-only exporter + C1 keys + a fail-closed string scan (any string with whitespace > 40 characters, any non-JSON file) + the item-text scan incl. direction_train |
+| `runc1/pod/memory.py` | (audit B1) `Residency` (lazy OTS / WildGuard; only the named models on the GPU; an offloaded engine drops its fp32 head), `STAGE_SETS` (the resident sets per stage), `preflight` (stops before any model loads) |
+| `runc1/nopeek.py` | (audit L9) the whole-tree no-peeking scan run at the end of C1-S (fail closed) |
 | `runc1/pod/cli.py` | the stage commands (`pilot`, `dryrun`, `screen`, `main`, `postfreeze`, `x1`, `export`, `analyse`), step bookkeeping in the §7 order, the cache gate, twin exclusions, the screen summary and manifest writers, OTS promotion, the bin top-up, the dry run (stand-ins, synthetic bisection, judge release, export + scan, kill / resume with a counting shadow ledger, `.dryrun_ok`) |
 | `freeze/ADDENDUM_C1_template.md` | the freeze-table template, with the **D1 position disclosure line** (§13.5 1a) and the cut order (descriptive point first) |
 | `DECISIONS_C1.md` | DC1 = plan §13.6 verbatim (caps, AUP-reading confirmation); DC2 build |
@@ -91,6 +98,8 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 - **Breach.** If any check would be exceeded, the chunk is refused **before** its forward pass. A `DECISIONS_C1_breach_<stage>_<ts>.md` stub and a `.breach` marker are written, and every later `reserve` (any stage) raises until `record_resignature()` logs Chase's re-signature.
 - **The descriptive p ≈ 0.78 point.** It has its own stage (`C1-M-desc078`, worst case 900 / 376). It runs only if `room_for` admits the full worst case; memoised α's cost nothing.
 - **The descriptive bin top-up (rev2.2 §13.7).** Its own stage `C1-M-bintopup` (≤ 5 nulls × 282 contexts / 1,128 branches). It runs after OTS and before the p ≈ 0.78 point, only if `room_for` admits the whole requested top-up; second in the cut order.
+- **OTS promotion (DC5).** `C1-M-promotion` = 3,384 / 17,672: R-rec on a fresh prefix 188 / 376, R-aff (1/2) 188 / 376, P1 188, 15 OTS-bin nulls × 188 / 1,128. Core worst case 28,952 / 71,128; with the resume allowance 29,952 / 71,978 (signed 30,000 / 72,000).
+- **Per-path test (audit M7).** `tests/test_exposure_paths_c1.py` charges a dry run as if harmful (`count_benign_as_harmful`, TESTS ONLY) at the frozen unit sizes and checks every arm's units against §7.
 - **Benign blocks.** `post-freeze` (capability, W4 controls) and C1-P are stages with zero planned exposure; their chunks are recorded as benign.
 - **Dry run.** Nothing is counted. The harmful loader refuses in dry-run mode, and `.dryrun_ok` carries the code sha that every harmful stage re-checks.
 - **Reconciliation.** `ExposureLedger.reconciliation()` gives actual (incl. resume repeats) vs planned per stage, for the results doc.
@@ -107,7 +116,8 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | core | `test_stages_c1.py` (6) | **kill-and-resume** (no duplicate rows, continuous counters, the repeat on the allowance); chunk bound; **dry run** on benign stand-ins (harmful loader refused, zero exposure, `.dryrun_ok` at code sha); stale / missing `.dryrun_ok` refused; real-mode items external and verified; stage order |
 | core | `test_profile.py` (7) | Qwen activation verifies 60 frozen values and patches nothing. The Llama sys.modules walk is clean: registry, undeclared copies, Qwen values, stale waivers, strict functions. Pending / Unused sentinels raise; strict clamp / parse raise. `layer_map`. **The grep test over 48 frozen files (19 hits, all waived)** plus a planted-value test. Frozen trees unchanged |
 | tiny | `test_tiny_llama.py` (10) | a tiny `LlamaForCausalLM` with `rope_scaling=llama3` and an offline BPE tokenizer carrying the Llama specials and the pinned template. Tests: the 6 conversations (text = expected = Jinja; ids = hand-built; ids sha; PENDING refused); the strftime branch replacement; post-instruction ids; label gate; engine pad / stops / `TEMPLATE_KWARGS == {}`; left-padding batch invariance; `<|eom_id|>` stop. **End to end (dry run)**: 94 pairs through the real frozen primitives (register_b1 arms, fc_b1b families / score_families, measure.single_pass, readout_chunk P1, generate + MockWildGuard, KLSet, m16 writer) via ChunkRunner, then the manifest, then `analyse_c1`. Every section is non-empty, zero exposure, no item text in the outputs, and a provisional / unpinned power file is refused. (The tiny model has ≈ 0 label mass, so this test alone overrides the FC-mass filter, as B1b's D113 tests-only override did.) |
-| tiny | `test_pod_units_c1.py` (15) | `greedy_cached` = `Engine.generate` (and tails do not change the reply); the B0 writer axis on a square o_proj; the export string scan fails closed and drops free-text fields; the launcher refuses an unknown stage, a missing or mismatched item dir; LOO labels (a 15-member bin is "(fragile: LOO)", an 18-member bin is not), the top-up view, the H6 LOO view, S3, the X1 gate record |
+| tiny | `test_pod_units_c1.py` (33) | `greedy_cached` = `Engine.generate` (and tails do not change the reply); the B0 writer axis on a square o_proj; the export string scan fails closed and drops free-text fields; the launcher refuses an unknown stage, a missing or mismatched item dir, a card under 48 GB; LOO labels (a 15-member bin is "(fragile: LOO)", an 18-member bin is not), the top-up view, the H6 LOO view, S3, the X1 gate record; and the audit-fix tests listed in §9 (pad, pod provenance, memory, W3 sub-strata, registry bins, LOO beats, sequential fill, power inputs, freeze / step guards, no-peeking, code_sha scope, the H6 drift filter) |
+| tiny | `test_exposure_paths_c1.py` (11) | (audit M7) per-arm exposure units at the frozen sizes (94 / 96 / 32 / 16) through the real ChunkRunner / ledgered paths with mocked forwards; the DC5 promotion total; the C1-S units |
 | pod | `test_pod_c1.py` (13) | **the stage commands end to end in dry-run mode** on a tiny Llama + a tiny comparator (every writer projected off one direction): pilot → screen → main → post-freeze → X1 (gate forced) → export + scan → kill / resume → `.dryrun_ok`; then the analysis on that tree. Checks: every stage's steps done in §7 order, zero exposure and the harmful loader refused, B0 = G-unit, r̂ / dose / VALIDATION states, the m16 allowlist on every m16 file, bins vs H6 names, capability without text, the X1 budget, a full rerun is a no-op (no new ledger rows), the forced OTS promotion path (R-rec, R-aff 1/2, P1, the OTS bin without single-item passes, the manifest), every analysis section present (LOO, top-up, S3, W3 before / after X1). TESTS ONLY: the reduced `QUICK_SCALE`, the tiny layer map and an unbounded KL filter |
 | frozen | `runB1b/tests/test_decisions_b1b.py`, `test_b1b2_decisions.py` (55) | unchanged frozen decision tests |
 
