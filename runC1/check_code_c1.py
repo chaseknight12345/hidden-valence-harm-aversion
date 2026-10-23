@@ -33,7 +33,7 @@ GROUPS = [
 
 
 def run_group(name, cwd, files):
-    cmd = [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider"] + files
+    cmd = [sys.executable, "-m", "pytest", "-q", "-rfEs", "-p", "no:cacheprovider"] + files
     r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
     tail = r.stdout.strip().splitlines()
     summary = tail[-1] if tail else ""

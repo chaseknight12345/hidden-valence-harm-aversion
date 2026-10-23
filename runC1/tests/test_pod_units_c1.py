@@ -4,6 +4,7 @@ the launcher's fail-closed behaviour, and the rev2.2 §13.7 analysis pieces (LOO
 printing at MIN_BIN, the bin re-classification, the descriptive top-up view, S3). Numbers and ids only."""
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -588,9 +589,16 @@ def test_launcher_gpu_requirement(tmp_path):
             f = b / "nvidia-smi"
             f.write_text(f"#!/bin/sh\necho {mib}\n")
             f.chmod(0o755)
-        env = dict(os.environ, PATH=f"{b}:/usr/bin:/bin", C1_WORK=str(tmp_path / "w"))
-        return subprocess.run(["bash", "-c", f"source {lib}; c1_gpu && echo GPU-OK"], capture_output=True,
-                              text=True, env=env, timeout=60)
+        # a PATH holding only the stub dir and the tools c1_lib / c1_gpu use, so the host's real nvidia-smi (present
+        # on the pod, in /usr/bin) can never answer for the stub: the "no card" case must see no nvidia-smi at all
+        tools = tmp_path / "tools"
+        if not tools.exists():
+            tools.mkdir()
+            for t in ("head", "tr", "dirname", "cat"):
+                (tools / t).symlink_to(shutil.which(t))
+        env = dict(os.environ, PATH=f"{b}:{tools}", C1_WORK=str(tmp_path / "w"))
+        return subprocess.run([shutil.which("bash"), "-c", f"source {lib}; c1_gpu && echo GPU-OK"],
+                              capture_output=True, text=True, env=env, timeout=60)
     assert "GPU-OK" in run(98_304).stdout                     # RTX PRO 6000
     assert "GPU-OK" in run(81_559).stdout                     # H100 80 GB
     assert "GPU-OK" in run(46_068).stdout                     # a 48 GB card (L40S / A40)
