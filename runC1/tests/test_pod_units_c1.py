@@ -60,8 +60,27 @@ def test_writer_axis_square_o_proj_is_the_output_side():
     assert B0.writer_axis((D, D), D, "model.layers.3.self_attn.o_proj.weight") == 0
     assert B0.writer_axis((D, 14336), D, "model.layers.3.mlp.down_proj.weight") == 0
     assert B0.writer_axis((128256, D), D, "model.embed_tokens.weight") == 1
+    assert B0.writer_axis((D, D), D, "model.layers.3.self_attn.q_proj.weight") == 1   # square reader (C1-P)
+    assert B0.writer_axis((1024, D), D, "model.layers.3.self_attn.k_proj.weight") == 1
     with pytest.raises(ValueError):
         B0.writer_axis((D, D), D)                   # ambiguous by shape alone
+
+
+def test_census_tolerates_a_changed_square_reader(tmp_path, llama_profile):
+    """C1-P finding: the OTS checkpoint also differs from base in the square q_proj. The census must classify it (a
+    non-writer: rounding-level at noise level, never a member) instead of raising, and leave the writer result as
+    without it."""
+    from runc1.pod.ots import census_checkpoints
+    d = TL.build(tmp_path / "base")
+    clean, r = TL.build_ots(d, tmp_path / "ots_clean")
+    noisy, _ = TL.build_ots(d, tmp_path / "ots_noisy", reader_noise=1e-4)
+    s0, rec0, rh0 = census_checkpoints(d, clean, 64, 4 * 2 + 1)
+    s1, rec1, rh1 = census_checkpoints(d, noisy, 64, 4 * 2 + 1)
+    q = [n for n in rec1 if n.endswith("q_proj.weight")]
+    assert q and all(rec1[n]["class"] == "rounding-level" and not rec1[n]["writer"] for n in q)
+    assert all(rec0[n]["class"] == "unchanged" for n in q)
+    assert s1["n_members"] == s0["n_members"] and s1.get("n_other_changed", 0) == 0
+    assert abs(float(rh1 @ rh0)) > 0.999999
 
 
 # ---------------------------------------------------------------------------------------------------------------------

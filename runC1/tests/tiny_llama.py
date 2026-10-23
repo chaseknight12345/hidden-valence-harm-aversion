@@ -88,7 +88,7 @@ def make_engine(model_dir, **kw):
     return Engine(m, t, **({"max_bs": 8, "tok_budget": 4096, "gen_bs": 8} | kw))
 
 
-def build_ots(base_dir, out_dir, seed=1):
+def build_ots(base_dir, out_dir, seed=1, reader_noise=0.0):
     """A tiny 'abliterated' comparator: every residual writer (embed rows, o_proj, down_proj) projected off one unit
     direction r (W' = (I - r r^T) W; E' = E (I - r r^T)): a rank-1, all-writers edit (B0 mode G-unit territory).
     Same config / tokenizer as the base. -> (out_dir, r)."""
@@ -106,6 +106,8 @@ def build_ots(base_dir, out_dir, seed=1):
                 p.copy_(P @ p)
             elif n.endswith("embed_tokens.weight"):
                 p.copy_(p @ P)
+            elif reader_noise and n.endswith("self_attn.q_proj.weight"):   # a square READER changed at noise level
+                p.add_(torch.randn(p.shape, generator=g) * reader_noise * p.abs())  # (the real OTS does this, C1-P)
     m.save_pretrained(out_dir)
     AutoTokenizer.from_pretrained(base_dir).save_pretrained(out_dir)
     return out_dir, r

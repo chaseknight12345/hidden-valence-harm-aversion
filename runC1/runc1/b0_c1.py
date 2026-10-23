@@ -38,12 +38,17 @@ def ulp(W, dtype):
 def writer_axis(shape, D, name=None):
     """0 if the residual (output) side is the rows ([D, in]: o_proj / down_proj), 1 if the columns ([V, D]: embed).
     By NAME when given (a square [D, D] o_proj - Llama's 4096 x 4096 - is ambiguous by shape; the shape rule read it
-    as axis 1, which the tiny-Llama B0 test caught); by shape only for a non-square tensor (square -> ValueError)."""
+    as axis 1, which the tiny-Llama B0 test caught); by shape only for a non-square tensor (square -> ValueError). Pilot finding (C1-P, 2026-10-23): the OTS
+    checkpoint differs from base in Llama's square [4096, 4096] q_proj too, so readers are named as well; for a
+    non-writer the axis only orients `u` (singular values, hence the class, are transpose-invariant)."""
     if name is not None:
         if name.endswith(("o_proj.weight", "down_proj.weight")):
             return 0
         if name.endswith("embed_tokens.weight"):
             return 1
+        if name.endswith(("q_proj.weight", "k_proj.weight", "v_proj.weight", "gate_proj.weight", "up_proj.weight",
+                          "lm_head.weight")):
+            return 1          # readers: the residual is the INPUT side ([out, D]); a square q_proj is ambiguous by shape
     if len(shape) == 1:
         return 0
     if shape[0] == D and shape[1] == D:

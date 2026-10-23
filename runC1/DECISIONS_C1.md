@@ -102,3 +102,17 @@ template / ids sha pins, Berg's pinned_date, the blind code audit.
   quota. The check therefore passes without measuring the real headroom; the C1 results tree holds JSON state and
   small direction tensors (no hidden-state dumps), so ~15 GB is ample. Volume use is checked by hand before the
   screen and the main run.
+
+## DC8: B0 census on a changed square reader (pilot finding, 2026-10-23)
+
+- **Finding (C1-P, step b0).** The first real census stopped with `ValueError: square [4096, 4096] tensor
+  'model.layers.0.self_attn.q_proj.weight'`: the mlabonne checkpoint differs from base in at least one READER tensor
+  (q_proj), not only in the residual writers. The tiny-Llama comparator edits writers only, so no test reached this.
+- **Fix.** `b0_c1.writer_axis` names the readers (q/k/v/gate/up_proj, lm_head → axis 1, the residual being the input
+  side). For a non-writer the axis only orients `u`; its class (rounding-level vs changed, from sub-ulp and the
+  top-singular-value fraction) is transpose-invariant, so no pre-registered rule or output changes meaning.
+  New test `test_census_tolerates_a_changed_square_reader` (fails on the old code): a noise-level q_proj change is
+  classified rounding-level, never a member, and leaves r_h and the member count unchanged.
+- **To report.** Which non-writer tensors the OTS changed, and whether any is "changed" rather than rounding-level,
+  is printed by the B0 mode table (`n_other_changed`) and goes into the ADDENDUM as a descriptive fact about the
+  comparator.
