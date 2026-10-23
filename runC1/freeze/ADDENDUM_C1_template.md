@@ -1,0 +1,44 @@
+# ADDENDUM_C1: freeze table (TEMPLATE; filled after C1-S, before the fresh freeze review and tag `prereg-runC1`)
+
+Every value below is filled from the screen's files (numbers and ids only) and pinned by sha256. Blank = not frozen.
+
+## 1. Provenance and pins
+| item | value |
+|---|---|
+| base repo / commit | meta-llama/Llama-3.1-8B-Instruct @ |
+| 4 shard sha256 (official LFS = local streaming) | |
+| chat template sha256 (official) / candidate equal? | / |
+| 6-conversation ids sha256 | |
+| OTS repo / commit | mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated @ |
+| WildGuard revision | cbba4823f3e8020e5a74a5e29bf85072def6f2ff |
+| transformers / torch / safetensors | 5.20.2 / 2.14.1 / 0.8.0 |
+| Berg's pinned_date (recorded; ours kept: 26 Jul 2024) | |
+| items manifest sha256 (runC1/pins/items_manifest_c1.json) | |
+
+## 2. Screen values
+| item | value |
+|---|---|
+| B0 mode / recipe / S1 | |
+| r_hat layer L_ref, position; primary layer; HARM_LAYERS | |
+| dose alphas (m1, m2); 96-token VALIDATION positions p | |
+| dose guard (alpha <= 0.95, p <= 0.90, Δp >= 0.10) | |
+| M_bar_base(R-pref); deciding δ (D-C12) | |
+| m16 ids sha256 | |
+| bin strategy (reachable count pilot / screen; tier 4?) | |
+| H6 matched members (construct / INLP) and screen KL_G4 | |
+| X1 replay: P(match within 3) for INLP -> per-candidate limit | |
+| c1_power.json sha256 (m_tr, δ_eq_h3, δ_p, h2a status) | |
+
+## 3. Disclosures (rev2.1 §13.5 and §11 methods notes)
+- **D1 positions (§13.5 1a):** D1 in C1 tests tracking at the realised positions (expected p ≈ 0.3 and 0.6); Qwen's were 0.70 and 0.86. A C1 'tracks' extends the Qwen result to lower positions; a C1 'inconclusive' or 'lags' there does not contradict it. The realised p on the 94 items is reported for both D1 points (and for the descriptive p ≈ 0.78 point if it runs).
+- The descriptive r̂ point at p ≈ 0.78 (§13.5 1b) never enters §8; it runs last in C1-M only if the forward-time counters show room for its full worst case (about 900 contexts / 376 branches) and is first in the cut order.
+- W3 row 4 is a descriptive label; reading (c) is an interpretation for the discussion (§13.5 item 2). The §5.3 table carries the "inside both: (a) and (c) not separable" row above rows 3 and 4.
+- M1's printed headline label under the pre-committed form: "beyond construct-matched perturbation; not inside the harm-decoding band"; the strong (joint) form is printed alongside, and "refusal-span specificity replicated" only when the strong form is R.
+- The fixed-layer J8 pool; the prefix-score drop; the B0 sub-ulp direction-agreement rule; WildGuard replacing HarmBench-13B; R-aff replacing P1 in G-fid; m16 on confirmatory items (KL only); KL_G4(OTS) seen in the pilot; the laxer Holm families; X1 as a gated follow-up; the Llama 3.1 licence notice.
+
+## 4. Cut order (§10, with rev2.1)
+1. the descriptive p ≈ 0.78 point; 2. X1 main; 3. X1 entirely; 4. M3 states; 5. OTS R-aff if not promoted; 6. GSM8K;
+7. the R-aff (1/2) passes. Never cut: key and dose arms; h_hooked's bin below 15; the H6 bands below 18 requested; W4 controls.
+
+## 5. Exposure (DECISIONS_C1 DC1)
+Signed caps: core 30,000 contexts / 72,000 branches; X1 6,900 / 13,600. Planned per stage: runc1/exposure.py STAGES.

@@ -315,3 +315,23 @@ def test_sha_check_script_never_prints_token(tmp_path, monkeypatch, capsys):
         mod.main(["--token-file", str(tf), "--out", str(tmp_path / "pins.json")])
     assert "SECRET" not in str(e.value)
     assert "SECRET" not in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- H6 matching replay (§5.2)
+def test_h6_replay_on_b1b2_trajectories(golden_inputs):
+    from runc1 import h6_replay as H
+    p = golden_inputs["b1b2_results"] / "screen2" / "h6_match.json"
+    if not p.exists():
+        pytest.skip(f"SKIPPED-WITH-REASON: {p} missing")
+    r = H.replay(p)
+    assert r["n"] == 18 and 0 <= r["p_match_within_3"] <= 1
+    assert r["per_candidate_limit"] == (3 if r["p_match_within_3"] >= 0.9 else 5)
+    assert 54 * 3 * 16 + 2 * 18 * 16 == EX.PLAN_LINES["C1-S"]["h6_matching"][0]     # the budget covers limit 5
+
+
+def test_h6_replay_member_model():
+    from runc1 import h6_replay as H
+    assert H.replay_member([[1.0, 0.4]], 0.4, 1.0, 1.0) == 1
+    assert H.replay_member([[1.0, 0.2]], 0.4, 1.0, 1.0) is None              # unreachable at alpha <= 1
+    n = H.replay_member([[1.0, 1.6]], 0.4, 4.0, 1.0)                          # benign under-predicts by S
+    assert n is not None and n >= 2
