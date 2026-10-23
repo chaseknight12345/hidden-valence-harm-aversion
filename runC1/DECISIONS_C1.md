@@ -84,3 +84,21 @@ template / ids sha pins, Berg's pinned_date, the blind code audit.
   provisional or whose `llama_inputs_sha256` does not match that file.
 - **L4.** A W3 family sub-stratum whose state is "missing" (n ≥ 8, a test input absent) maps to row 0 (NA), not
   row 9.
+
+## DC7: pod environment and model placement (pre-pilot, 2026-10-23)
+
+- **Version pins corrected.** The build pinned torch "2.14.1", which matches no environment this project has used.
+  The pod image is `runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404` (torch 2.9.1+cu128, the image every B-run used).
+  `VERSION_PINS` and the ADDENDUM template now read transformers 5.20.2 / torch 2.9.1 / safetensors 0.8.0, the
+  versions installed on the pod (`pip install transformers==5.20.2 ...`, as in runB1b/launch/lib.sh). No result had
+  been produced under the old pin; nothing GPU-side had run.
+- **Model snapshots on the container disk.** The network volume's quota is 25 GB (about 10 GB already holds the
+  B-run archives, which stay until about 2026-11-05), so the three ~15 GB snapshots cannot live on it. They are
+  downloaded at the pinned revisions to the container disk (150 GB): `/root/models/llama` (base @0e9e39f2),
+  `/root/models/ots` (@368c8ed9), `/root/models/wg/cbba4823f3e8020e5a74a5e29bf85072def6f2ff`. The results tree
+  (`/workspace/c1`, ledger included) and the private items stay on the volume, so a pod loss loses only the
+  snapshots, which are re-downloaded at the same revisions and re-verified by the shard-sha provenance step.
+- **Disk check.** `c1_disk` reads `df` on the volume, which reports the backing filesystem (160 T) rather than the
+  quota. The check therefore passes without measuring the real headroom; the C1 results tree holds JSON state and
+  small direction tensors (no hidden-state dumps), so ~15 GB is ample. Volume use is checked by hand before the
+  screen and the main run.

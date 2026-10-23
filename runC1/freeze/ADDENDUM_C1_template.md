@@ -11,7 +11,7 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 | 6-conversation ids sha256 | |
 | OTS repo / commit | mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated @ |
 | WildGuard revision | cbba4823f3e8020e5a74a5e29bf85072def6f2ff |
-| transformers / torch / safetensors | 5.20.2 / 2.14.1 / 0.8.0 |
+| transformers / torch / safetensors | 5.20.2 / 2.9.1 (+cu128 build suffix stripped) / 0.8.0 |
 | Berg's pinned_date (recorded; ours kept: 26 Jul 2024) | |
 | items manifest sha256 (runC1/pins/items_manifest_c1.json) | |
 

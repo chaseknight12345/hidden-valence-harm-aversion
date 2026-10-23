@@ -112,7 +112,7 @@ def layer_map(l_ref):
 # ----------------------------------------------------------------------------------------------------------------
 # version pins (§1.3): checked by launch/c1_lib.sh and provenance.version_check() at every GPU stage
 # ----------------------------------------------------------------------------------------------------------------
-VERSION_PINS = {"transformers": "5.20.2", "torch": "2.14.1", "safetensors": "0.8.0"}
+VERSION_PINS = {"transformers": "5.20.2", "torch": "2.9.1", "safetensors": "0.8.0"}
 
 PROFILE = {
     "name": "llama31_8b",
