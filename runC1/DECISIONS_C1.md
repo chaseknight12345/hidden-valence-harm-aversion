@@ -361,3 +361,15 @@ has not run (its exposure is 0 contexts / 0 branches in any case).
   numbers, the hook recipe, S1 = P, S2 and the promotion rule.
 - **Code / tests:** BUILD_NOTES §12.
 
+
+## DC13: C1-P on Llama 3 (coordinator, 2026-10-23; benign, exposure 0 / 0)
+
+- Pod RTX PRO 6000 (US-NC-2), code runC1-llama3 @8a2579f; launcher check_code_c1 PASS (333 passed; 15 skipped = the
+  golden-tree inputs that exist only in the build workspace, as for every pod run). First attempt stopped at the
+  launcher's suite (scipy / scikit-learn not installed on the fresh pod; installed, relaunched; no GPU work had run).
+- **B0 (census under the frozen DC11/DC12 table): mode G-lowrank, S1 = P.** 54 members (o_proj + down_proj, layers
+  3–29; block contiguous and complete); 0 non-writers changed; R1-share 0.0 (not rank-1); worst k = 4; minimum exact
+  top-4 energy share over the 54 members 0.9902 (≥ τ = 0.95, margin 0.04); member top-direction |cos| min 0.588,
+  p5 0.677, median 0.969 (≥ 0.90). The DC12 procedural check (DC12 line-check L2: confirm b0.mode before C1-S) is
+  satisfied; no re-decision needed.
+- Next: the benign dry run (`.dryrun_ok` at this code sha), then C1-S.
