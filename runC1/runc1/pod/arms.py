@@ -60,7 +60,8 @@ def b0_record(summary, recs, r_h):
     counts = {}
     for r in recs.values():
         counts[r["class"]] = counts.get(r["class"], 0) + 1
-    return {"mode": mode, "recipe": recipe, "s1": s1, "summary": keep, "class_counts": counts,
+    del recipe                                   # prose; derivable from the mode (b0_c1.mode_table); kept out of the
+    return {"mode": mode, "s1": s1, "summary": keep, "class_counts": counts,   # exported state (string scan)
             "members": summary.get("members") or [], "alphas": summary.get("alphas") or {},
             "r_h_sha_pilot": B0.vec_sha(r_h) if r_h is not None else None}
 

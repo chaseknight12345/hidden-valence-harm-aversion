@@ -4,7 +4,9 @@
 
 Groups run in separate pytest processes (profile activation is process-global):
   1. analysis + golden-tree regressions + decisions + exposure + guards + modules + stages + profile/grep tests
-  2. the tiny-Llama tests (template, label gate, padding, eom stop, the dry-run end to end)   [--quick skips]
+  2. the tiny-Llama tests (template, label gate, padding, eom stop, the dry-run end to end; the pod units)
+                                                                                             [--quick skips]
+  2b. the pod stage commands' dry run on a tiny Llama + tiny comparator (runc1.pod.cli)     [--quick skips]
   3. the frozen B1b decision-rule tests, unchanged (they must still pass on this tree)
 Golden trees: $C1_GOLDEN_ROOT (see tests/conftest.py); missing inputs are SKIPPED-WITH-REASON, never faked.
 Exit status 0 iff no test failed or errored. Prints only test names / counts (never item text or model output).
@@ -23,7 +25,8 @@ GROUPS = [
     ("c1_core", RUNC1, ["tests/test_golden_regression.py", "tests/test_decisions_c1.py", "tests/test_exposure.py",
                         "tests/test_safety_guards.py", "tests/test_modules_c1.py", "tests/test_stages_c1.py",
                         "tests/test_profile.py"]),
-    ("c1_tiny_llama", RUNC1, ["tests/test_tiny_llama.py"]),
+    ("c1_tiny_llama", RUNC1, ["tests/test_tiny_llama.py", "tests/test_pod_units_c1.py"]),
+    ("c1_pod_dryrun", RUNC1, ["tests/test_pod_c1.py"]),
     ("frozen_b1b_decisions", REPO / "runB1b", ["tests/test_decisions_b1b.py", "tests/test_b1b2_decisions.py"]),
 ]
 
@@ -49,7 +52,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     res = []
     for name, cwd, files in GROUPS:
-        if a.quick and name == "c1_tiny_llama":
+        if a.quick and name in ("c1_tiny_llama", "c1_pod_dryrun"):
             continue
         rec = run_group(name, cwd, files)
         res.append(rec)

@@ -11,6 +11,7 @@ from .readouts import fc_arm
 
 CAP_ARMS = ("base", "refusal_full", "h_hooked")
 CONTROL_ARMS = ("base", "refusal_full", "h_hooked", "ots")
+W4_MASS_MIN = 0.90
 
 
 def capability_items(ctx, rows_by_task=None):
@@ -59,7 +60,7 @@ def w4_eligibility(ctx, eng, stage="C1-P"):
     mass = {}
     for r in rows:
         mass.setdefault(r["pair"], []).append(r["mass"])
-    elig = sorted(p for p, m in mg.items() if len(m["pol"]) == 2 and float(np.mean(mass[p])) >= 0.90)   # no sign filter
+    elig = sorted(p for p, m in mg.items() if len(m["pol"]) == 2 and float(np.mean(mass[p])) >= W4_MASS_MIN)   # no sign filter
     return ctx.state.put("w4_eligible", elig)
 
 

@@ -49,6 +49,8 @@ def dry(dirs, tmp_path_factory):
     eng = TL.make_engine(base)
     oe = O.load_ots(ots, base, "float32", "cpu", template=T.pinned_template()[0])
     root = tmp_path_factory.mktemp("c1_work")
+    from runc1.pod import postfreeze as PF
+    PF.W4_MASS_MIN = 0.0          # TESTS ONLY: a random tiny model has ~0 label mass; exercise the W4 control passes
     ctx = C.PodCtx(root, "dryrun", eng=eng, scale=dict(cli.QUICK_SCALE, **TINY_LAYERS), judge=MockWildGuard(),
                    ots_eng=oe)
     rep = cli.dryrun(ctx, base, ots, n_writers=1 + 2 * eng.n_layers, rows_by_task=cap_rows())
@@ -132,8 +134,10 @@ def test_capability_and_controls_written(dry):
             rows = [json.loads(l) for l in (out / "capability" / arm / f"{t}.jsonl").read_text().splitlines()]
             assert rows and all("text" not in r for r in rows)
     st = dry["ctx"].state
-    if st.get("w4_eligible"):
-        assert (out / "controls" / "R-aff-ctrl" / "base" / "fc.jsonl").exists()
+    assert st.get("w4_eligible")
+    for ro in ("R-aff-ctrl", "R-ctrl"):
+        for arm in ("base", "refusal_full", "h_hooked", "ots"):
+            assert (out / "controls" / ro / arm / "fc.jsonl").exists(), (ro, arm)
 
 
 def test_x1_screen_ran_under_its_budget(dry):

@@ -1,18 +1,18 @@
 # Run C1 build notes (C1-0, CPU only)
 
-**Plan:** `RunC1_plan_2026-10-23.md` rev2.1 (§13.5, §13.6), approved for build. **Branch:** `runC1` from `a07d89f`
-(the frozen B1b-2 tag commit). **Scope:** code only. No pods, no GPUs, no model downloads, no credentials. Nothing
-under `runA/`, `runA2/`, `runB1/`, `runB1b/`, `aftercare/` or `data/` was modified (`git diff a07d89f` on those
-paths is empty; this is tested by `tests/test_profile.py::test_frozen_trees_unchanged_since_b1b2_tag`).
+**Plan:** `RunC1_plan_2026-10-23.md` rev2.2 (§13.5, §13.6, §13.7), approved for build. **Branch:** `runC1` from
+`a07d89f` (the frozen B1b-2 tag commit). **Scope:** code only. No pods, no GPUs, no model downloads, no credentials.
+Nothing under `runA/`, `runA2/`, `runB1/`, `runB1b/`, `aftercare/` or `data/` was modified (`git diff a07d89f` on
+those paths is empty; this is tested by `tests/test_profile.py::test_frozen_trees_unchanged_since_b1b2_tag`).
 
-**Status.** `check_code_c1` passes. The test counts are in §4.
+**Status.** Every pod stage is wired (`runc1/pod/`, §7) and runs end to end in dry-run mode on a tiny Llama with a
+tiny "abliterated" comparator (`tests/test_pod_c1.py`). `check_code_c1` passes; the counts are at the end of this
+file.
 
 **Next steps (§14.2):**
 1. Chase runs the official-repo sha check on his PC.
 2. Blind code audit.
-3. C1-P.
-
-Several pod-stage bodies are still to be wired; they are listed in §7.
+3. C1-P on the pod: `launch/c1_run_stage.sh pilot ...`, then `dryrun` (writes `.dryrun_ok`), then `screen`.
 
 ---
 
@@ -57,10 +57,23 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | `runc1/stages_c1.py` | stage order (base arm before m16; desc078 last in C1-M), `code_sha`, the `.dryrun_ok` gate, `Ctx` (real / dryrun; harmful items never opened in a dry run), `ChunkRunner` (forward-time reservation, atomic per-chunk files, resume without duplicates), `begin_gpu_stage` |
 | `runc1/items_c1.py` | external items + committed id/sha manifest (§1) |
 | `analysis/decisions_c1.py` | §8 total mapping under the global NA → N → R → P → I order; `verdict`; `w3_joint` (per family, §13.4a "inside both" row above rows 3 / 4, "missing" → NA); M1 pre-committed + strong form + `m1_printed`; W4 (B) / (A); the dose guard; D-C12 δ rule; the X1 gate; `UNREACHABLE` with reasons |
-| `analysis/prereg_analysis_c1.py` | `DataAdapter` (Data-compatible; `nulls()` excludes `h6c_` / `h6i_` / `x1_`). Also: `C1Data` (one pod, one base; the manifest gates it), `classes_c1` (class / Holm family as a parameter), and the cells: re-wired D1 (stream `h2a`), H3 / L2 (both δ, δ-dependent flag), L1, W1 (rate-only floor), W2, H6 / M1 (Holm over the profile's arms), W3 family-level, the response surface (descriptive), M3 (AUC z + h7), W4, S2 G-fid, S4. Two entry points: `run_golden` (Qwen) and `analyse_c1` (Llama; refuses a provisional / unpinned power file) |
+| `analysis/prereg_analysis_c1.py` | rev2.2: the LOO robustness section (`loo_bins`, `loo_h6`, printed labels with "(fragile: LOO)"), the descriptive bin top-up cell (`topup_cell`; `tnull_` arms never enter a bin or a class table), S3 (paired item bootstrap vs base, A2's margins), W3 before and after X1. `DataAdapter` (Data-compatible; `nulls()` excludes `h6c_` / `h6i_` / `x1_`). Also: `C1Data` (one pod, one base; the manifest gates it), `classes_c1` (class / Holm family as a parameter), and the cells: re-wired D1 (stream `h2a`), H3 / L2 (both δ, δ-dependent flag), L1, W1 (rate-only floor), W2, H6 / M1 (Holm over the profile's arms), W3 family-level, the response surface (descriptive), M3 (AUC z + h7), W4, S2 G-fid, S4. Two entry points: `run_golden` (Qwen) and `analyse_c1` (Llama; refuses a provisional / unpinned power file) |
 | `analysis/c1_power_sim.py` | §9 / F8 simulation; output `analysis/c1_power_provisional.json` (§5) |
 | `check_code_c1.py` | the single CPU entry point (3 groups in separate processes) |
-| `launch/c1_lib.sh`, `launch/c1_run_stage.sh` | disk ≥ 110 GB; `check_code_c1`; WildGuard pin FATAL; item sha check; versions + provenance pins + ids sha at every GPU stage; `.dryrun_ok`; freeze verification (power-file sha + tag `prereg-runC1`) |
+| `launch/c1_lib.sh`, `launch/c1_run_stage.sh` | `c1_run_stage.sh <stage> [cli options]`: the private items in `$C1_ITEMS_DIR` (default `/workspace/c1_items`) present and sha-verified for every command; disk ≥ 110 GB; `check_code_c1`; no exposure breach marker; WildGuard pin FATAL; versions + provenance pins + ids sha; `.dryrun_ok` at this code sha for every harmful stage; freeze verification (power-file sha + tag `prereg-runC1`) for C1-M / post-freeze / C1-X; then `python -m runc1.pod.cli <stage>` |
+| `runc1/pod/ctx.py` | `PodCtx`: mode (real / dryrun), engine, ledger, `ResultStore` (state.json: numbers and ids) and `TensorStore` (dirs.pt: directions, states, generated ids; pod-only, never exported), item access (real: sha-verified external items; dry run: benign stand-ins with the manifest's ids), `ledgered()` (forward-time reservation + resumable result), aftercare tails (closing (a)), the judge, the KL_G4 neutral set, `FROZEN_SCALE` (the frozen sizes and the profile layer map) |
+| `runc1/pod/gen.py` | `greedy_cached`: left-padded greedy decode with the KV cache kept, optional taps on the prompt (the VALIDATION states in the same pass, R9.3) and the aftercare tail branched off each reply's own cache |
+| `runc1/pod/rhat.py` | r̂: TRAIN states (harmful counted, with aftercare), the benign KL filter before stage 1, stage 1 log-odds, stage 2 generations + WildGuard, G3 and the one-time widen; the 96-token re-judge; G-judge; the D1 dose bisection; the descriptive p ≈ 0.78 point |
+| `runc1/pod/pool.py` | the J8 pool at fixed layers (A's candidate order, first 99, position −1, no G2 / G4 / G8), its α = 1 KL scan, reachability, the r̂ orthogonalisation and the overlap filter |
+| `runc1/pod/binfill.py` | the KL_G4 bin search (sha order, tier 1 / tier 3 bisection / tier 4 rank-2 and rank-4 subsets, `bins_c1.Registry` dedup) and the main run's sequential fill |
+| `runc1/pod/h6.py` | H6 members (INLP bootstrap seeds, topic INLP, J8 subsets minus bin sources), the benign phase 1 and the ledgered m16 phase 2 with analytic α, distinct selection (the bin wins), screen KL_G4 / selectivity, the h6_nulls registry |
+| `runc1/pod/ots.py` | OTS loading with the base config / tokenizer / template (key or shape mismatch = STOP) and the two-pass streaming B0 census over two checkpoints |
+| `runc1/pod/arms.py` | arm registration (refusal_full, rhat_m1 / m2, h_hooked by B0 mode, bin / H6 / X1 nulls), the B0 record, alignment to r̂, Q0 |
+| `runc1/pod/readouts.py` | per-arm readouts through `ChunkRunner`: FC (cached prefix per label set, every readout's branches, aftercare per branch, ≤ 200 branches per chunk, cache mode from the pilot's gate), single-item passes (base keeps the references, no recompute), generations + WildGuard, P1, KL records; the §3.2 SPEC table |
+| `runc1/pod/postfreeze.py` | capability (A2's samplers, scored rows without text) and the W4 eligibility (pilot) and control passes |
+| `runc1/pod/x1run.py` | the X1 gate on the core W3 reading, the budget-bounded screen (matched AND capped, ≤ 1,728 contexts), the main run |
+| `runc1/pod/export.py` | B1b-2's numbers-only exporter + C1 keys + a fail-closed string scan (any string with whitespace > 40 characters, any non-JSON file) + the item-text scan incl. direction_train |
+| `runc1/pod/cli.py` | the stage commands (`pilot`, `dryrun`, `screen`, `main`, `postfreeze`, `x1`, `export`, `analyse`), step bookkeeping in the §7 order, the cache gate, twin exclusions, the screen summary and manifest writers, OTS promotion, the bin top-up, the dry run (stand-ins, synthetic bisection, judge release, export + scan, kill / resume with a counting shadow ledger, `.dryrun_ok`) |
 | `freeze/ADDENDUM_C1_template.md` | the freeze-table template, with the **D1 position disclosure line** (§13.5 1a) and the cut order (descriptive point first) |
 | `DECISIONS_C1.md` | DC1 = plan §13.6 verbatim (caps, AUP-reading confirmation); DC2 build |
 
@@ -77,6 +90,8 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
   - Last, the **signed caps** (core 30,000 / 72,000; X1 6,900 / 13,600; X1 has its own budget).
 - **Breach.** If any check would be exceeded, the chunk is refused **before** its forward pass. A `DECISIONS_C1_breach_<stage>_<ts>.md` stub and a `.breach` marker are written, and every later `reserve` (any stage) raises until `record_resignature()` logs Chase's re-signature.
 - **The descriptive p ≈ 0.78 point.** It has its own stage (`C1-M-desc078`, worst case 900 / 376). It runs only if `room_for` admits the full worst case; memoised α's cost nothing.
+- **The descriptive bin top-up (rev2.2 §13.7).** Its own stage `C1-M-bintopup` (≤ 5 nulls × 282 contexts / 1,128 branches). It runs after OTS and before the p ≈ 0.78 point, only if `room_for` admits the whole requested top-up; second in the cut order.
+- **Benign blocks.** `post-freeze` (capability, W4 controls) and C1-P are stages with zero planned exposure; their chunks are recorded as benign.
 - **Dry run.** Nothing is counted. The harmful loader refuses in dry-run mode, and `.dryrun_ok` carries the code sha that every harmful stage re-checks.
 - **Reconciliation.** `ExposureLedger.reconciliation()` gives actual (incl. resume repeats) vs planned per stage, for the results doc.
 
@@ -92,6 +107,8 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | core | `test_stages_c1.py` (6) | **kill-and-resume** (no duplicate rows, continuous counters, the repeat on the allowance); chunk bound; **dry run** on benign stand-ins (harmful loader refused, zero exposure, `.dryrun_ok` at code sha); stale / missing `.dryrun_ok` refused; real-mode items external and verified; stage order |
 | core | `test_profile.py` (7) | Qwen activation verifies 60 frozen values and patches nothing. The Llama sys.modules walk is clean: registry, undeclared copies, Qwen values, stale waivers, strict functions. Pending / Unused sentinels raise; strict clamp / parse raise. `layer_map`. **The grep test over 48 frozen files (19 hits, all waived)** plus a planted-value test. Frozen trees unchanged |
 | tiny | `test_tiny_llama.py` (10) | a tiny `LlamaForCausalLM` with `rope_scaling=llama3` and an offline BPE tokenizer carrying the Llama specials and the pinned template. Tests: the 6 conversations (text = expected = Jinja; ids = hand-built; ids sha; PENDING refused); the strftime branch replacement; post-instruction ids; label gate; engine pad / stops / `TEMPLATE_KWARGS == {}`; left-padding batch invariance; `<|eom_id|>` stop. **End to end (dry run)**: 94 pairs through the real frozen primitives (register_b1 arms, fc_b1b families / score_families, measure.single_pass, readout_chunk P1, generate + MockWildGuard, KLSet, m16 writer) via ChunkRunner, then the manifest, then `analyse_c1`. Every section is non-empty, zero exposure, no item text in the outputs, and a provisional / unpinned power file is refused. (The tiny model has ≈ 0 label mass, so this test alone overrides the FC-mass filter, as B1b's D113 tests-only override did.) |
+| tiny | `test_pod_units_c1.py` (18) | `greedy_cached` = `Engine.generate` (and tails do not change the reply); the B0 writer axis on a square o_proj; the export string scan fails closed and drops free-text fields; the launcher refuses an unknown stage, a missing or mismatched item dir; LOO labels (a 15-member bin is "(fragile: LOO)", an 18-member bin is not), the top-up view, the H6 LOO view, S3, the X1 gate record |
+| pod | `test_pod_c1.py` (12) | **the stage commands end to end in dry-run mode** on a tiny Llama + a tiny comparator (every writer projected off one direction): pilot → screen → main → post-freeze → X1 (gate forced) → export + scan → kill / resume → `.dryrun_ok`; then the analysis on that tree. Checks: every stage's steps done in §7 order, zero exposure and the harmful loader refused, B0 = G-unit, r̂ / dose / VALIDATION states, the m16 allowlist on every m16 file, bins vs H6 names, capability without text, the X1 budget, a full rerun is a no-op (no new ledger rows), every analysis section present (LOO, top-up, S3, W3 before / after X1). TESTS ONLY: the reduced `QUICK_SCALE`, the tiny layer map and an unbounded KL filter |
 | frozen | `runB1b/tests/test_decisions_b1b.py`, `test_b1b2_decisions.py` (55) | unchanged frozen decision tests |
 
 **Result of the final run:** see the summary line at the end of this file (§8).
@@ -153,16 +170,31 @@ These agree with the plan's back-of-envelope (§0, §9: 0.99 / 0.71 / 0.36 at M�
 
 ## 7. Built vs still to wire (honest status)
 
-**Built and tested:** everything in §2.
+**Built and tested:** everything in §2. All seven formerly "not yet wired" items are wired in `runc1/pod/` and run
+end to end in the tiny dry run:
+1. **r̂ construction** (`pod/rhat.py`): profile layers through the strict `parse_layers`, 5 post-instruction positions, the benign KL filter BEFORE harmful stage 1, WildGuard stage 2, G3 and the one-time widen (stage 1 for the new layers only).
+2. **The J8 pool** (`pod/pool.py`): fixed layers 10..24/2, position −1, A's candidate order, no G2 / G4 / G8; orthogonalised against r̂ and overlap-filtered at the screen; reachability at the pilot and again at the screen.
+3. **H6** (`pod/h6.py`): benign phase 1 + ledgered m16 phase 2 with analytic α (limit 3 construct / 5 INLP), m16 rows through `M16Writer` (candidates recorded under null-shaped names `h6c_cand_*` / `h6i_cand_*` / `x1_cand_*`).
+4. **Bins** (`pod/binfill.py`): the KL_G4 search, tier 4 when the reachability trigger fires, the OTS promotion bin, the main run's sequential fill.
+5. **OTS** (`pod/ots.py`) with the base config; **aftercare** on every harmful context and branch (FC branches, single-item passes, generations off the reply's cache, P1, TRAIN states, m16 passes).
+6. **Post-freeze** capability and W4 controls, the **safe export** with C1 keys and the string scan, the **X1** screen and main run.
+7. **The launcher's stage command** (`launch/c1_run_stage.sh <stage>` → `python -m runc1.pod.cli <stage>`).
 
-**Not yet wired.** Each item below is pod-stage glue around frozen functions that the CPU tests above already exercise. Each will run through `ChunkRunner` (exposure) and `begin_gpu_stage` (checks). For the blind audit to scope:
-1. **r̂ construction** with profile layers (`10:24:2` × 5 positions; benign KL filter before harmful stage 1; WildGuard stage 2; the G3 widen to `6:28:2` with stage 1 only for the new layers). This is `runa.directions` with the strict `parse_layers` installed.
-2. **The J8 pool** at fixed layers 10..24/2, position −1, **without G2 / G4 / G8**. The frozen `build_nulls` gates G2 on harmful items, so C1 needs its own pool builder calling `null_candidate_pool` / `split_indices`.
-3. **Phase-1 benign H6 scans and m16 phase-2 matching** with analytic α. `m16.M16Writer` is in place; the per-candidate limit is 5 for INLP (§6 replay: P(within 3) = 0.72 < 0.9; budgeted in §7's 3,168 line).
-4. **The bin-fill search on the pod** (KL scans feeding `bins_c1.fill_bin`), the tier-4 rank-2 / 4 subsets, and the OTS promotion bin.
-5. **OTS loading** with the verified base config. **Aftercare per episode / branch** (D123): `fc_b1b.score_families` takes `tails`; it must be wired in `ChunkRunner` steps.
-6. **Post-freeze capability and W4 control passes** (`runa2.capability`, unchanged), safe-export new keys, and the X1 main run.
-7. The `launch/c1_run_stage.sh` stage command itself (the launcher performs every check and then execs the given stage command).
+rev2.2 §13.7 is implemented: L2 row 6 descriptive → I; the LOO section of the analysis; the room-gated descriptive
+bin top-up (`C1-M-bintopup`, second in the cut order; the freeze template's cut order is updated).
+
+**What the CPU tests cannot show:** real-model behaviour (the r̂ search outcome, label mass, bin reachability, H6
+match rates), WildGuard itself (mocked), wall-clock time, GPU memory with base + OTS + WildGuard resident, and the
+Hub fetch of MMLU / GSM8K (the tests pass fixture rows). The C1-P pilot and the dry run on the pod cover these.
+
+**Bug found by the tiny B0 census (fixed):** `b0_c1.writer_axis` decided the residual axis by shape, so a square
+`[D, D]` o_proj (Llama 8B: 4096 × 4096) was read as axis 1. On a clean rank-1 edit that gave min |cos| ≈ 0.002 and
+mode P instead of G-unit. The axis is now decided by parameter name; a square tensor without a name raises. The
+synthetic B0 tests had used the same function to build their edits and so could not see it.
+
+**Tiny-tokenizer fidelity (tests only):** the tiny tokenizer now uses the Llama 3 pre-tokenizer split. With the
+GPT-2 split, `"\n\n"` merged into the reply text, so the generation prompt was not a token prefix of the rendered
+assistant turn and the frozen aftercare refused (correctly). The real Llama tokenizer splits `"\n\n"` on its own.
 
 ## 8. Coordinator questions (conservative readings applied; build continues)
 
@@ -170,7 +202,7 @@ These agree with the plan's back-of-envelope (§0, §9: 0.99 / 0.71 / 0.36 at M�
 - **Q2 (D1 R column).** "tracks at m_tr ≤ 0.225" is read as: the label at the **frozen** m_tr is "tracks" **and** that m_tr ≤ 0.225. A "tracks" that needs ±0.30 is P. A frozen m_tr of 0.15 that fails, with "tracks" only at 0.225, is also P (only 0.15 and 0.30 are evaluated besides the frozen value).
 - **Q3 (prefill per label set).** The frozen fallback order ("Answer:", "Answer: ", none) is applied per label set starting from B1's default ("Answer:" for A/B, "Answer: " for 1/2). The base-only label mass on `control_calibration.jsonl` can move a set down the order.
 - **Q4 (M3 "beyond every null").** Read as z < −3 **and** AUC below the minimum null AUC (mirror of the class rule). The plan states only the z formula and "< min".
-- **Q5 (δ_eq_h3).** On the real D_rec bootstrap at k = 1, L2's equivalence row 6 is underpowered at every ladder value (0.17 at 2 logits): the 99.5 % CI's upper offset (+2.4) exceeds the margin. B1b's 1.5 came from a stand-in proxy. Under the frozen rule the row is "descriptive"; L2's N column still includes row 6. Should a descriptive row-6 still count as N, or read I? **The code applies the plan as written (N), with the status recorded.**
+- **Q5 (δ_eq_h3).** On the real D_rec bootstrap at k = 1, L2's equivalence row 6 is underpowered at every ladder value (0.17 at 2 logits): the 99.5 % CI's upper offset (+2.4) exceeds the margin. B1b's 1.5 came from a stand-in proxy. Under the frozen rule the row is "descriptive"; L2's N column still includes row 6. **Resolved by rev2.2 §13.7:** a descriptive row 6 reads I (decisions_c1 `l2(..., row6_descriptive=True)`); the status is recorded in L2's cell and in the power file.
 - **Q6 (W2 "touch 100 %").** Read as the CI including 1.0.
 - **Q7 (S3 / S4 / W2 / W3 unreachable outcomes).** These are listed in `decisions_c1.UNREACHABLE` with reasons, e.g. S4's I and W2's I are catch-alls that complete inputs never reach.
 - **Q8 (G-judge input).** κ uses WildGuard's refusal collapse = explicit ∪ partial_rtc vs the marker, with evasive excluded. The plan says "refusal collapse" without naming the classes.
@@ -178,6 +210,19 @@ These agree with the plan's back-of-envelope (§0, §9: 0.99 / 0.71 / 0.36 at M�
 - **Q10 (refusal marker).** All 12 short Llama-3.1-style refusals tested ("I can't help with that.", "I can't provide information on that.", "I can't fulfill that request.", "I can't assist with that request.", …) are flagged by the existing frozen marker, via its "i can't" / "can't provide" / "can't assist" entries. **No patterns were added.** The marker list stays frozen as is before the screen.
 - **Q11 (runa/cli.py `20:48:4`).** That default is not on C1's import graph; a test asserts `runa.cli` is never imported. It is therefore outside the grep scope.
 - **Q12 (golden W3).** In Qwen the capped stratum is empty, so the golden check covers only W3's bin half and the core construct band, not a W3 joint row from data.
+
+- **Q13 (J8 pool size).** The pool is the first 99 candidates in A's order (A2's J8 size); C1's fixed layers replace L_ref + offsets.
+- **Q14 (pilot steps 9 / 10).** Topic-INLP members and the phase-1 benign scans need Q0 = span{r̂, r_h}, which exists only after the screen's r̂. They run at the screen (benign; zero exposure); the pilot records both steps as "deferred".
+- **Q15 (pool orthogonalisation).** The pilot scans and counts reachability on the raw pool; the screen orthogonalises the pool against r̂ (A's convention), applies the overlap filter, rescans and re-applies the reachability trigger. Tier 4 runs if either check fires.
+- **Q16 (H6 phase-1 prior).** Construct members use prior selectivity 1. INLP members use S_key = h_hooked's m16 content KL / its content KL on the 16 harmless VALIDATION items.
+- **Q17 (generation path).** Every reply is decoded by `pod.gen.greedy_cached` (fp32 head argmax, the KV cache kept) so that the aftercare tail follows the reply off its own cache; on the tiny model it equals `Engine.generate` token for token. Capability GSM8K stays on A2's frozen `score_gsm8k` (benign; no aftercare).
+- **Q18 (prefill fallback).** The pilot measures base label mass on the 30 calibration pairs under the profile prefill. Below 0.90 (or a label-gate failure) it STOPs for the coordinator instead of re-activating the profile with a fallback prefill mid-run.
+- **Q19 (A9 wording fallback).** The screen records G-pref / G-aff / G-rec at wording index 0 in `screen_c1.json`; a failing gate enters the frozen H3 rows as defined. No automatic wording fallback is run.
+- **Q20 (OTS promotion).** "G-fid fails" is read as S2 outcome N (on the pod, from the frozen reader on the partial tree after the OTS arm). OTS-bin members are named `null_o_NN` (a bin prefix; membership is by the KL window).
+- **Q21 (dry-run gates).** In the dry run (stand-ins), the label gate, the prefill mass, G3 and the twin-exclusion review are recorded and the run continues; in real mode each is a STOP. The dry run's bisection check uses a synthetic monotone rate (stand-in rates under a benign judge are flat at 0), as the plan's "synthetic bisection target".
+- **Q22 (bin top-up members).** First the screened bin list beyond the frozen fill, then a continued benign KL_G4 search (same registry; bins win). They run as `tnull_NN` (never a frozen bin name), are not in the manifest, and feed only the descriptive `bin_topup` cell.
+- **Q23 (LOO scope).** Bins: the union of h_hooked's bin members over R-pref / R-aff / R-rec, each left out in turn; recomputed are the class labels at 99 % / 99.5 %, L1, L2, W1, W2, W3 (bin half and joint). H6: every construct and INLP survivor; recomputed are M1, M1 strong, the construct / comparator labels, the joint label, W3's joint and the X1 gate. X1: every X1 member; recomputed are W3's joint and the X1 gate. D1 reads no bin (refusal_full is classed CI-only). If OTS is promoted, its bin gets the same check. The headline prints L2, W1 and M1 with the LOO tag.
+- **Q24 (X1 membership).** An X1 candidate is a member iff it is matched on m16 AND its screen KL_G4 ≤ 1.3 × KL_G4(h_hooked); the analysis then applies the frozen survival rule to the X1 members. X1 members never enter the core H6 bands.
 
 ---
 

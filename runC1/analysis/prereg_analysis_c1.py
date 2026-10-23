@@ -1137,6 +1137,9 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     A["loo"] = {"bins_h_hooked": loo_bins(D, ids, class_arms, C99, C995, H6stats, "h_hooked", power, gj,
                                           mbar if mbar is not None else 0.0),
                 "h6_h_hooked": loo_h6(D, H6p, prof["h6_key_arms"], C99, "h_hooked", x1=x1)}
+    if ots_promoted:                                      # the OTS bin (promotion only) gets the same check
+        A["loo"]["bins_ots"] = loo_bins(D, ids, class_arms, C99, C995, H6stats, D.arm("ots"), power, gj,
+                                        mbar if mbar is not None else 0.0)
     A["loo_printed"] = loo_printed(A["loo"])
     A["bin_topup"] = topup_cell(D, ids, class_arms, C99, C995, "h_hooked", results)
     A["s2"] = s2_cell(D)

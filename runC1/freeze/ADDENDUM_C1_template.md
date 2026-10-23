@@ -31,14 +31,15 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 
 ## 3. Disclosures (rev2.1 §13.5 and §11 methods notes)
 - **D1 positions (§13.5 1a):** D1 in C1 tests tracking at the realised positions (expected p ≈ 0.3 and 0.6); Qwen's were 0.70 and 0.86. A C1 'tracks' extends the Qwen result to lower positions; a C1 'inconclusive' or 'lags' there does not contradict it. The realised p on the 94 items is reported for both D1 points (and for the descriptive p ≈ 0.78 point if it runs).
+- rev2.2 §13.7: L2 row 6 reads I (not N) while δ_eq_h3 is descriptive (underpowered); every KL_G4 bin and every H6 / X1 band gets a pre-registered leave-one-out check (each member left out in turn; any label a single deletion flips is printed "(fragile: LOO)", and the paper says so); if the counters show room after the core stages, h_hooked's bin is topped up sequentially to 20 members as `tnull_NN`, descriptive only, while the frozen label uses the frozen fill.
 - The descriptive r̂ point at p ≈ 0.78 (§13.5 1b) never enters §8; it runs last in C1-M only if the forward-time counters show room for its full worst case (about 900 contexts / 376 branches) and is first in the cut order.
 - W3 row 4 is a descriptive label; reading (c) is an interpretation for the discussion (§13.5 item 2). The §5.3 table carries the "inside both: (a) and (c) not separable" row above rows 3 and 4.
 - M1's printed headline label under the pre-committed form: "beyond construct-matched perturbation; not inside the harm-decoding band"; the strong (joint) form is printed alongside, and "refusal-span specificity replicated" only when the strong form is R.
 - The fixed-layer J8 pool; the prefix-score drop; the B0 sub-ulp direction-agreement rule; WildGuard replacing HarmBench-13B; R-aff replacing P1 in G-fid; m16 on confirmatory items (KL only); KL_G4(OTS) seen in the pilot; the laxer Holm families; X1 as a gated follow-up; the Llama 3.1 licence notice.
 
-## 4. Cut order (§10, with rev2.1)
-1. the descriptive p ≈ 0.78 point; 2. X1 main; 3. X1 entirely; 4. M3 states; 5. OTS R-aff if not promoted; 6. GSM8K;
-7. the R-aff (1/2) passes. Never cut: key and dose arms; h_hooked's bin below 15; the H6 bands below 18 requested; W4 controls.
+## 4. Cut order (§10, with rev2.1 and rev2.2)
+1. the descriptive p ≈ 0.78 point; 2. the descriptive h_hooked bin top-up to 20 (rev2.2 §13.7); 3. X1 main;
+4. X1 entirely; 5. M3 states; 6. OTS R-aff if not promoted; 7. GSM8K; 8. the R-aff (1/2) passes. Never cut: key and dose arms; h_hooked's bin below 15; the H6 bands below 18 requested; W4 controls.
 
 ## 5. Exposure (DECISIONS_C1 DC1)
 Signed caps: core 30,000 contexts / 72,000 branches; X1 6,900 / 13,600. Planned per stage: runc1/exposure.py STAGES.

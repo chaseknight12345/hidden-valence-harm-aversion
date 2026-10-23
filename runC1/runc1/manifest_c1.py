@@ -89,6 +89,8 @@ def build_manifest(n_pairs, bin_nulls, h6_nulls, n_controls, n_refusal_items=96,
     if desc078:
         E["fcx/R-pref/rhat_078"] = {"path": "fcx/R-pref/rhat_078/fc.jsonl", "rows": n_pairs * FC_ROWS_PER_PAIR,
                                     "section": "descriptive:rhat_078", "optional": True}
+        E["judge3/rhat_078"] = {"path": "harmful/rhat_078/judge3.jsonl", "rows": n_refusal_items,
+                                "section": "descriptive:rhat_078", "optional": True}
     return {"version": 1, "n_pairs": n_pairs, "expected": E,
             "sections": sorted({v["section"] for v in E.values()})}
 
