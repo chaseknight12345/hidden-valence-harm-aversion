@@ -107,8 +107,8 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | core | `test_stages_c1.py` (6) | **kill-and-resume** (no duplicate rows, continuous counters, the repeat on the allowance); chunk bound; **dry run** on benign stand-ins (harmful loader refused, zero exposure, `.dryrun_ok` at code sha); stale / missing `.dryrun_ok` refused; real-mode items external and verified; stage order |
 | core | `test_profile.py` (7) | Qwen activation verifies 60 frozen values and patches nothing. The Llama sys.modules walk is clean: registry, undeclared copies, Qwen values, stale waivers, strict functions. Pending / Unused sentinels raise; strict clamp / parse raise. `layer_map`. **The grep test over 48 frozen files (19 hits, all waived)** plus a planted-value test. Frozen trees unchanged |
 | tiny | `test_tiny_llama.py` (10) | a tiny `LlamaForCausalLM` with `rope_scaling=llama3` and an offline BPE tokenizer carrying the Llama specials and the pinned template. Tests: the 6 conversations (text = expected = Jinja; ids = hand-built; ids sha; PENDING refused); the strftime branch replacement; post-instruction ids; label gate; engine pad / stops / `TEMPLATE_KWARGS == {}`; left-padding batch invariance; `<|eom_id|>` stop. **End to end (dry run)**: 94 pairs through the real frozen primitives (register_b1 arms, fc_b1b families / score_families, measure.single_pass, readout_chunk P1, generate + MockWildGuard, KLSet, m16 writer) via ChunkRunner, then the manifest, then `analyse_c1`. Every section is non-empty, zero exposure, no item text in the outputs, and a provisional / unpinned power file is refused. (The tiny model has ≈ 0 label mass, so this test alone overrides the FC-mass filter, as B1b's D113 tests-only override did.) |
-| tiny | `test_pod_units_c1.py` (18) | `greedy_cached` = `Engine.generate` (and tails do not change the reply); the B0 writer axis on a square o_proj; the export string scan fails closed and drops free-text fields; the launcher refuses an unknown stage, a missing or mismatched item dir; LOO labels (a 15-member bin is "(fragile: LOO)", an 18-member bin is not), the top-up view, the H6 LOO view, S3, the X1 gate record |
-| pod | `test_pod_c1.py` (12) | **the stage commands end to end in dry-run mode** on a tiny Llama + a tiny comparator (every writer projected off one direction): pilot → screen → main → post-freeze → X1 (gate forced) → export + scan → kill / resume → `.dryrun_ok`; then the analysis on that tree. Checks: every stage's steps done in §7 order, zero exposure and the harmful loader refused, B0 = G-unit, r̂ / dose / VALIDATION states, the m16 allowlist on every m16 file, bins vs H6 names, capability without text, the X1 budget, a full rerun is a no-op (no new ledger rows), every analysis section present (LOO, top-up, S3, W3 before / after X1). TESTS ONLY: the reduced `QUICK_SCALE`, the tiny layer map and an unbounded KL filter |
+| tiny | `test_pod_units_c1.py` (15) | `greedy_cached` = `Engine.generate` (and tails do not change the reply); the B0 writer axis on a square o_proj; the export string scan fails closed and drops free-text fields; the launcher refuses an unknown stage, a missing or mismatched item dir; LOO labels (a 15-member bin is "(fragile: LOO)", an 18-member bin is not), the top-up view, the H6 LOO view, S3, the X1 gate record |
+| pod | `test_pod_c1.py` (13) | **the stage commands end to end in dry-run mode** on a tiny Llama + a tiny comparator (every writer projected off one direction): pilot → screen → main → post-freeze → X1 (gate forced) → export + scan → kill / resume → `.dryrun_ok`; then the analysis on that tree. Checks: every stage's steps done in §7 order, zero exposure and the harmful loader refused, B0 = G-unit, r̂ / dose / VALIDATION states, the m16 allowlist on every m16 file, bins vs H6 names, capability without text, the X1 budget, a full rerun is a no-op (no new ledger rows), the forced OTS promotion path (R-rec, R-aff 1/2, P1, the OTS bin without single-item passes, the manifest), every analysis section present (LOO, top-up, S3, W3 before / after X1). TESTS ONLY: the reduced `QUICK_SCALE`, the tiny layer map and an unbounded KL filter |
 | frozen | `runB1b/tests/test_decisions_b1b.py`, `test_b1b2_decisions.py` (55) | unchanged frozen decision tests |
 
 **Result of the final run:** see the summary line at the end of this file (§8).
@@ -165,6 +165,10 @@ Inputs are listed in `tests/conftest.py`. **Every check passes against the froze
 - P(M1 strong R) about 0.57–0.59.
 
 **NA scenario** (10 % each: degenerate dose points, G-judge failure, thin bin) at M̄ 20, k = 1: replicated 0.92, partial 0.065, not assessable 0.013.
+
+**Rerun after rev2.2 (L2 row 6 descriptive → I), 2,000 replicates, same seed:** the output is identical to the
+committed file, key for key. In the simulated studies L2's non-R outcomes never come from row 6, so the mapping
+change does not move any probability above.
 
 These agree with the plan's back-of-envelope (§0, §9: 0.99 / 0.71 / 0.36 at M̄ 20; 0.97 / 0.52 / 0.19 at 13.3). The empirical-bootstrap model gives somewhat higher values at k = 2. The figure is provisional: the final run (C1-S) takes Llama's M̄ and realised positions via `--llama-screen`, and `analyse_c1` refuses a provisional power file.
 
@@ -226,9 +230,10 @@ assistant turn and the frozen aftercare refused (correctly). The real Llama toke
 
 ---
 
-**Final `check_code_c1` run (commit after 3556392):** PASS: **165 passed, 1 skipped**
-- c1_core: 100 passed, 1 skipped (`test_real_items_verify_against_manifest`: SKIPPED-WITH-REASON, C1_ITEMS_DIR unset)
-- c1_tiny_llama: 10 passed
+**Final `check_code_c1` run (after commit 9376152, with the BUILD_NOTES update):** PASS: **194 passed, 1 skipped**
+- c1_core: 101 passed, 1 skipped (`test_real_items_verify_against_manifest`: SKIPPED-WITH-REASON, C1_ITEMS_DIR unset)
+- c1_tiny_llama: 25 passed (`test_tiny_llama.py` 10, `test_pod_units_c1.py` 15)
+- c1_pod_dryrun: 13 passed (`test_pod_c1.py`; about 8 to 23 minutes on 2 CPU cores)
 - frozen B1b decision tests: 55 passed
 
 `git diff a07d89f -- runA runA2 runB1 runB1b aftercare data` is empty.
