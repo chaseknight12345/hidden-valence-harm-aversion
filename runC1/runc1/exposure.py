@@ -34,6 +34,10 @@ STAGES = {
     "C1-M": {"budget": "core", "contexts": 17_630, "branches": 51_952},
     "C1-M-promotion": {"budget": "core", "contexts": 3_196, "branches": 17_672},   # OTS promotion contingency
     "C1-M-desc078": {"budget": "core", "contexts": 900, "branches": 376},  # descriptive p~0.78 point; room-gated
+    "C1-M-bintopup": {"budget": "core", "contexts": 5 * 282, "branches": 5 * 1_128},   # rev2.2 §13.7: descriptive
+                                                    # top-up of h_hooked's bin to 20 (<= 5 nulls after a 15-member
+                                                    # fill); room-gated; second in the cut order
+    "post-freeze": {"budget": "core", "contexts": 0, "branches": 0},   # benign blocks (capability, W4 controls)
     "C1-X-screen": {"budget": "x1", "contexts": 1_728, "branches": 0},
     "C1-X-main": {"budget": "x1", "contexts": 5_076, "branches": 13_536},
 }

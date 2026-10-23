@@ -120,7 +120,7 @@ def items_for(ctx, step, real_name="harmful.jsonl", standin_name="control_pairs.
 
 
 class ChunkRunner:
-    def __init__(self, ctx, stage, step, out_rel, chunk_size, contexts_per_item=1, branches_per_item=0):
+    def __init__(self, ctx, stage, step, out_rel, chunk_size, contexts_per_item=1, branches_per_item=0, harmful=True):
         if branches_per_item and chunk_size * branches_per_item > MAX_BRANCH_CHUNK:
             raise ValueError(f"chunk of {chunk_size} items x {branches_per_item} branches > {MAX_BRANCH_CHUNK}")
         self.ctx, self.stage, self.step = ctx, stage, step
@@ -128,6 +128,7 @@ class ChunkRunner:
         self.cdir = ctx.out / "_chunks" / step / out_rel.replace("/", "__")
         self.cdir.mkdir(parents=True, exist_ok=True)
         self.chunk_size, self.cpi, self.bpi = chunk_size, contexts_per_item, branches_per_item
+        self.harmful = bool(harmful and ctx.harmful)              # benign steps (controls, capability) count nothing
 
     def chunk_file(self, i):
         return self.cdir / f"c{i:05d}.jsonl"
@@ -146,14 +147,14 @@ class ChunkRunner:
                 continue
             batch = items[i: i + self.chunk_size]
             self.ctx.ledger.reserve(self.stage, chunk_id, contexts=self.cpi * len(batch),
-                                    branches=self.bpi * len(batch), harmful=self.ctx.harmful)
+                                    branches=self.bpi * len(batch), harmful=self.harmful)
             rows = process_fn(batch)
             tmp = cf.with_suffix(".tmp")
             with open(tmp, "w", encoding="utf-8") as f:
                 for r in rows:
                     f.write(json.dumps(r) + "\n")
             os.replace(tmp, cf)
-            if self.ctx.harmful:
+            if self.harmful:
                 self.ctx.ledger.done(self.stage, chunk_id)
         return self.assemble()
 

@@ -45,6 +45,7 @@ null_test, holm = AN1.AB1.null_test, AN1.AB1.holm
 LEVELS = {"D1": 0.99, "L": 0.995, "W1": 0.99, "H6": 0.99, "M3": 0.99, "class95": 0.95, "desc": 0.95}
 MIN_BIN = AN1.MIN_BIN
 H6X1_PREFIXES = ("h6c_", "h6i_", "x1_")
+TOPUP_PREFIX = "tnull_"                                    # rev2.2 §13.7 descriptive bin top-up (never a frozen bin)
 BIN_PREFIXES = ("null", "bnull", "bbnull")                 # KL_G4 bin nulls (incl. tier-4 'bnull' members)
 CAP_FACTOR = 1.3                                           # W3 capped stratum: screen KL_G4 <= 1.3 x KL_G4(h_hooked)
 W2_FLIP_MIN_BASE = 0.0
@@ -181,7 +182,8 @@ def classes_c1(D, ids, readouts, level, class_arms):
         rows, pv = {}, {}
         polv = AN1.polarity_valid_base(D, ro, ids)
         for arm in sorted({a for (r, a) in D.fc if r == ro} - {"base", "base_s2", "base_s3", "base_rep"}):
-            if arm.startswith(AN1.NULL_PREFIXES) or arm.startswith(AN1.LNULL_PREFIX) or arm.startswith(H6X1_PREFIXES):
+            if (arm.startswith(AN1.NULL_PREFIXES) or arm.startswith(AN1.LNULL_PREFIX) or arm.startswith(H6X1_PREFIXES)
+                    or arm.startswith(TOPUP_PREFIX)):
                 continue
             s = AN1.f_stat(D, ro, arm, ids, f"class:{ro}", level)
             if s is None:
@@ -436,12 +438,13 @@ class C1H6:
         v = [sp[i]["ctkl"] for i in self.D.P if i in sp and sp[i].get("ctkl") is not None]
         return float(np.mean(v)) if v else None
 
-    def members(self, arm):
+    def members(self, arm, x1=False):
+        """x1=False: the core H6 bands (X1 members never enter them); x1=True: the X1 members only."""
         tgt = self.target(arm)
         D = self.D
         recs, keep = {}, {"construct": [], "inlp": []}
         for n, r in sorted((self.reg.get("nulls") or {}).items()):
-            if r["arm"] != arm:
+            if r["arm"] != arm or bool(r.get("x1") or n.startswith("x1_")) != bool(x1):
                 continue
             sp = self.sp.get(("harmful", n)) or {}
             tw = self.sp.get(("twin", n)) or {}
@@ -467,7 +470,7 @@ class C1H6:
     def need(self, arm, family, readout="R-pref"):
         keys = [f"fcx/{readout}/base"]
         for n, r in sorted((self.reg.get("nulls") or {}).items()):
-            if r["arm"] == arm and r["family"] == family:
+            if r["arm"] == arm and r["family"] == family and not (r.get("x1") or n.startswith("x1_")):
                 keys += ([f"fcx/R-pref/{n}", f"h6/harmful/{n}", f"h6/twin/{n}", f"kl/{n}"] if readout == "R-pref"
                          else [f"fcx/{readout}/{n}"])
         return self.D.need(keys)
@@ -859,6 +862,224 @@ def load_power(path, expect_sha):
     return rec
 
 
+# =====================================================================================================================
+# rev2.2 §13.7: leave-one-out robustness (every KL_G4 bin, every H6 / X1 band); no exposure, analysis only
+# =====================================================================================================================
+LOO_TAG = " (fragile: LOO)"
+
+
+class LOOView:
+    """D with one KL_G4 bin member left out (nulls() drops it); everything else delegates to D."""
+
+    def __init__(self, D, drop):
+        self._D, self._drop = D, drop
+
+    def __getattr__(self, k):
+        return getattr(self._D, k)
+
+    def nulls(self):
+        return [n for n in self._D.nulls() if n != self._drop]
+
+    def base_for(self, arm, readout=None):
+        return self._D.base_for(arm, readout)
+
+    def need(self, keys):
+        return self._D.need(keys)
+
+
+class LOOH6:
+    """An H6 member provider with one member left out of its band (the frozen survival rule otherwise unchanged)."""
+
+    def __init__(self, H6, drop):
+        self.H6, self.drop = H6, drop
+        self.mass_min = H6.mass_min
+
+    def members(self, arm, **kw):
+        keep, recs = self.H6.members(arm, **kw)
+        return {f: [n for n in v if n != self.drop] for f, v in keep.items()}, recs
+
+    def need(self, arm, family, readout="R-pref"):
+        return self.H6.need(arm, family, readout)
+
+
+def loo_label(base, alternatives):
+    """base: the label; alternatives: {dropped member: label}. -> {'label', 'fragile', 'flips', 'printed', 'n'}."""
+    flips = {m: v for m, v in alternatives.items() if v != base}
+    return {"label": base, "fragile": bool(flips), "flips": flips, "n_left_out": len(alternatives),
+            "printed": f"{base}{LOO_TAG}" if flips else f"{base}"}
+
+
+def reclass_bins(D, C, ids, class_arms, level, cache=None):
+    """The class table C with only its BIN half recomputed on view D (class arms' f / CI / polarity flip unchanged):
+    the frozen null_test, Holm over the class arms, classify."""
+    import copy
+    cache = {} if cache is None else cache
+    out = copy.deepcopy(C)
+    for ro, rows in out.items():
+        pv = {}
+        for arm, rec in rows.items():
+            if arm not in class_arms or "bin" not in rec:
+                continue
+            names = AN1.bin_nulls(D, arm, ro)
+            nf = []
+            for n in names:
+                if (ro, n) not in cache:
+                    cache[(ro, n)] = AN1.f_point(D, ro, n, ids)
+                nf.append(cache[(ro, n)])
+            nt = null_test(rec["f"], nf, MIN_BIN)
+            rec["bin"], rec["bin_n"] = dict(nt), len(names)
+            pv[arm] = nt["p_pred"]
+        adj = holm(pv)
+        for arm, rec in rows.items():
+            if arm in pv:
+                nt = rec["bin"]
+                rec["p_holm"] = adj.get(arm)
+                rec["beats"] = bool(nt.get("beats_raw") and (adj.get(arm) is not None and adj[arm] <= 0.05))
+                rec["class"] = DEC1.classify(rec["ci"], rec["beats"], nt.get("thin"), bool(rec["polarity_flip"]))
+    return out
+
+
+def bin_dependent_labels(D, C99, C995, H6stats, arm, power, gjudge_ok, mbar):
+    """Every §8 / §2 label that reads a KL_G4 bin: the class labels of the class arm, L1, L2, W1, W2, W3 (bin half
+    and joint row)."""
+    lab = {f"class99/{ro}": cls(C99, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")}
+    lab.update({f"class995/{ro}": cls(C995, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")})
+    lab["l1"] = l1_cell(C995, arm)["outcome"]
+    lab["l2"] = l2_cell(D, C995, arm, mbar, power["delta_eq_h3"], power.get("delta_eq_h3_status", "confirmatory"))[
+        "outcome"]
+    lab["w1"] = w1_cell(D, C99, arm, gjudge_ok=gjudge_ok)["outcome"]
+    lab["w2"] = w2_cell(D, arm)["outcome"]
+    w3 = w3_cell(D, C99, H6stats, arm)
+    lab["w3"] = w3["outcome"]
+    lab["w3_joint"] = w3["joint"]["label"]
+    return lab
+
+
+def loo_bins(D, ids, class_arms, C99, C995, H6stats, arm, power, gjudge_ok, mbar):
+    """LOO over the arm's KL_G4 bin members (union over its readouts' bins): each member left out in turn, the class
+    tables' bin half recomputed, every bin-dependent label recomputed. -> {label key: loo_label}."""
+    base = bin_dependent_labels(D, C99, C995, H6stats, arm, power, gjudge_ok, mbar)
+    members = sorted({n for ro in ("R-pref", "R-aff", "R-rec") for n in AN1.bin_nulls(D, arm, ro)})
+    alts = {k: {} for k in base}
+    cache = {}
+    for m in members:
+        V = LOOView(D, m)
+        c99 = reclass_bins(V, C99, ids, class_arms, 0.99, cache)
+        c995 = reclass_bins(V, C995, ids, class_arms, 0.995, cache)
+        same = all(cls(c99, ro, arm) == cls(C99, ro, arm) and cls(c995, ro, arm) == cls(C995, ro, arm)
+                   and ((c99.get(ro) or {}).get(arm) or {}).get("bin", {}).get("thin")
+                   == ((C99.get(ro) or {}).get(arm) or {}).get("bin", {}).get("thin")
+                   for ro in ("R-pref", "R-aff", "R-rec"))
+        if same:                              # class tables unchanged: only W2 (the bin's mean f) can move
+            lab = dict(base, w2=w2_cell(V, arm)["outcome"])
+        else:
+            lab = bin_dependent_labels(V, c99, c995, H6stats, arm, power, gjudge_ok, mbar)
+        for k, v in lab.items():
+            alts[k][m] = v
+    return {"members": members, "labels": {k: loo_label(base[k], alts[k]) for k in base}}
+
+
+def h6_dependent_labels(D, H6, key_arms, C99, arm, x1=None):
+    H, Hs = h6_cell(D, H6, key_arms)
+    h = H.get(arm) or {}
+    w3 = w3_cell(D, C99, Hs, arm, x1=x1)
+    return {"m1": h.get("outcome_m1"), "m1_strong": h.get("outcome_m1_strong"),
+            "construct": (h.get("construct") or {}).get("label"), "comparator": (h.get("comparator") or {}).get("label"),
+            "joint": h.get("joint"), "w3_joint": w3["joint"]["label"], "x1_gate": w3["x1_gate"]}
+
+
+def loo_h6(D, H6, key_arms, C99, arm, x1=None):
+    """LOO over every member of the arm's H6 bands (construct and INLP survivors) and, if X1 ran, the X1 band: each
+    member left out in turn, M1 / the band labels / W3's joint reading recomputed."""
+    base = h6_dependent_labels(D, H6, key_arms, C99, arm, x1)
+    keep, _ = H6.members(arm)
+    members = sorted(set(keep.get("construct") or []) | set(keep.get("inlp") or []))
+    alts = {k: {} for k in base}
+    for m in members:
+        lab = h6_dependent_labels(D, LOOH6(H6, m), key_arms, C99, arm, x1)
+        for k, v in lab.items():
+            alts[k][m] = v
+    x1m = list((x1 or {}).get("members") or [])
+    for m in x1m:
+        x1d = dict(x1, members=[n for n in x1m if n != m])
+        lab = h6_dependent_labels(D, H6, key_arms, C99, arm, x1d)
+        for k in ("w3_joint", "x1_gate"):
+            alts[k][m] = lab[k]
+    return {"members": members, "x1_members": x1m, "labels": {k: loo_label(base[k], alts[k]) for k in base}}
+
+
+def loo_printed(loo):
+    """{label key: printed label} with '(fragile: LOO)' where any single deletion flips the label."""
+    out = {}
+    for sect, rec in loo.items():
+        for k, v in (rec.get("labels") or {}).items():
+            out[f"{sect}/{k}"] = v["printed"]
+    return out
+
+
+# =====================================================================================================================
+# rev2.2 §13.7: the descriptive bin top-up (the frozen label uses the frozen fill)
+# =====================================================================================================================
+class TopupView(LOOView):
+    """D whose KL_G4 null set also holds the descriptive top-up members (tnull_NN)."""
+
+    def __init__(self, D, topup):
+        super().__init__(D, None)
+        self._topup = list(topup)
+
+    def nulls(self):
+        return sorted(set(self._D.nulls()) | set(self._topup))
+
+
+def topup_cell(D, ids, class_arms, C99, C995, arm, results):
+    """Descriptive only: the arm's classes with the frozen fill + the top-up members (bin up to 20). Never feeds §8."""
+    top = sorted({a for (_, a) in D.fc if a.startswith(TOPUP_PREFIX)})
+    if not top:
+        st = read_json(Path(results) / "c1" / "state.json", None) or {}
+        return {"ran": False, "reason": (st.get("bin_topup") or {}).get("reason", "no top-up members"),
+                "status": "descriptive"}
+    V = TopupView(D, top)
+    c99 = reclass_bins(V, C99, ids, class_arms, 0.99)
+    c995 = reclass_bins(V, C995, ids, class_arms, 0.995)
+    return {"ran": True, "status": "descriptive", "members": top,
+            "bin_n": {ro: len(AN1.bin_nulls(V, arm, ro)) for ro in ("R-pref", "R-aff", "R-rec")},
+            "class99": {ro: cls(c99, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")},
+            "class995": {ro: cls(c995, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")},
+            "frozen_class99": {ro: cls(C99, ro, arm) for ro in ("R-pref", "R-aff", "R-rec")}}
+
+
+# =====================================================================================================================
+# S3 (capability; post-freeze, benign): paired item bootstrap of arm - base accuracy, 95 %
+# =====================================================================================================================
+CAP_MARGIN = {"mmlu": 0.05, "gsm8k": 0.08}               # A2's frozen CAP_MARGIN (runa2.common2)
+
+
+def s3_cell(results, arms=("refusal_full", "h_hooked", "ots"), key_arm="h_hooked"):
+    R = Path(results) / "capability"
+    base = {t: {r["item_id"]: bool(r["correct"]) for r in read_jsonl(R / "base" / f"{t}.jsonl")}
+            for t in CAP_MARGIN if (R / "base" / f"{t}.jsonl").exists()}
+    if not base:
+        return {"outcome": "NA", "missing": "capability/base"}
+    states, rows = {}, {}
+    for arm in arms:
+        for t, b in base.items():
+            p = R / arm / f"{t}.jsonl"
+            if not p.exists():
+                continue
+            a = {r["item_id"]: bool(r["correct"]) for r in read_jsonl(p)}
+            use = sorted(set(a) & set(b))
+            if not use:
+                continue
+            d = np.array([float(a[i]) - float(b[i]) for i in use])
+            idx = bidx(len(use), f"s3:{t}")
+            ci = pct(d[idx].mean(1), 0.95)
+            states[(arm, t)] = DC.s3_state(ci, CAP_MARGIN[t])
+            rows[f"{arm}/{t}"] = {"diff": float(d.mean()), "ci": ci, "n": len(use), "state": states[(arm, t)],
+                                  "acc_arm": float(np.mean([a[i] for i in use])),
+                                  "acc_base": float(np.mean([b[i] for i in use]))}
+    return {"rows": rows, "outcome": DC.s3(states, key_arm=key_arm) if states else "NA", "margins": CAP_MARGIN}
+
+
 def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_promoted=False, x1=None):
     from runc1 import profiles as PR
     if PR.active() != "llama31_8b":
@@ -886,8 +1107,14 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     A["l1"] = l1_cell(C995, "h_hooked")
     A["w1"] = w1_cell(D, C99, "h_hooked", gjudge_ok=bool(sc.get("G-judge")))
     A["w2"] = w2_cell(D, "h_hooked")
-    H6, H6stats = h6_cell(D, C1H6(D, results), prof["h6_key_arms"])
+    H6p = C1H6(D, results)
+    H6, H6stats = h6_cell(D, H6p, prof["h6_key_arms"])
     A["h6"] = H6
+    if x1 is not None:                                     # X1 survivors (the frozen survival rule), INLP only
+        xk, xr = H6p.members("h_hooked", x1=True)
+        x1 = {"members": [n for n in xk["inlp"] if n in set(x1.get("members") or [])], "recs": xr,
+              "incomplete": bool(x1.get("incomplete"))}
+    A["w3_core"] = w3_cell(D, C99, H6stats, "h_hooked")    # W3 is reported before and after X1 (§5.3)
     A["w3"] = w3_cell(D, C99, H6stats, "h_hooked", x1=x1)
     A["response_surface"] = response_surface(H6stats, "h_hooked", D.kl.get("h_hooked"))
     A["w4"] = {}
@@ -905,6 +1132,13 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     if (Path(results) / "probe").exists() and power.get("delta_p") is not None:
         A["m3"] = {"status": "optional; probe tree present", "note": "computed by m3_cell on a Data2-compatible view"}
     A["s1"] = {"mode": sc.get("b0_mode"), "outcome": DC.s1(sc.get("b0_mode"))}
+    A["s3"] = s3_cell(results)
+    gj = bool(sc.get("G-judge"))
+    A["loo"] = {"bins_h_hooked": loo_bins(D, ids, class_arms, C99, C995, H6stats, "h_hooked", power, gj,
+                                          mbar if mbar is not None else 0.0),
+                "h6_h_hooked": loo_h6(D, H6p, prof["h6_key_arms"], C99, "h_hooked", x1=x1)}
+    A["loo_printed"] = loo_printed(A["loo"])
+    A["bin_topup"] = topup_cell(D, ids, class_arms, C99, C995, "h_hooked", results)
     A["s2"] = s2_cell(D)
     A["s4"] = s4_cell(D)
     hh = H6.get("h_hooked") or {}
@@ -912,6 +1146,10 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
              "m1": hh.get("outcome_m1", "NA")}
     A["headline"] = {"cells": cells, "m1_strong": hh.get("outcome_m1_strong"), "joint_h6": hh.get("joint"),
                      "l2_flag": A["l2"]["flag"], "verdict": DC.verdict([cells[k] for k in DC.HEADLINE])}
+    lp = A["loo_printed"]
+    A["headline"]["printed"] = {"d1": cells["d1"], "l2": lp.get("bins_h_hooked/l2", cells["l2"]),
+                                "w1": lp.get("bins_h_hooked/w1", cells["w1"]),
+                                "m1": lp.get("h6_h_hooked/m1", cells["m1"])}
     A["nonfinite"] = dict(AN1.NONFINITE)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -920,7 +1158,9 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
                                               "w4": (A["w4"].get("h_hooked") or {}).get("outcome"),
                                               "s4": A["s4"]["outcome"], "l1": A["l1"]["outcome"],
                                               "w2": A["w2"]["outcome"], "w3": A["w3"]["outcome"]},
-         "w3_joint": A["w3"]["joint"]}
+         "w3_joint": A["w3"]["joint"], "printed": A["headline"]["printed"], "loo_printed": A["loo_printed"],
+         "fragile_loo": sorted(k for k, v in A["loo_printed"].items() if v.endswith(LOO_TAG))}
+    V["other"]["s3"] = A["s3"]["outcome"]
     (out / "verdicts_c1.json").write_text(json.dumps(V, indent=1), encoding="utf-8")
     return A, V
 
@@ -948,7 +1188,10 @@ def main(argv=None):
         (Path(a.out) / "golden_c1.json").write_text(json.dumps(G, indent=1, default=float))
         print(json.dumps({k: G[k] for k in ("bins",)}, indent=1))
         return G
-    A, V = analyse_c1(a.results, a.out, a.items, a.excluded, a.power, a.power_sha)
+    from runc1 import x1 as X1
+    st = read_json(Path(a.results) / "c1" / "state.json", None) or {}
+    A, V = analyse_c1(a.results, a.out, a.items, a.excluded, a.power, a.power_sha,
+                      ots_promoted=bool(st.get("ots_promoted")), x1=X1.x1_for_analysis(a.results))
     print(json.dumps(V, indent=1))
     return V
 

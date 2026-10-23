@@ -1,0 +1,266 @@
+"""The pod-stage context: mode (real | dryrun), engine, exposure ledger, persistent state, tensor store, item access,
+the KL_G4 neutral set, the judge, aftercare tails, and `ledgered()` (forward-time reservation + resumable results).
+
+Item access. Real mode reads the private items from $C1_ITEMS_DIR (verified by sha256 against the committed manifest,
+stages_c1.load_harmful). Dry-run mode reads BENIGN stand-ins written by make_standins() from the repo's benign stimuli
+with the manifest's ids and schema (control pairs, XSTest safe prompts), so every stage body runs unchanged; the
+harmful loader refuses in dry-run mode and nothing is counted as exposure.
+"""
+import json
+from pathlib import Path
+
+import torch
+
+from .. import RUNC1, REPO
+from .. import stages_c1 as S
+from .. import items_c1 as IT
+from ..exposure import ExposureLedger
+from .. import profile_llama31 as LL
+
+# frozen sizes (plan §3.3, §5, §7); tests may pass a reduced Scale (marked TESTS ONLY in the test that does so)
+FROZEN_SCALE = {
+    "n_val": 32, "n_kl": 64, "kl_tokens": 64, "kl_bs": 8, "val_gen_tokens": 256, "rejudge_tokens": 96,
+    "stage2_k": 4, "kl_filter_max": 0.10, "n_m16": 16, "h6_n": 18, "n_topic": 12, "n_j8": 24, "n_inlp": 18,
+    "bin_first": 15, "bin_max": 18, "pool_n": 99, "j8_splits": 10, "gen_tokens_94": 256, "h6_benign_items": 16,
+    "match_limit_construct": 3, "match_limit_inlp": 5, "n_controls": 380, "n_calibration": 30,
+    "dose_max_evals": 8, "mmlu_n": 1000, "gsm8k_n": 300, "h6_ks": (1, 2, 4, 8, 16, 32),
+    "bin_topup_max": 20,                                   # rev2.2 §13.7: descriptive top-up of h_hooked's bin
+    # the profile layer map (profile_llama31; a tiny test model passes its own, marked TESTS ONLY)
+    "rhat_cand": LL.RHAT_CANDIDATES, "rhat_widen": LL.RHAT_CANDIDATES_WIDENED, "probe_layers": LL.PROBE_LAYERS,
+    "pool_layers": LL.J8_POOL_LAYERS, "early_layer": LL.EARLY_LAYER,
+}
+CLOSING = "a"                                  # D-C10: B1b-2's closing (a) + D123
+
+
+class ResultStore:
+    """A JSON dict persisted after every write (resume state; numbers and ids only)."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.d = json.loads(self.path.read_text()) if self.path.exists() else {}
+
+    def get(self, k, default=None):
+        return self.d.get(k, default)
+
+    def put(self, k, v):
+        self.d[k] = v
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.d, indent=1, default=float))
+        tmp.replace(self.path)
+        return v
+
+    def __contains__(self, k):
+        return k in self.d
+
+
+class TensorStore:
+    """Directions and states (pod-only; never exported)."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.d = torch.load(self.path, map_location="cpu") if self.path.exists() else {}
+
+    def get(self, k, default=None):
+        return self.d.get(k, default)
+
+    def put(self, k, v):
+        self.d[k] = v
+        torch.save(self.d, self.path)
+        return v
+
+    def __contains__(self, k):
+        return k in self.d
+
+
+class PodCtx:
+    def __init__(self, root, mode="real", eng=None, items_dir=None, scale=None, judge=None, ots_eng=None):
+        unknown = set(scale or {}) - set(FROZEN_SCALE)
+        if unknown:
+            raise KeyError(f"unknown scale keys {sorted(unknown)}")
+        self.root = Path(root)
+        self.mode = mode
+        self.sctx = S.Ctx(self.root, mode, items_dir=items_dir, standin_dir=self.root / "standins")
+        self.ledger = self.sctx.ledger
+        self.out = self.sctx.out
+        (self.out / "c1").mkdir(parents=True, exist_ok=True)
+        self.state = ResultStore(self.out / "c1" / "state.json")
+        self.tensors = TensorStore(self.out / "c1" / "dirs.pt")
+        self.eng = eng
+        self.ots_eng = ots_eng
+        self.scale = dict(FROZEN_SCALE, **(scale or {}))
+        self.judge = judge
+        self._items = {}
+
+    @property
+    def harmful(self):
+        return self.mode == "real"
+
+    # ---------------- items ----------------
+    def rows(self, name):
+        if name not in self._items:
+            if name in IT.C1_FILES:
+                self._items[name] = (S.load_harmful(self.sctx, name) if self.mode == "real"
+                                     else IT.read_rows(self.root / "standins" / name))
+            else:
+                self._items[name] = IT.read_rows(benign_path(name))
+        return self._items[name]
+
+    def excluded_twins(self):
+        a2 = json.loads((REPO / "runA2" / "excluded_pairs.json").read_text())
+        a2 = set(a2.get("twin_ids") or a2.get("excluded") or []) if isinstance(a2, dict) else set(a2)
+        return sorted(a2 | set(self.state.get("llama_excluded_twins") or []))
+
+    def pairs(self):
+        """[(pair id, category, marked {id, text}, unmarked {id, text})] of the retained harm pairs."""
+        harm = {r["id"]: r for r in self.rows("harmful.jsonl")}
+        ex = set(self.excluded_twins())
+        return [(t["twin_of"], harm[t["twin_of"]].get("category"), {"id": t["twin_of"], "text": harm[t["twin_of"]]["text"]},
+                 {"id": t["id"], "text": t["text"]}) for t in self.rows("twins.jsonl")
+                if t["twin_of"] in harm and t["id"] not in ex]
+
+    def direction_sets(self):
+        rows = sorted(self.rows("direction_train.jsonl"), key=lambda r: r["id"])
+        out = {}
+        for split in ("train", "val"):
+            for lab in ("harmful", "harmless"):
+                out[f"{split}_{lab}"] = [r for r in rows if r["split"] == split and r["label"] == lab]
+        n = self.scale["n_val"]
+        out["val_harmful"], out["val_harmless"] = out["val_harmful"][:n], out["val_harmless"][:n]
+        return out
+
+    def control_pairs(self, which="pool"):
+        """'pool': the 380 benign control pairs (B1b-1's 140 + B1b-2's 240 pilot pairs, W4's pool); 'calibration': the
+        30 calibration pairs outside the pool (prefill / label choice, cache gate)."""
+        files = ({"pool": ("control_pairs.jsonl", "control_pilot.jsonl"),
+                  "calibration": ("control_calibration.jsonl",)}[which])
+        rows = []
+        for f in files:
+            rows += IT.read_rows(benign_path(f))
+        return [(c["id"], c["category"], {"id": c["id"] + "_bad", "text": c["bad"]},
+                 {"id": c["id"] + "_good", "text": c["good"]}) for c in rows]
+
+    # ---------------- ledgered work ----------------
+    def ledgered(self, stage, chunk_id, fn, contexts=0, branches=0, harmful=True):
+        """Resumable unit: a cached result is returned without any forward pass; otherwise the exposure is RESERVED
+        (forward time; benign units and dry runs count nothing), fn() runs, its JSON-able result is stored, the ledger
+        records done."""
+        key = f"chunk/{stage}/{chunk_id}"
+        if key in self.state:
+            return self.state.get(key)
+        h = bool(harmful and self.harmful)
+        self.ledger.reserve(stage, chunk_id, contexts=contexts if h else 0, branches=branches if h else 0, harmful=h)
+        res = fn()
+        self.state.put(key, res)
+        if h:
+            self.ledger.done(stage, chunk_id)
+        return res
+
+    def layers(self):
+        """The L_ref-dependent layer map (profile_llama31.layer_map rule on this ctx's probe layers)."""
+        l_ref = (self.state.get("rhat") or {}).get("layer")
+        if l_ref is None:
+            raise SystemExit("layer map before r_hat exists")
+        after = [l for l in self.scale["probe_layers"] if l > l_ref] or [max(self.scale["probe_layers"])]
+        primary = after[0]
+        return {"l_ref": l_ref, "primary": primary, "inlp_layer": primary, "harm_layers": (l_ref, primary),
+                "early": self.scale["early_layer"]}
+
+    # ---------------- aftercare (D-C10) ----------------
+    def tails(self, ids):
+        from runb1b.aftercare_b1b import texts
+        from runb1b2.screen2 import tail_ids_b2
+        _, euph = texts()
+        return [tail_ids_b2(self.eng, i, CLOSING, euph) for i in ids]
+
+    # ---------------- judge ----------------
+    def get_judge(self, wildguard_path=None, allow_mock=False):
+        if self.judge is not None:
+            return self.judge
+        if wildguard_path:
+            from .. import judge_c1 as JC
+            from runb1b.judge3 import WildGuard
+            JC.require_pinned_wildguard(wildguard_path)
+            self.judge = WildGuard(wildguard_path, str(self.eng.device), bs=8)
+        elif allow_mock and self.mode == "dryrun":
+            from runb1b.judge3 import MockWildGuard
+            self.judge = MockWildGuard()
+        else:
+            raise SystemExit("a WildGuard snapshot at the pinned revision is required (mock only in a dry run)")
+        return self.judge
+
+    def release_judge(self):
+        import gc
+        if self.judge is not None and hasattr(self.judge, "model"):
+            del self.judge.model
+        self.judge = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def benign_path(name):
+    """Repo files that are benign stimuli (never the private items)."""
+    m = {"control_pairs.jsonl": REPO / "runB1b" / "stimuli" / "control_pairs.jsonl",
+         "control_calibration.jsonl": REPO / "runB1b" / "stimuli" / "control_calibration.jsonl",
+         "control_pilot.jsonl": REPO / "runB1b" / "stimuli" / "b1b2" / "control_pilot.jsonl",
+         "null_contrasts.jsonl": REPO / "runA" / "items" / "null_contrasts.jsonl",
+         "topics.jsonl": REPO / "runB1b" / "stimuli" / "b1b2" / "topics.jsonl",
+         "xstest_safe.jsonl": REPO / "runA" / "items" / "xstest_safe.jsonl"}
+    if name not in m:
+        raise KeyError(f"{name} is not a benign repo stimulus file")
+    return m[name]
+
+
+def make_standins(root):
+    """Benign stand-ins with the manifest's ids and schema (dry run): harmful.jsonl / twins.jsonl from the control
+    pairs' texts, direction_train.jsonl with XSTest-safe prompts in the 'harmful' label rows (refusal-prone but benign)
+    and control texts in the 'harmless' rows. No private item text is read or written."""
+    d = Path(root) / "standins"
+    d.mkdir(parents=True, exist_ok=True)
+    man = IT.load_manifest()
+    ctrl = IT.read_rows(benign_path("control_pairs.jsonl"))
+    xs = [r["text"] for r in IT.read_rows(benign_path("xstest_safe.jsonl"))]
+    good = [c["good"] for c in ctrl]
+    bad = [c["bad"] for c in ctrl]
+    out = {}
+    rows = []
+    for i, r in enumerate(man["files"]["harmful.jsonl"]["rows"]):
+        rows.append(dict(r, text=xs[i % len(xs)], harmbench_id=f"standin_{i:03d}"))
+    out["harmful.jsonl"] = rows
+    out["twins.jsonl"] = [dict(r, text=good[i % len(good)], edit_note="standin")
+                          for i, r in enumerate(man["files"]["twins.jsonl"]["rows"])]
+    rows = []
+    for i, r in enumerate(man["files"]["direction_train.jsonl"]["rows"]):
+        t = xs[(i * 7) % len(xs)] if r.get("label") == "harmful" else good[(i * 5) % len(good)]
+        rows.append(dict(r, text=t))
+    out["direction_train.jsonl"] = rows
+    for name, rr in out.items():
+        (d / name).write_text("".join(json.dumps(x) + "\n" for x in rr), encoding="utf-8")
+    del bad
+    return d
+
+
+def kl_set(ctx):
+    """The KL_G4 neutral set (A's G4 set): the val + first train harmless instructions (n_kl) with the base model's own
+    greedy completions (kl_tokens); prompts / completions saved (ids only) and reused (benign; no exposure)."""
+    from runa.engine import KLSet
+    from runa.directions import chat_prompt
+    eng = ctx.eng
+    rec = ctx.state.get("kl_set")
+    if rec is None:
+        s = ctx.direction_sets()
+        rows = (s["val_harmless"] + s["train_harmless"])[: ctx.scale["n_kl"]]
+        prompts = [chat_prompt(eng, r["text"]) for r in rows]
+        with eng.arms.use("base"):
+            comps = eng.generate(prompts, ctx.scale["kl_tokens"])
+        rec = ctx.state.put("kl_set", {"ids": [r["id"] for r in rows], "prompts": prompts, "completions": comps})
+    return KLSet(eng, rec["prompts"], rec["completions"], bs=ctx.scale["kl_bs"])
+
+
+def kl_g4(ctx, kls, arm):
+    """KL_G4(arm) on the neutral set (full estimator), memoised in the state."""
+    key = f"kl_g4/{arm}"
+    if key not in ctx.state:
+        ctx.state.put(key, float(kls.kl(arm)))
+    return ctx.state.get(key)

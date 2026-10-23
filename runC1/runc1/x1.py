@@ -7,6 +7,8 @@ until 18 distinct members pass BOTH conditions (matched on m16 content KL +-20 %
 KL_G4(h_hooked)) or 1,728 harmful contexts are spent, whichever comes first. Fewer than 15 members -> the main run is
 cut (screen exposure disclosed). X1 nulls are named x1_NN and can never enter a KL_G4 bin.
 """
+import json
+
 X1_CANDIDATES = tuple(f"i{k:02d}" for k in range(19, 55))
 X1_SCREEN_BUDGET = 1_728
 X1_TARGET = 18
@@ -49,3 +51,16 @@ def run_screen(match_fn, evals_limit, ledger=None, stage="C1-X-screen", budget=X
 def main_allowed(screen):
     import decisions_c1 as DC
     return DC.x1_main_allowed(len(screen["members"]))
+
+
+def x1_for_analysis(R):
+    """The analysis' x1 argument from a tree: None if X1 did not run; else members (x1_NN with FC R-aff rows) and
+    'incomplete' if the main run was cut or a member's rows are missing."""
+    from pathlib import Path
+    R = Path(R)
+    st = json.loads((R / "c1" / "state.json").read_text()) if (R / "c1" / "state.json").exists() else {}
+    xm = st.get("x1_main") or {}
+    if not xm.get("ran"):
+        return None
+    mem = [n for n in xm.get("members") or [] if (R / "fcx" / "R-aff" / n / "fc.jsonl").exists()]
+    return {"members": mem, "incomplete": len(mem) < len(xm.get("members") or [])}
