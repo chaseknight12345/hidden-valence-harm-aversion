@@ -165,3 +165,64 @@ Signed by Chase on 2026-10-23, before any C1 harmful data existed. Amends plan r
     `test_safety_guards::test_manifest_has_no_descriptive_dose_point`,
     `test_pod_units_c1::test_pod_code_has_no_descriptive_dose_point`, and the dry run
     `test_pod_c1::test_dryrun_runs_no_descriptive_dose_point`.
+
+## DC10: base model switched to Llama-3-8B-Instruct with FailSpy's abliterated v3 as the OTS (Chase, 2026-10-23)
+
+Chosen by Chase on 2026-10-23, before any C1 harmful data existed (the C1 pilot is benign: exposure 0 contexts /
+0 branches). This is a **pre-data amendment** of the model choice (D-C1). No pre-registered rule changes.
+
+- **Why (the C1-P B0 census, DC8).** The pinned OTS, mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated @368c8ed9, is
+  **not a minimal edit** of the official Llama-3.1-8B-Instruct @0e9e39f2:
+  - all 291 tensors differ (relative norm 8–30 %, layernorms included); weight correlation 0.96–0.999;
+  - norms are scaled up by about 8 %, the writers down by 13–16 %, and the embedding std down by about 12 %;
+  - the writer diffs are not rank-1 (R1-share 0, min |cos| 0.015); B0 mode N.
+  HF history: Meta's 3.1 weights have not changed since 2024-07-22, and mlabonne uploaded once (2024-07-24), so this
+  is not a revision mix-up.
+- **No clean 3.1 alternative.** Every other Llama-3.1-8B "abliterated" full-weight repo checked was also not clean:
+  - richardyoung …-obliteratus: 61 non-writers changed; the writers are not rank-1;
+  - grimjim …via_adapter: 231 tensors changed;
+  - Aratron …comrade is only a LoRA adapter;
+  - huihui-ai's 3.1 8B repo no longer exists.
+- **The switch.**
+  - Base: **meta-llama/Meta-Llama-3-8B-Instruct**.
+  - OTS: **failspy/Meta-Llama-3-8B-Instruct-abliterated-v3**, the canonical abliteration (about 164k downloads; the
+    card says orthogonalised bf16 weights). It is pinned as the OTS candidate revision
+    **85a25be002841fe738a5267b6806473f36f86715**.
+  - The base commit is PENDING until the coordinator's PC check.
+- **Condition.** The switch stands only if a B0-style census shows that FailSpy v3 is a **clean writer-only edit** of
+  the official Meta-Llama-3-8B-Instruct weights. The coordinator runs that census separately, once Meta grants gated
+  access to meta-llama/Meta-Llama-3-8B-Instruct. If the census is not clean, the coordinator decides; the STOP options
+  of §3.1 and the Qwen3-14B fallback are unchanged.
+  Census result: PENDING
+- **What is kept.** The mlabonne 3.1 finding is kept as a **descriptive side result**: which tensors changed, the
+  norm and correlation figures, the mode-N census.
+- **Unchanged.**
+  - The exposure caps (DC1) and the item files and their manifest.
+  - Every analysis rule and every pre-registered decision rule, the D1 targets (DC9), and the cut order.
+  - The layer map, the probe / B0b / r̂ / J8 layers, the null offsets, the FC prefills and labels, WildGuard and the
+    version pins. The two models have the same depth and the same BPE vocabulary, and none of these values came from
+    a 3.1 measurement.
+  - The twin / pair exclusions are recomputed at the pilot on the new tokenizer, as before.
+- **Code (branch `runC1-llama3`; BUILD_NOTES §10).**
+  - A new profile `llama3_8b` (`runc1/profile_llama3.py`) is the **C1 default**: `runc1/llama_profile.py`
+    `C1_DEFAULT_PROFILE`, overridable by `$C1_PROFILE`. The 3.1 profile is kept intact for the tests and the history.
+  - The Llama 3 profile differs from 3.1 in:
+    - no rope scaling and 8,192 positions;
+    - config eos 128009;
+    - stops `<|eot_id|>` and `<|end_of_text|>` only;
+    - pad `<|reserved_special_token_2|>` (id 128004, the same id as 3.1's pad);
+    - the official Llama 3 chat template (no system header, no date), pinned verbatim as
+      `runc1/templates/llama3_official_candidate.jinja`.
+  - The PC check (`scripts/c1_official_sha_check.py --profile llama3_8b`) writes `pins/official_pins_llama3.json`.
+  - `provenance.require_pinned` now refuses pins that record a failed check: the official template not equal to the
+    candidate, a failed config or special-token check, another profile's repos, or an OTS commit other than the
+    candidate.
+  - A results tree and the pod ids pin record their profile. A Llama 3 stage refuses the 3.1 pilot's tree, so **C1-P
+    runs again on a fresh `C1_WORK`**.
+- **To confirm at the PC check** (`pins/official_pins_llama3.json`; BUILD_NOTES §10.4):
+  - the base commit and its shard sha256s;
+  - the template sha and its equality to the candidate;
+  - the fixed config list (eos 128009 in particular);
+  - the special-token names;
+  - the OTS commit = 85a25be0 and its shard sha256s and count.
+  Then the census above, then C1-P.

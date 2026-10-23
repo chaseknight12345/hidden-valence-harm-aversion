@@ -1,4 +1,4 @@
-"""The OTS comparator (mlabonne's abliterated Llama 3.1 8B) loaded with the VERIFIED BASE CONFIG (plan §1.3, R7):
+"""The OTS comparator (the active profile's: FailSpy's abliterated Llama 3 8B v3, DC10; 3.1: mlabonne's) loaded with the VERIFIED BASE CONFIG (plan §1.3, R7):
 only the weights differ; config, tokenizer, pinned template, generation settings and stop ids are the base's. A key or
 shape mismatch is a STOP (B0 row 0). Also the streaming B0 change census over two checkpoints (pass 1: per-tensor
 class and writer SVD stats, r_h from the above-ulp writers; pass 2: sub-ulp direction agreement, E1, alpha_ls), so the

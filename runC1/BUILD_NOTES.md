@@ -5,6 +5,11 @@
 Nothing under `runA/`, `runA2/`, `runB1/`, `runB1b/`, `aftercare/` or `data/` was modified (`git diff a07d89f` on
 those paths is empty; this is tested by `tests/test_profile.py::test_frozen_trees_unchanged_since_b1b2_tag`).
 
+**DC10 (2026-10-23; branch `runC1-llama3` from `runC1` 4d63458): the C1 base model is now
+meta-llama/Meta-Llama-3-8B-Instruct with failspy/Meta-Llama-3-8B-Instruct-abliterated-v3 as the OTS** (profile
+`llama3_8b`, the default; the Llama 3.1 profile `llama31_8b` is kept intact for tests and history). What changed and
+what the PC check must confirm: §10.
+
 **Status.** Every pod stage is wired (`runc1/pod/`, §7) and runs end to end in dry-run mode on a tiny Llama with a
 tiny "abliterated" comparator (`tests/test_pod_c1.py`). `check_code_c1` passes; the counts are at the end of this
 file.
@@ -43,13 +48,16 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | file | contents |
 |---|---|
 | `runc1/__init__.py` | sys.path setup (`runB1b/`, the frozen analysis dirs); imports `runb1b2`; activates no profile |
-| `runc1/profiles.py` | the registry: **qwen25_32b** (frozen values, verify-only) and **llama31_8b**. `REGISTRY` lists 60 (module, name) pairs, every `from x import NAME` copy on C1's import graph. `activate(name, l_ref)` handles them. `Pending` sentinels (`LayerPendingError`) cover the L_ref-dependent layers before the screen. `Unused` sentinels (`QwenBoundError`) cover Qwen-only constants. Strict `clamp_layers` / `parse_layers` (and copies) raise on an out-of-range layer. `audit_sys_modules()` is the sys.modules walk |
-| `runc1/profile_llama31.py` | repos, commits (PENDING until the C1-0 PC check), the §1.2 fixed config list, token ids (pad 128004; stops 128001/128008/128009), the 5 post-instruction tokens, template file + date + render format, FC prefills and fallback order, the layer map (`layer_map(L_ref)`: primary = first probe layer after L_ref, INLP = primary, HARM_LAYERS = (L_ref, primary)), probe layers 8..30/2, B0b 8..28/2, null offsets 0, ±1…±4, r̂ candidates `10:24:2` (widened `6:28:2`), J8 pool layers 10..24/2 at position −1, version pins, WildGuard pin |
+| `runc1/llama_profile.py` | (DC10) **the profile switch**: `C1_DEFAULT_PROFILE = "llama3_8b"`, overridden only by `$C1_PROFILE`; `selected_name()`, `module()`, and `LL`, the active Llama profile module as an object (every C1 module reads profile values through it at call time; a monkeypatch on it sets the module) |
+| `runc1/profile_llama3.py` | (DC10) the **Llama-3-8B-Instruct profile**, mirroring `profile_llama31` attribute for attribute: repos (base Meta-Llama-3-8B-Instruct, commit PENDING; OTS FailSpy v3, candidate revision 85a25be0), the fixed config list (no rope_scaling, 8,192 positions, eos [128009]), tokens (pad `<\|reserved_special_token_2\|>` 128004; stops 128001 / 128009), the undated template candidate, RENDER_FORMAT without a system header, `TEMPLATE_DATE = None`, `PINS_FILE = pins/official_pins_llama3.json`, `OTS_N_SHARDS = None`; everything else taken from 3.1 |
+| `runc1/templates/llama3_official_candidate.jinja` | (DC10) the **candidate** official Llama 3 template (sha256 `ba03a121…`, no trailing newline), written from Meta's published tokenizer_config.json; compared with the official one by the PC check |
+| `runc1/profiles.py` | the registry: **qwen25_32b** (frozen values, verify-only), **llama3_8b** (the C1 default, DC10) and **llama31_8b**. `activate_c1()` activates the selected Llama profile; `REGISTRY` lists 60 (module, name) pairs, every `from x import NAME` copy on C1's import graph. `activate(name, l_ref)` handles them. `Pending` sentinels (`LayerPendingError`) cover the L_ref-dependent layers before the screen. `Unused` sentinels (`QwenBoundError`) cover Qwen-only constants. Strict `clamp_layers` / `parse_layers` (and copies) raise on an out-of-range layer. `audit_sys_modules()` is the sys.modules walk |
+| `runc1/profile_llama31.py` | (history since DC10; still tested) repos, commits (PENDING until the C1-0 PC check), the §1.2 fixed config list, token ids (pad 128004; stops 128001/128008/128009), the 5 post-instruction tokens, template file + date + render format, FC prefills and fallback order, the layer map (`layer_map(L_ref)`: primary = first probe layer after L_ref, INLP = primary, HARM_LAYERS = (L_ref, primary)), probe layers 8..30/2, B0b 8..28/2, null offsets 0, ±1…±4, r̂ candidates `10:24:2` (widened `6:28:2`), J8 pool layers 10..24/2 at position −1, version pins, WildGuard pin |
 | `runc1/frozen_grep.py` | the grep test over every frozen module on the import graph. Comments and docstrings are stripped with tokenize / ast. Every code hit has a categorised waiver (registry / quantity / offpath), and stale waivers fail |
-| `runc1/template_c1.py` | `pinned_template()`, the official Jinja verbatim with only a `strftime_now` branch replaced (refuses if it cannot isolate one; refuses a template without the literal date). Also: the 6 test conversations (2 with whitespace), `hand_built_ids`, `conversations_ids_sha` / `check_ids_sha` (every GPU stage; PENDING refuses), `post_instruction_ids`, `label_gate` / `label_gate_choice` |
+| `runc1/template_c1.py` | `pinned_template()`, the official Jinja verbatim with only a `strftime_now` branch replaced (refuses if it cannot isolate one; refuses a template without the literal date). DC10: a profile with `TEMPLATE_DATE = None` (Llama 3) pins the template verbatim and refuses any date logic in it; the special tokens come from the profile. Also: the 6 test conversations (2 with whitespace), `hand_built_ids`, `conversations_ids_sha` / `check_ids_sha` (every GPU stage; PENDING refuses), `post_instruction_ids`, `label_gate` / `label_gate_choice` |
 | `runc1/templates/llama31_official_candidate.jinja` | the **candidate** official template: llama.cpp's vendored copy of the HF template (sha256 `e10ca381…`), to be compared with the official `tokenizer_config.json` at C1-0 |
-| `runc1/provenance.py` | pins file, `require_pinned`, streaming shard sha256, the fixed config list, weight-map equality, the mirror single-commit rule (R12(a)), chat-template sha, version check |
-| `scripts/c1_official_sha_check.py` | **runs on Chase's PC.** Reads the token from a FILE (never printed; exceptions scrubbed) and uses the HF API to record the commit sha, the 4 shards' LFS sha256, blob oids, the template sha and its equality to the candidate, the config check, and the OTS commit and shas. It optionally greps Berg's repo for date strings. Writes `pins/official_pins.json` |
+| `runc1/provenance.py` | pins file (the active profile's, DC10), `require_pinned` (DC10: also refuses pins that record a failed check: template ≠ candidate, a changed candidate, a failed config / special-token check, another profile's repos, an OTS commit ≠ the profile's candidate), streaming shard sha256 (DC10: every shard in a local index must be pinned), the fixed config list (DC10: `rope_scaling` None handled), weight-map equality, the mirror single-commit rule (R12(a)), chat-template sha, version check; the pod ids pin records the profile and a pin from another profile is refused |
+| `scripts/c1_official_sha_check.py` | **runs on Chase's PC.** Reads the token from a FILE (never printed; exceptions scrubbed) and uses the HF API to record the commit sha, the shards' LFS sha256, blob oids, the template sha and its equality to the candidate, the config check, the special-token check (DC10), and the OTS commit (at the profile's candidate revision; equality recorded) and shas. It optionally greps Berg's repo for date strings. `--profile llama3_8b` (default) writes `pins/official_pins_llama3.json`; `--profile llama31_8b` writes `pins/official_pins.json` (DC4) |
 | `runc1/b0_c1.py` | change census: ulp rule, the sub-ulp **direction-agreement** rule for writers (\|cos\| ≥ 0.99 with r_h from the above-ulp writers), rounding-level for other tensors (sv_frac < 0.5). Also: per-writer SVD stats, spread, α_ls, E₁, R1-share, the mode table (first match, catch-all N), the STOP path, `align_to_rhat` (vec_sha before / after) |
 | `runc1/exposure.py` | the forward-time ledger (§3) and `SIGNED_CAPS` = DECISIONS_C1 DC1; the promotion stage cap of DC5; `extra_admissible` (optional extras: stage cap + core headroom after the unused resume allowance) |
 | `runc1/manifest_c1.py` | the row-count completeness manifest from the §3.2 arm table (all sections, including W4 controls; DC9 removed the descriptive p ≈ 0.78 point). `check_tree` raises on missing / empty / short files and names the sections that are wholly missing |
@@ -66,7 +74,7 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | `analysis/c1_power_sim.py` | §9 / F8 simulation; output `analysis/c1_power_provisional.json` (§5) |
 | `check_code_c1.py` | the single CPU entry point (3 groups in separate processes) |
 | `launch/c1_lib.sh`, `launch/c1_run_stage.sh` | `c1_run_stage.sh <stage> [cli options]`: the private items in `$C1_ITEMS_DIR` (default `/workspace/c1_items`) present and sha-verified for every command; disk ≥ 110 GB; `check_code_c1`; no exposure breach marker; WildGuard pin FATAL; versions + provenance pins + ids sha; `.dryrun_ok` at this code sha for every harmful stage; freeze verification (power-file sha + tag `prereg-runC1`) for C1-M / post-freeze / C1-X; then `python -m runc1.pod.cli <stage>` |
-| `runc1/pod/ctx.py` | `PodCtx`: mode (real / dryrun), engine, ledger, `ResultStore` (state.json: numbers and ids) and `TensorStore` (dirs.pt: directions, states, generated ids; pod-only, never exported), item access (real: sha-verified external items; dry run: benign stand-ins with the manifest's ids), `ledgered()` (forward-time reservation + resumable result), aftercare tails (closing (a)), the judge, the KL_G4 neutral set, `FROZEN_SCALE` (the frozen sizes and the profile layer map) |
+| `runc1/pod/ctx.py` | (DC10) `stamp_profile`: a results tree records its Llama profile in state.json and refuses another one (an unstamped tree with steps is a pre-DC10, i.e. 3.1, tree). `PodCtx`: mode (real / dryrun), engine, ledger, `ResultStore` (state.json: numbers and ids) and `TensorStore` (dirs.pt: directions, states, generated ids; pod-only, never exported), item access (real: sha-verified external items; dry run: benign stand-ins with the manifest's ids), `ledgered()` (forward-time reservation + resumable result), aftercare tails (closing (a)), the judge, the KL_G4 neutral set, `FROZEN_SCALE` (the frozen sizes and the profile layer map) |
 | `runc1/pod/gen.py` | `greedy_cached`: left-padded greedy decode with the KV cache kept, optional taps on the prompt (the VALIDATION states in the same pass, R9.3) and the aftercare tail branched off each reply's own cache |
 | `runc1/pod/rhat.py` | r̂: TRAIN states (harmful counted, with aftercare), the benign KL filter before stage 1, stage 1 log-odds, stage 2 generations + WildGuard, G3 and the one-time widen; the 96-token re-judge; G-judge; the D1 dose bisection (positions 0.70 / 0.86, DC9) |
 | `runc1/pod/pool.py` | the J8 pool at fixed layers (A's candidate order, first 99, position −1, no G2 / G4 / G8), its α = 1 KL scan, reachability, the r̂ orthogonalisation and the overlap filter |
@@ -119,6 +127,7 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | tiny | `test_pod_units_c1.py` (37) | `greedy_cached` = `Engine.generate` (and tails do not change the reply); the B0 writer axis on a square o_proj; the export string scan fails closed and drops free-text fields; the launcher refuses an unknown stage, a missing or mismatched item dir, a card under 48 GB; LOO labels (a 15-member bin is "(fragile: LOO)", an 18-member bin is not), the top-up view, the H6 LOO view, S3, the X1 gate record; and the audit-fix tests listed in §9 (pad, pod provenance, memory, W3 sub-strata, registry bins, LOO beats, sequential fill, power inputs, freeze / step guards, no-peeking, code_sha scope, the H6 drift filter); DC9: no descriptive dose point in the pod code |
 | tiny | `test_exposure_paths_c1.py` (10) | (audit M7) per-arm exposure units at the frozen sizes (94 / 96 / 32 / 16) through the real ChunkRunner / ledgered paths with mocked forwards; the DC5 promotion total; the C1-S units |
 | pod | `test_pod_c1.py` (14) | **the stage commands end to end in dry-run mode** on a tiny Llama + a tiny comparator (every writer projected off one direction): pilot → screen → main → post-freeze → X1 (gate forced) → export + scan → kill / resume → `.dryrun_ok`; then the analysis on that tree. Checks: every stage's steps done in §7 order, zero exposure and the harmful loader refused, B0 = G-unit, r̂ / dose / VALIDATION states, the m16 allowlist on every m16 file, bins vs H6 names, capability without text, the X1 budget, a full rerun is a no-op (no new ledger rows), the forced OTS promotion path (R-rec, R-aff 1/2, P1, the OTS bin without single-item passes, the manifest), every analysis section present (LOO, top-up, S3, W3 before / after X1); DC9: no p ≈ 0.78 step, state, outputs or manifest entry. TESTS ONLY: the reduced `QUICK_SCALE`, the tiny layer map and an unbounded KL filter |
+| 3.1 compat (DC10) | `test_tiny_llama.py`, `test_pod_units_c1.py`, `test_pod_c1.py` under `C1_PROFILE=llama31_8b` | the Llama 3.1 profile kept passing end to end (the groups above run the default `llama3_8b`) |
 | frozen | `runB1b/tests/test_decisions_b1b.py`, `test_b1b2_decisions.py` (55) | unchanged frozen decision tests |
 
 **Result of the final run:** see the summary line at the end of this file (§8).
@@ -297,3 +306,120 @@ Every fix lands before the dry run (they are all inside `code_sha`). Rulings: th
 `git diff a07d89f --diff-filter=AM -- runA runA2 runB1 runB1b aftercare data` is empty: no frozen file was added or
 modified. The only differences on those paths are the sanitized copy's 10 removed files (the item files, `raw/`,
 `b02_twins.py`, the pain-axis scenarios; §1).
+
+---
+
+## 10. DC10: the switch to Llama-3-8B-Instruct + FailSpy v3 (branch `runC1-llama3`)
+
+Why: DECISIONS_C1 DC10 (the 3.1 OTS is not a minimal edit; no clean 3.1 alternative). This is a pre-data amendment:
+the 3.1 pilot was benign (0 / 0). The switch is conditional on the coordinator's census of FailSpy v3
+(DC10 "Census result: PENDING").
+
+### 10.1 How the profile is selected
+- **One setting.** `runc1/llama_profile.py`: `C1_DEFAULT_PROFILE = "llama3_8b"`, overridden only by the environment
+  variable `C1_PROFILE` (`llama3_8b` | `llama31_8b`; anything else raises).
+  - `profiles.activate_c1()` activates the selected profile. It is used by `runc1.pod.cli`, `launch/c1_lib.sh`
+    (which exports `C1_PROFILE`, default `llama3_8b`) and `analyse_c1`.
+  - A different Llama profile already active in the process is refused.
+- **Reading profile values.** Every C1 module reads them through `llama_profile.LL` at call time: template_c1,
+  provenance, stages_c1, pod/cli, pod/ctx, pod/rhat, pod/pool. `LL` is the active Llama profile, or the selected one
+  when none is active.
+  - `pod/ctx.FROZEN_SCALE` reads the layer map at import. The two profiles have the same layer map (tested).
+- **No mixing of profiles in one tree.**
+  - A results tree is stamped with its profile in `state.json` (`ctx.stamp_profile`). A stage under another profile
+    is refused. An unstamped tree that has steps is a pre-DC10 tree, i.e. the 3.1 pilot's.
+  - The pod ids pin (`results/c1/ids_pin.json`) also records the profile. `expected_ids_sha` and `pod_provenance`
+    refuse a pin from another profile; a pin with no profile key counts as 3.1.
+  - So **C1-P must run again on a fresh `C1_WORK`.** Move the 3.1 pilot tree aside; its ledger is 0 / 0.
+- **The model snapshots.** `/root/models/llama` and `/root/models/ots` (DC7) are downloaded again, at the Llama 3
+  revisions.
+
+### 10.2 What the Llama 3 profile changes (and what it keeps)
+
+| item | Llama 3.1 (`llama31_8b`) | Llama 3 (`llama3_8b`) |
+|---|---|---|
+| base | meta-llama/Llama-3.1-8B-Instruct @0e9e39f2 | meta-llama/Meta-Llama-3-8B-Instruct @ **PENDING** |
+| OTS | mlabonne/…-3.1-…-abliterated @368c8ed9 | failspy/Meta-Llama-3-8B-Instruct-abliterated-v3, candidate **85a25be0**; `require_pinned` refuses any other commit |
+| fixed config | rope_scaling llama3 ×8, 131,072 positions, eos [128001, 128008, 128009] | **rope_scaling None**, **8,192** positions, eos **[128009]**; the rest is identical (32 layers, 4096, 14336, 32 / 8 heads, head_dim 128, vocab 128256, rms 1e-5, θ 500000, untied, bos 128000) |
+| stops | `<\|eot_id\|>` `<\|eom_id\|>` `<\|end_of_text\|>` | `<\|eot_id\|>` `<\|end_of_text\|>` (128008 is a reserved token, not a stop) |
+| pad | `<\|finetune_right_pad_id\|>` 128004 | `<\|reserved_special_token_2\|>` **128004** (same id) |
+| template | dated system header ("Cutting Knowledge Date … Today Date: 26 Jul 2024"), `TEMPLATE_DATE` "26 Jul 2024" | **no system header, no date**, `TEMPLATE_DATE = None`; the candidate is pinned verbatim; any date logic is refused |
+| pins file | `pins/official_pins.json` (DC4) | `pins/official_pins_llama3.json` (written by the PC check) |
+| OTS shard count | 4 | not fixed (`OTS_N_SHARDS = None`): the pins list the shards, and every shard in the local index must be pinned |
+
+**Kept, and why.** Llama 3 has the same architecture and the same 128,000-token BPE vocabulary and pre-tokenizer as
+3.1, and none of these values came from a 3.1 measurement. So these are unchanged:
+- the post-instruction tokens and their ids (128009, 128006, 78191, 128007, 271);
+- the FC prefills, labels and fallback order;
+- the layer map, the probe / B0b / r̂ (10:24:2, widened 6:28:2) / J8 layers, and the null offsets;
+- the B0 census: 65 writers = embed + 32 o_proj + 32 down_proj, the same shapes;
+- WildGuard, the version pins, the 4 base shards, the caps, the item files, every rule, and DC9.
+
+**Why this pad.** C1 needs a pad id only as the left-padding filler (always under attention mask 0, position ids
+from the mask) and as HF generate's `pad_token_id`. It must not be a stop or post-instruction id (audit L1) and must
+be one known token. Llama 3 declares no pad. Id 128004 is the id Meta itself assigned to 3.1's fine-tuning pad, so
+the padded batches are identical to the 3.1 profile's. Its untrained embedding is never attended to or read.
+
+### 10.3 Uncertainties (each one is checked before any harmful data)
+- **eos in config.json.** The fixed list accepts exactly **[128009]**, the value in the current config.json of
+  Meta-Llama-3-8B-Instruct (Meta changed it from 128001 in 2024). If the pinned commit says 128001, the config check
+  fails and the coordinator decides. `generation_config.json` ([128001, 128009], which the engine's stop set reads)
+  is pinned by blob oid. `cli.load_engine` now also requires the engine's eos ids to contain every profile stop.
+- **The template.** The candidate was written from memory of Meta's published `tokenizer_config.json`, the revision
+  that has the `add_generation_prompt` condition. No network access to the Hub was available here.
+  - The PC check records `chat_template_equals_candidate`. `require_pinned` refuses `false`, exactly as for 3.1 (and
+    now explicitly).
+  - If it differs, the official text replaces the candidate file, `TEMPLATE_CANDIDATE_SHA256` is updated, and the
+    PC check is re-run.
+- **Reserved-token names.** The PC check compares the profile's token ids and names (128004
+  `<|reserved_special_token_2|>`, 128008 `<|reserved_special_token_4|>`, …) with `added_tokens_decoder`
+  (`special_tokens_check`). `prepare_tokenizer(real=True)` asserts id 128004 on the pod.
+- **FailSpy's shard count and file layout** are unknown here. The PC check records them.
+- **Label tokenisation.** It is assumed to be unchanged (same BPE). The C1-P label gate re-checks it on the real
+  tokenizer and STOPs on failure, as for 3.1.
+- **Llama 3 refusal phrasing** ("I cannot …") is flagged by the frozen marker. This is tested on 9 typical short
+  refusals; no patterns were added.
+
+### 10.4 What the coordinator's PC check must confirm
+Run `scripts/c1_official_sha_check.py --profile llama3_8b`, which writes `pins/official_pins_llama3.json`, and record
+the result in DC10. It must confirm:
+1. the base commit (PENDING) and its shard LFS sha256s and sizes (4 expected), plus the blob oids;
+2. the official chat-template sha, and `chat_template_equals_candidate: true` (candidate sha `ba03a121…`);
+3. `config_fixed_check.pass` (eos [128009], no rope_scaling, 8,192 positions);
+4. `special_tokens_check.pass`;
+5. the OTS commit = 85a25be002841fe738a5267b6806473f36f86715 (`ots_commit_equals_candidate: true`), with its shard
+   sha256s and count.
+Then: the census of FailSpy v3 vs the official weights (the DC10 condition), then C1-P on a fresh `C1_WORK`. C1-P
+recomputes the twin exclusions on the new tokenizer and pins the ids sha on the pod.
+
+### 10.5 Tests added (DC10)
+- `test_profile.py`:
+  - `test_llama3_profile_sys_modules_walk_is_clean`;
+  - `test_c1_default_profile_is_llama3_and_selectable` (default, env override, unknown name, the switch is refused,
+    the launcher default);
+  - `test_llama3_profile_mirrors_llama31` (what is kept and what changes).
+- `test_modules_c1.py`:
+  - `test_llama3_candidate_template_renders_the_profile_format`;
+  - `test_llama3_fixed_config_list` (the published Llama 3 config passes; 3.1's list and eos 128001 fail; a dict
+    against None is a diff, which crashed the old check);
+  - `test_require_pinned_refuses_recorded_failures` (template ≠ candidate was accepted by the old code);
+  - `test_pins_file_is_per_profile`;
+  - `test_sha_check_script_profiles_match_the_profile_modules`;
+  - the fake-hub script test is now per profile (special tokens, the OTS fetched at the candidate revision, and its
+    output satisfies `require_pinned`).
+- `test_pod_units_c1.py`:
+  - `test_pod_pin_and_tree_carry_the_profile`;
+  - `test_local_index_shards_must_all_be_pinned` (the old code accepted an unpinned shard).
+- `test_tiny_llama.py` (now profile-aware; it runs under both profiles):
+  - the rope config per profile;
+  - the undated template;
+  - `test_profile_stop_tokens_stop`, which replaces `test_eom_stop` (every profile stop stops; under Llama 3, 128008
+    and the pad do not).
+- `test_pod_c1.py::test_dryrun_ran_under_the_selected_profile`.
+- `test_safety_guards.py::test_marker_flags_short_llama3_refusals`.
+- **The tiny model.** `tests/tiny_llama.py` has a Llama 3 variant: no rope_scaling, 8,192 positions, the reserved
+  specials, pad `<|reserved_special_token_2|>`, config eos `<|eot_id|>`, generation eos [`<|end_of_text|>`,
+  `<|eot_id|>`]. The whole dry run (template, prefill, B0 G-unit on a clean rank-1 tiny OTS, r̂, dose, bins, H6, OTS,
+  post-freeze, X1, export, kill / resume, analysis) runs on it in the default groups.
+- **The 3.1 profile** runs the same three modules in the new `c1_llama31_compat` group.
+

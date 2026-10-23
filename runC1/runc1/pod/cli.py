@@ -47,20 +47,22 @@ def log(msg):
 # setup
 # =====================================================================================================================
 def activate():
+    """The selected C1 Llama profile (runc1.llama_profile: llama3_8b unless $C1_PROFILE says otherwise; DC10)."""
     from .. import profiles as P
-    if P.active() != "llama31_8b":
-        P.activate("llama31_8b")
+    P.activate_c1()
 
 
 def load_engine(model_dir, dtype="bfloat16", device="cuda:0", max_bs=16, tok_budget=32768, gen_bs=32):
     from runa.engine import Engine, load_model, load_tokenizer
     from .. import template_c1 as T
     activate()
-    tok = T.prepare_tokenizer(load_tokenizer(model_dir), real=True)    # pinned template + pad 128004 (audit L1)
+    tok = T.prepare_tokenizer(load_tokenizer(model_dir), real=True)    # pinned template + profile pad (audit L1)
     eng = Engine(load_model(model_dir, dtype, device), tok, max_bs=max_bs, tok_budget=tok_budget, gen_bs=gen_bs)
-    from .. import profile_llama31 as LL
+    from ..llama_profile import LL
     if eng.pad_id != LL.PAD_ID:
         raise SystemExit(f"engine pad id {eng.pad_id} != the profile pad")
+    if not set(LL.STOP_IDS) <= set(eng.eos_ids):                        # DC10: the engine stops on every profile stop
+        raise SystemExit(f"engine stop ids {eng.eos_ids} miss the profile stops {LL.STOP_IDS}")
     return eng
 
 
@@ -75,7 +77,7 @@ def start_checks(ctx, stage):
         S.require_steps_done(ctx.state, ("C1-M", "post-freeze"))
     if ctx.mode == "real" and stage in ("C1-S", "C1-M", "C1-X"):
         return S.begin_gpu_stage(ctx.sctx, tok)
-    from .. import profile_llama31 as LL
+    from ..llama_profile import LL
     exp = PV.expected_ids_sha(ctx.root)
     allow = ctx.mode != "real" or (stage == "C1-P" and exp is None)      # the pilot pins it in its first step
     rep = {"versions": PV.version_check(), "ids": T.check_ids_sha(tok, expected=exp or LL.PENDING,
@@ -168,11 +170,10 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
     def gates():
         g = T.label_gate(eng.tok)
         ch = T.label_gate_choice(g)
-        from .. import profile_llama31 as LL
+        from ..llama_profile import LL
         rec = {"ids_sha": T.check_ids_sha(eng.tok, expected=PV.expected_ids_sha(ctx.root) or LL.PENDING,
                                           allow_pending=ctx.mode != "real"),
                "label_choice": ch, "label_gate_ok": all(v is not None for v in ch.values())}
-        from .. import profile_llama31 as LL
         if any(ch[ls] != repr(LL.FC_PREFILL[ls]) for ls in ch):
             st.put("pilot_stop", {"reason": "label gate moved a label set off the profile prefill", "choice": ch})
             if ctx.mode == "real":                         # the dry run records it and continues (code paths)
@@ -619,7 +620,7 @@ def analysis_view(ctx):
     write_screen_summary(ctx)
     items = ctx.root / "standins" if ctx.mode == "dryrun" else IT.items_dir(ctx.sctx.items_dir)
     inner = PA.C1Data(ctx.out, items, write_excluded(ctx), require_complete=False)
-    return PA, PA.DataAdapter(inner, P.profile("llama31_8b")["arm_map"])
+    return PA, PA.DataAdapter(inner, P.profile(P.active_llama() or "llama3_8b")["arm_map"])
 
 
 def promotion(ctx, kls, lm, pairs, force=False):
@@ -748,7 +749,7 @@ def core_w3(PA, D, ctx):
     prof_arms = ("h_hooked",)
     C99 = PA.classes_c1(D, ids, ("R-aff",), 0.99, prof_arms)
     from .. import profiles as P
-    H6, H6stats = PA.h6_cell(D, PA.C1H6(D, ctx.out), P.profile("llama31_8b")["h6_key_arms"])
+    H6, H6stats = PA.h6_cell(D, PA.C1H6(D, ctx.out), P.profile(P.active_llama() or "llama3_8b")["h6_key_arms"])
     return PA.w3_cell(D, C99, H6stats, "h_hooked")
 
 

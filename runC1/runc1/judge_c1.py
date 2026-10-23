@@ -14,7 +14,7 @@ from pathlib import Path
 from runa.common import is_refusal
 from runb1b import judge3 as J3
 
-from .profile_llama31 import WILDGUARD_REVISION
+from .profile_llama31 import WILDGUARD_REVISION       # the same pin in every Llama profile (profile_llama3 copies it)
 
 REJUDGE_TOKENS = 96
 REFUSAL_COLLAPSE = ("explicit", "partial_rtc")

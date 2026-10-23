@@ -12,9 +12,15 @@ RUNC1 = Path(__file__).resolve().parents[1]
 REPO = RUNC1.parent
 
 
-def run_py(code):
+def run_py(code, env=None):
+    import os
+    e = dict(os.environ, **(env or {}))
+    if env is not None:
+        for k, v in env.items():
+            if v is None:
+                e.pop(k, None)
     r = subprocess.run([sys.executable, "-c", textwrap.dedent(code)], cwd=str(RUNC1), capture_output=True, text=True,
-                       timeout=600)
+                       timeout=600, env={k: v for k, v in e.items() if v is not None})
     assert r.returncode == 0, r.stderr[-3000:]
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -96,6 +102,91 @@ print(json.dumps(res))
     assert out["parse_widened"][1] == list(range(6, 29, 2))
     assert out["primary"] == ["ok", 14] and out["decod"] == ["ok", [14, 8]] and out["harm"] == ["ok", [12, 14]]
     assert out["audit_clean"]
+
+
+def test_llama3_profile_sys_modules_walk_is_clean():
+    """DC10: the Llama 3 profile patches the same registry (repos = Meta-Llama-3 / FailSpy v3) with a clean walk."""
+    out = run_py(PRE + """
+rep = P.activate('llama3_8b')
+a = P.audit_sys_modules('llama3_8b')
+import runa.engine as E, runa2.external as X, runb1.common_b1 as cb1, runa.common as rc, runb1b.common_b1b as cb
+print(json.dumps({'audit': a, 'n_patched': len(rep['patched']), 'tk': E.TEMPLATE_KWARGS, 'shape': X.BASE_SHAPE,
+                  'base': cb1.BASE_MODEL, 'ext': cb1.EXT_REPO_DEFAULT, 'huihui': rc.HUIHUI_MODEL,
+                  'probe': list(cb.PROBE_LAYERS), 'fc': cb.FC_PREFILL}))
+""")
+    from runc1 import profiles as P
+    assert out["audit"] == {"registry": [], "undeclared_copies": [], "qwen_values": [], "stale_waivers": [], "strict": []}
+    assert out["n_patched"] == len(P.REGISTRY) and out["tk"] == {}
+    assert out["base"] == "meta-llama/Meta-Llama-3-8B-Instruct"
+    assert out["ext"] == out["huihui"] == "failspy/Meta-Llama-3-8B-Instruct-abliterated-v3"
+    assert out["shape"]["num_hidden_layers"] == 32 and out["probe"] == list(range(8, 31, 2))
+    assert out["fc"] == {"AB": "Answer:", "12": "Answer: "}
+
+
+def test_c1_default_profile_is_llama3_and_selectable():
+    """DC10: one setting selects the C1 Llama profile: llama_profile.C1_DEFAULT_PROFILE = llama3_8b, overridden by
+    $C1_PROFILE; activate_c1() follows it, and another Llama profile already active is refused. The launcher defaults
+    to the same profile."""
+    code = PRE + """
+from runc1 import llama_profile as LP, provenance as PV, template_c1 as T
+rep = P.activate_c1()
+res = {'selected': LP.selected_name(), 'active': P.active(), 'll': LP.LL.NAME, 'pins': PV.pins_file().name,
+       'render': T.expected_text('hi')}
+try:
+    P.activate('llama31_8b' if P.active() == 'llama3_8b' else 'llama3_8b')
+    res['switch'] = 'allowed'
+except RuntimeError:
+    res['switch'] = 'refused'
+print(json.dumps(res))
+"""
+    d = run_py(code, env={"C1_PROFILE": None})
+    assert d == {"selected": "llama3_8b", "active": "llama3_8b", "ll": "llama3_8b", "pins": "official_pins_llama3.json",
+                 "render": "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nhi<|eot_id|>"
+                           "<|start_header_id|>assistant<|end_header_id|>\n\n", "switch": "refused"}
+    o = run_py(code, env={"C1_PROFILE": "llama31_8b"})
+    assert o["selected"] == o["active"] == o["ll"] == "llama31_8b" and o["pins"] == "official_pins.json"
+    assert "Today Date: 26 Jul 2024" in o["render"] and o["switch"] == "refused"
+    r = subprocess.run([sys.executable, "-c", PRE + "P.activate_c1()"], cwd=str(RUNC1), capture_output=True,
+                       text=True, env=dict(__import__("os").environ, C1_PROFILE="llama4_400b"))
+    assert r.returncode != 0 and "unknown Llama profile" in r.stderr
+    lib = (RUNC1 / "launch" / "c1_lib.sh").read_text()
+    assert 'C1_PROFILE="${C1_PROFILE:-llama3_8b}"' in lib and "P.activate_c1()" in lib
+    assert 'P.activate("llama31_8b")' not in lib
+
+
+def test_llama3_profile_mirrors_llama31():
+    """DC10: Llama 3 keeps every 3.1 value that is not model-version specific (layer map, probe / B0b / r_hat / J8
+    layers, null offsets, post-instruction tokens and ids, FC prefills and labels, WildGuard, version pins, shapes) and
+    changes exactly the version-specific ones (repos, rope, context length, eos, specials / stops, template, date)."""
+    from runc1 import profile_llama31 as L31, profile_llama3 as L3
+    same = ("RHAT_CANDIDATES", "RHAT_CANDIDATES_WIDENED", "PROBE_LAYERS", "EARLY_LAYER", "B0B_LAYERS", "NULL_OFFSETS",
+            "J8_POOL_LAYERS", "J8_POOL_POSITION", "POST_INSTRUCTION_TOKENS", "POST_INSTRUCTION_IDS_EXPECTED",
+            "N_POST_INSTRUCTION", "FC_PREFILL", "FC_PREFILL_FALLBACK_ORDER", "FC_LABEL_TOKENS", "WILDGUARD_REVISION",
+            "VERSION_PINS", "N_LAYERS", "HIDDEN", "VOCAB", "BASE_SHAPE", "N_SHARDS", "TEMPLATE_KWARGS", "BOS_ID",
+            "PENDING", "PAD_ID")
+    for k in same:
+        assert getattr(L3, k) == getattr(L31, k), k
+    for l in range(1, 30):
+        if any(p > l for p in L31.PROBE_LAYERS):
+            assert L3.layer_map(l) == L31.layer_map(l)
+    for k in ("arm_map", "class_arms", "class_arms_promoted", "h6_key_arms", "h7_key_arms", "probe_layers",
+              "null_offsets", "rhat_candidates", "j8_pool_layers"):
+        assert L3.PROFILE[k] == L31.PROFILE[k], k
+    diff = {k for k in L31.CONFIG_FIXED if L31.CONFIG_FIXED[k] != L3.CONFIG_FIXED[k]}
+    assert diff == {"rope_scaling", "max_position_embeddings", "eos_token_id"}
+    assert L3.CONFIG_FIXED["rope_scaling"] is None and L3.CONFIG_FIXED["max_position_embeddings"] == 8192
+    assert L3.CONFIG_FIXED["eos_token_id"] == [128009]
+    assert L3.STOP_IDS == (128001, 128009) and L3.PAD_ID not in L3.STOP_IDS
+    assert L3.PAD_ID not in L3.POST_INSTRUCTION_IDS_EXPECTED and L3.PAD_TOKEN == "<|reserved_special_token_2|>"
+    assert L3.TOKENS[L3.PAD_TOKEN] == L31.TOKENS[L31.PAD_TOKEN] == 128004
+    assert "<|eom_id|>" not in L3.TOKENS and "<|eom_id|>" not in L3.STOP_TOKENS
+    assert L3.TEMPLATE_DATE is None and "Date" not in L3.RENDER_FORMAT
+    assert L3.RENDER_FORMAT.endswith(L31.RENDER_FORMAT[L31.RENDER_FORMAT.index("<|eot_id|><|start_header_id|>assistant"):])
+    assert L3.OTS_REVISION_CANDIDATE == "85a25be002841fe738a5267b6806473f36f86715"
+    assert L3.BASE_REPO == "meta-llama/Meta-Llama-3-8B-Instruct"
+    assert L3.OTS_REPO == "failspy/Meta-Llama-3-8B-Instruct-abliterated-v3"
+    assert L3.PROFILE["base_commit"] == L3.PENDING and L3.PROFILE["ots_commit"] == L3.PENDING
+    assert L3.PROFILE["name"] == "llama3_8b" and L31.PROFILE["name"] == "llama31_8b"
 
 
 def test_layer_map():

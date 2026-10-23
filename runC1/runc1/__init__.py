@@ -1,5 +1,5 @@
 """Run C1 (plan RunC1_plan_2026-10-23.md rev2): a pre-registered cross-model replication of the B1b headline cells on
-meta-llama/Llama-3.1-8B-Instruct, reusing the frozen B1b decision functions and estimators behind a declared, tested
+meta-llama/Meta-Llama-3-8B-Instruct (DECISIONS_C1 DC10; the Llama 3.1 profile is kept for tests / history), reusing the frozen B1b decision functions and estimators behind a declared, tested
 model profile (runc1.profiles).
 
 runc1 reuses B1b-2's `runb1b2` / B1b-1's `runb1b` and, through them, `runb1`, `runa2`, `runa` and `aftercare`, READ

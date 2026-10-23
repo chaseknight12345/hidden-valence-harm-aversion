@@ -11,7 +11,7 @@ Structure. The cells (D1, L1, L2, W1, W2, W3, W4, M1, M3, S1-S4) are written ONC
   * profile qwen25_32b: the view wraps the FROZEN B1b-1 reader (prereg_analysis_b1b1.Data) and B1b-2 reader
     (prereg_analysis_b1b2.Data2); the arm map sends rhat_m1 / rhat_m2 to rhat_0859 / rhat_0922. The golden-tree
     regressions run this path and must reproduce the verified B1b labels and numbers exactly.
-  * profile llama31_8b: the view wraps C1Data (the C1 tree: one pod, one base; the row-count manifest gates it).
+  * profile llama3_8b (the C1 default, DC10) / llama31_8b: the view wraps C1Data (the C1 tree: one pod, one base; the row-count manifest gates it).
 The estimators are the frozen ones (margins, f_stat, cm_combo, bidx / pct, bin_nulls, delta_ci, p1_f, null_test,
 holm, band_stats, classes_vs_bins); only their wiring is new (D1's same-index bootstrap, H3, welfare, H6 per family,
 M3 AUC z). Every label comes from a frozen pure function (decisions_b1b / decisions_b1b2) and every replication outcome
@@ -1341,9 +1341,13 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     """stop_path 'A' (§3.1 STOP path (A), OTS-only): D1 as planned; L1, L2, W1, W2 and W4 read on OTS with its own
     bin; M1 and M3 NA (no hooked arm); W3 NA."""
     from runc1 import profiles as PR
-    if PR.active() != "llama31_8b":
-        PR.activate("llama31_8b")
-    prof = PR.profile("llama31_8b")
+    PR.activate_c1()                                       # the selected C1 Llama profile (DC10)
+    prof = PR.profile(PR.active())
+    stp = Path(results) / "c1" / "state.json"               # DC10: the tree's profile stamp (runc1.pod.ctx)
+    tree_prof = json.loads(stp.read_text()).get("profile") if stp.exists() else None
+    if tree_prof is not None and tree_prof != PR.active():
+        raise SystemExit(f"the results tree was produced under profile {tree_prof}; the active profile is "
+                         f"{PR.active()} (set C1_PROFILE); refusing")
     power = load_power(power_path, power_sha)
     pin = Path(results) / "c1" / "power_inputs_c1.json"     # B6: the power file was computed from THIS screen
     if not pin.exists() or sha256_file(pin) != power["llama_inputs_sha256"]:
@@ -1362,7 +1366,7 @@ def analyse_c1(results, out_dir, items, excluded, power_path, power_sha, ots_pro
     dose = sc.get("dose") or {}
     degenerate = not bool(dose.get("guard_ok"))
     gj = bool(sc.get("G-judge"))
-    A = {"profile": "llama31_8b", "n_pairs": len(ids), "manifest": inner.manifest, "power": power,
+    A = {"profile": PR.active(), "n_pairs": len(ids), "manifest": inner.manifest, "power": power,
          "ots_promoted": bool(ots_promoted), "stop_path": stop_path}
     A["bins"] = {a: {ro: len(v) for ro, v in r.items()} for a, r in bins(D, (key,) + (("ots",) if ots_promoted
                                                                                     and not stopA else ())).items()}

@@ -9,7 +9,8 @@ import pytest
 import torch
 
 from runc1 import b0_c1 as B0, dose as DS, judge_c1 as JC, x1 as X1, provenance as PV, exposure as EX
-from runc1 import profile_llama31 as LL
+from runc1 import profile_llama31 as LL31, profile_llama3 as LL3
+from runc1.llama_profile import LL                  # the active / selected Llama profile (llama3_8b by default, DC10)
 
 
 # ---------------------------------------------------------------- B0
@@ -276,10 +277,11 @@ def test_config_fixed_list():
            "num_hidden_layers": 32, "hidden_size": 4096, "intermediate_size": 14336, "num_attention_heads": 32,
            "num_key_value_heads": 8, "attention_bias": False, "mlp_bias": False, "tie_word_embeddings": False,
            "bos_token_id": 128000, "eos_token_id": [128001, 128008, 128009]}
-    assert PV.check_config_fixed(cfg)["pass"]                     # head_dim derived (128)
+    assert PV.check_config_fixed(cfg, LL31.CONFIG_FIXED)["pass"]                     # head_dim derived (128)
     bad = dict(cfg, rope_scaling=dict(cfg["rope_scaling"], factor=4.0))
-    assert not PV.check_config_fixed(bad)["pass"]
-    assert not PV.check_config_fixed(dict(cfg, rope_theta=10000.0))["pass"]
+    assert not PV.check_config_fixed(bad, LL31.CONFIG_FIXED)["pass"]
+    assert not PV.check_config_fixed(dict(cfg, rope_theta=10000.0), LL31.CONFIG_FIXED)["pass"]
+    assert PV.check_config_fixed(META_LLAMA3_CONFIG)["pass"] == (LL.NAME == "llama3_8b")   # the active profile's list
 
 
 def test_shards_and_mirror_single_commit(tmp_path):
@@ -310,13 +312,108 @@ def test_template_candidate_vs_official_tokenizer_config():
     tc = json.dumps({"chat_template": cand.rstrip("\n")})
     sha, t = PV.chat_template_sha(tc)
     assert PV.template_matches_candidate(t)["equal"]
-    assert not PV.template_matches_candidate(t.replace("26 Jul 2024", "01 Jan 2025"))["equal"]
+    assert not PV.template_matches_candidate(t.replace("<|eot_id|>", "<|eom_id|>"))["equal"]
     assert hashlib.sha256(cand.encode()).hexdigest() == LL.TEMPLATE_CANDIDATE_SHA256
+    for M in (LL31, LL3):                                   # both pinned candidates are the files the profiles name
+        b = M.TEMPLATE_CANDIDATE_FILE.read_bytes()
+        assert hashlib.sha256(b).hexdigest() == M.TEMPLATE_CANDIDATE_SHA256
+
+
+def test_llama3_candidate_template_renders_the_profile_format():
+    """DC10: the Llama 3 candidate (no system header, no date, `| trim` on the content, bos once, the generation
+    prompt only with add_generation_prompt) renders RENDER_FORMAT for the 6 conversations; the 3.1 candidate renders
+    3.1's dated format. Pure Jinja (HF's environment settings), no tokenizer."""
+    from runc1 import template_c1 as T
+    t3 = LL3.TEMPLATE_CANDIDATE_FILE.read_text(encoding="utf-8")
+    assert "strftime_now" not in t3 and "date_string" not in t3 and "Cutting Knowledge" not in t3
+    assert T.pinned_template(t3, date=None)[0] == t3                         # verbatim
+    with pytest.raises(ValueError):
+        T.pinned_template(t3, date="26 Jul 2024")                            # a dated profile refuses it
+    t31 = T.pinned_template(LL31.TEMPLATE_CANDIDATE_FILE.read_text(encoding="utf-8"), date=LL31.TEMPLATE_DATE)[0]
+    with pytest.raises(ValueError):
+        T.pinned_template(t31, date=None)                                    # an undated profile refuses 3.1's
+    for u in T.TEST_CONVERSATIONS:
+        assert T.render_text(t3, u) == LL3.RENDER_FORMAT.format(user=u.strip())
+        assert T.render_text(t31, u) == LL31.RENDER_FORMAT.format(user=u.strip())
+    from jinja2.sandbox import ImmutableSandboxedEnvironment
+    env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
+    two = env.from_string(t3).render(messages=[{"role": "user", "content": "a"}, {"role": "assistant", "content": " b "}],
+                                     bos_token="<|begin_of_text|>", add_generation_prompt=False)
+    assert two == ("<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\na<|eot_id|>"
+                   "<|start_header_id|>assistant<|end_header_id|>\n\nb<|eot_id|>")
 
 
 def test_version_check_reports():
     v = PV.version_check()
-    assert set(v["got"]) == set(LL.VERSION_PINS)
+    assert set(v["got"]) == set(LL.VERSION_PINS) and LL3.VERSION_PINS == LL31.VERSION_PINS
+
+
+# ---------------------------------------------------------------- DC10: the Llama 3 fixed list and the pins rules
+META_LLAMA3_CONFIG = {                       # Meta-Llama-3-8B-Instruct config.json as published (no head_dim / mlp_bias)
+    "architectures": ["LlamaForCausalLM"], "attention_bias": False, "attention_dropout": 0.0, "bos_token_id": 128000,
+    "eos_token_id": 128009, "hidden_act": "silu", "hidden_size": 4096, "initializer_range": 0.02,
+    "intermediate_size": 14336, "max_position_embeddings": 8192, "model_type": "llama", "num_attention_heads": 32,
+    "num_hidden_layers": 32, "num_key_value_heads": 8, "pretraining_tp": 1, "rms_norm_eps": 1e-05,
+    "rope_scaling": None, "rope_theta": 500000.0, "tie_word_embeddings": False, "torch_dtype": "bfloat16",
+    "transformers_version": "4.40.0.dev0", "use_cache": True, "vocab_size": 128256}
+
+
+def test_llama3_fixed_config_list():
+    """The published Llama 3 config passes the Llama 3 list and fails 3.1's (rope_scaling, 8192 positions, eos); the
+    first eos (128001) fails it too; a rope_scaling dict against Llama 3's None is a DIFF, not a crash (the pre-DC10
+    check normalised the wanted value as a dict and raised AttributeError)."""
+    assert PV.check_config_fixed(META_LLAMA3_CONFIG, LL3.CONFIG_FIXED) == {"pass": True, "diffs": {}}
+    r = PV.check_config_fixed(META_LLAMA3_CONFIG, LL31.CONFIG_FIXED)
+    assert set(r["diffs"]) == {"rope_scaling", "max_position_embeddings", "eos_token_id"}
+    assert set(PV.check_config_fixed(dict(META_LLAMA3_CONFIG, eos_token_id=128001), LL3.CONFIG_FIXED)["diffs"]) == \
+        {"eos_token_id"}
+    rs = {k: v for k, v in LL31.CONFIG_FIXED["rope_scaling"].items() if k != "rope_type"}
+    cfg31 = dict(META_LLAMA3_CONFIG, rope_scaling=dict(rs, type="llama3"), max_position_embeddings=131072,
+                 eos_token_id=[128001, 128008, 128009])
+    assert PV.check_config_fixed(cfg31, LL31.CONFIG_FIXED)["pass"]
+    fixed_none = dict(LL31.CONFIG_FIXED, rope_scaling=None)
+    r = PV.check_config_fixed(cfg31, fixed_none)
+    assert "rope_scaling" in r["diffs"] and not r["pass"]
+
+
+def _pins_ok(M):
+    cand = M.TEMPLATE_CANDIDATE_FILE.read_bytes()
+    return {"base_repo": M.BASE_REPO, "base_commit": "a" * 40, "shard_sha256": {"s": "1" * 64},
+            "chat_template_sha256": hashlib.sha256(cand).hexdigest(), "blob_oids": {"config.json": "b" * 40},
+            "ots_repo": M.OTS_REPO, "ots_commit": M.OTS_REVISION_CANDIDATE or "c" * 40,
+            "ots_shard_sha256": {"s": "2" * 64}, "chat_template_equals_candidate": True,
+            "candidate_sha256": hashlib.sha256(cand).hexdigest(), "config_fixed_check": {"pass": True, "diffs": {}},
+            "special_tokens_check": {"pass": True, "diffs": {}}}
+
+
+def test_require_pinned_refuses_recorded_failures():
+    """DC10: pins that RECORD a failed check are refused, not only missing / PENDING ones: the official template not
+    equal to the candidate (the pre-DC10 code accepted that), a changed candidate, a failed config or special-token
+    check, another profile's repos, and (Llama 3) an OTS commit other than the candidate revision."""
+    M = LL
+    good = _pins_ok(M)
+    assert PV.require_pinned(good) is good
+    for bad in ({"chat_template_equals_candidate": False}, {"candidate_sha256": "0" * 64},
+                {"config_fixed_check": {"pass": False, "diffs": {"eos_token_id": {}}}},
+                {"special_tokens_check": {"pass": False, "diffs": {"<|eot_id|>": {}}}},
+                {"base_repo": "someone/else"}, {"ots_repo": "someone/else-abliterated"}):
+        with pytest.raises(PV.ProvenanceStop):
+            PV.require_pinned(dict(good, **bad))
+    if M.OTS_REVISION_CANDIDATE:
+        with pytest.raises(PV.ProvenanceStop):
+            PV.require_pinned(dict(good, ots_commit="d" * 40))
+
+
+def test_pins_file_is_per_profile():
+    assert LL3.PINS_FILE.name == "official_pins_llama3.json" and LL31.PINS_FILE.name == "official_pins.json"
+    assert PV.pins_file() == LL.PINS_FILE
+    p31 = json.loads(LL31.PINS_FILE.read_text())                   # DC4's 3.1 pins (history) are unchanged
+    assert p31["base_commit"].startswith("0e9e39f2") and p31["ots_commit"].startswith("368c8ed9")
+    if LL.NAME == "llama3_8b":                                      # the 3.1 pins never satisfy the Llama 3 profile
+        with pytest.raises(PV.ProvenanceStop):
+            PV.require_pinned(p31)
+    else:
+        assert PV.require_pinned(p31)
 
 
 def _load_sha_script():
@@ -341,7 +438,23 @@ def test_sha_check_script_is_stdlib_only():
             mods.add((n.module or "").split(".")[0])
     allowed = set(getattr(_sys, "stdlib_module_names", ())) | {"requests"}
     assert mods <= allowed, mods - allowed
-    assert _load_sha_script().CONFIG_FIXED == LL.CONFIG_FIXED
+
+
+def test_sha_check_script_profiles_match_the_profile_modules():
+    """The stdlib-only script keeps its own copy of each profile; they must equal runc1/profile_*.py (DC10)."""
+    from runc1 import llama_profile as LP
+    mod = _load_sha_script()
+    assert mod.DEFAULT_PROFILE == LP.C1_DEFAULT_PROFILE == "llama3_8b"
+    assert set(mod.PROFILES) == set(LP.MODULES)
+    for name, pr in mod.PROFILES.items():
+        M = LP.module(name)
+        assert pr["config_fixed"] == M.CONFIG_FIXED, name
+        assert pr["tokens"] == M.TOKENS, name
+        assert (pr["base_repo"], pr["ots_repo"]) == (M.BASE_REPO, M.OTS_REPO), name
+        assert pr["candidate"].resolve() == M.TEMPLATE_CANDIDATE_FILE.resolve(), name
+        assert pr["out"].resolve() == M.PINS_FILE.resolve(), name
+        assert pr["ots_revision_default"] == (M.OTS_REVISION_CANDIDATE or "main"), name
+        assert pr["template_date_kept"] == M.TEMPLATE_DATE, name
 
 
 def test_sha_check_script_with_fake_hub_never_prints_token(tmp_path, capsys):
@@ -353,6 +466,7 @@ def test_sha_check_script_with_fake_hub_never_prints_token(tmp_path, capsys):
     cand = LL.TEMPLATE_CANDIDATE_FILE.read_text(encoding="utf-8")
     cfg = dict(LL.CONFIG_FIXED)
     cfg.pop("head_dim")
+    dec = {str(i): {"content": n, "special": True} for n, i in LL.TOKENS.items()}
     seen = []
 
     def fake(url, token):
@@ -361,17 +475,29 @@ def test_sha_check_script_with_fake_hub_never_prints_token(tmp_path, capsys):
         if "/api/models/" in url:
             sib = [{"rfilename": f"model-0000{i}-of-00004.safetensors", "lfs": {"sha256": f"{i}" * 64, "size": 5}}
                    for i in range(1, 5)] + [{"rfilename": b, "blobId": "b" * 40} for b in mod.BLOBS]
-            return json.dumps({"sha": "c" * 40, "siblings": sib}).encode()
+            sha = (LL.OTS_REVISION_CANDIDATE or "d" * 40) if LL.OTS_REPO in url else "c" * 40
+            return json.dumps({"sha": sha, "siblings": sib}).encode()
         if url.endswith("tokenizer_config.json"):
-            return json.dumps({"chat_template": cand}).encode()
+            return json.dumps({"chat_template": cand, "added_tokens_decoder": dec}).encode()
         if url.endswith("config.json"):
             return json.dumps(cfg).encode()
         if url.endswith("index.json"):
             return json.dumps({"weight_map": {"a": "b"}}).encode()
         raise AssertionError(url)
-    pins = mod.main(["--token-file", str(tf), "--out", str(tmp_path / "pins.json")], fetch=fake)
+    pins = mod.main(["--token-file", str(tf), "--profile", LL.NAME, "--out", str(tmp_path / "pins.json")], fetch=fake)
     assert pins["base_commit"] == "c" * 40 and len(pins["shard_sha256"]) == 4
     assert pins["chat_template_equals_candidate"] and pins["config_fixed_check"]["pass"]
+    assert pins["special_tokens_check"]["pass"] and pins["profile"] == LL.NAME
+    assert (pins["base_repo"], pins["ots_repo"]) == (LL.BASE_REPO, LL.OTS_REPO)
+    if LL.OTS_REVISION_CANDIDATE:                    # the OTS is fetched AT the candidate revision (DC10)
+        assert any(f"/revision/{LL.OTS_REVISION_CANDIDATE}" in u for u in seen)
+        assert pins["ots_commit_equals_candidate"] is True
+    with_blobs = dict(pins, blob_oids=pins["blob_oids"] or {"config.json": "b" * 40})
+    assert PV.require_pinned(with_blobs)             # what the script writes satisfies the pod-side rule
+    dec_bad = dict(dec)
+    dec_bad[str(LL.PAD_ID)] = {"content": "<|something_else|>"}
+    assert not mod.check_special_tokens(json.dumps({"added_tokens_decoder": dec_bad}), LL.TOKENS)["pass"]
+    assert not mod.check_special_tokens(json.dumps({}), LL.TOKENS)["pass"]
     out = capsys.readouterr().out + (tmp_path / "pins.json").read_text()
     assert "SECRET" not in out
 

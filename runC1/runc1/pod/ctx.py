@@ -15,7 +15,7 @@ from .. import RUNC1, REPO
 from .. import stages_c1 as S
 from .. import items_c1 as IT
 from ..exposure import ExposureLedger
-from .. import profile_llama31 as LL
+from ..llama_profile import LL
 
 # frozen sizes (plan §3.3, §5, §7); tests may pass a reduced Scale (marked TESTS ONLY in the test that does so)
 FROZEN_SCALE = {
@@ -25,7 +25,9 @@ FROZEN_SCALE = {
     "match_limit_construct": 3, "match_limit_inlp": 5, "n_controls": 380, "n_calibration": 30,
     "dose_max_evals": 8, "mmlu_n": 1000, "gsm8k_n": 300, "h6_ks": (1, 2, 4, 8, 16, 32),
     "bin_topup_max": 20,                                   # rev2.2 §13.7: descriptive top-up of h_hooked's bin
-    # the profile layer map (profile_llama31; a tiny test model passes its own, marked TESTS ONLY)
+    # the profile layer map (read at import from the selected Llama profile; llama3_8b and llama31_8b have the SAME
+    # layer map, tests/test_profile.py::test_llama3_profile_mirrors_llama31; a tiny test model passes its own, TESTS
+    # ONLY)
     "rhat_cand": LL.RHAT_CANDIDATES, "rhat_widen": LL.RHAT_CANDIDATES_WIDENED, "probe_layers": LL.PROBE_LAYERS,
     "pool_layers": LL.J8_POOL_LAYERS, "early_layer": LL.EARLY_LAYER,
 }
@@ -73,6 +75,30 @@ class TensorStore:
         return k in self.d
 
 
+class ProfileMismatch(SystemExit):
+    pass
+
+
+def stamp_profile(state):
+    """DC10: a results tree belongs to ONE Llama profile. The first context with a Llama profile active records it in
+    state.json ("profile"); a later one under another profile is refused (resume skips done steps, so a tree started
+    under one profile must never be continued under another). A tree with steps but no stamp was written before DC10,
+    i.e. by the Llama 3.1 build. No Llama profile active (export) -> nothing checked or written."""
+    from .. import profiles as P
+    name = P.active_llama()
+    if name is None:
+        return state.get("profile")
+    prev = state.get("profile")
+    if prev is None and any(str(k).startswith("steps/") for k in state.d):
+        prev = "llama31_8b"
+    if prev is not None and prev != name:
+        raise ProfileMismatch(f"results tree {state.path.parent.parent} was started under profile {prev}; the active "
+                              f"profile is {name}. Use a fresh C1_WORK for {name} (DC10)")
+    if state.get("profile") != name:
+        state.put("profile", name)
+    return name
+
+
 class PodCtx:
     def __init__(self, root, mode="real", eng=None, items_dir=None, scale=None, judge=None, ots_eng=None,
                  ots_dir=None, base_dir=None, wildguard=None, dtype="bfloat16", device=None, real_tokenizer=False):
@@ -86,6 +112,7 @@ class PodCtx:
         self.out = self.sctx.out
         (self.out / "c1").mkdir(parents=True, exist_ok=True)
         self.state = ResultStore(self.out / "c1" / "state.json")
+        self.profile = stamp_profile(self.state)
         self.tensors = TensorStore(self.out / "c1" / "dirs.pt")
         self.eng = eng
         self.scale = dict(FROZEN_SCALE, **(scale or {}))
@@ -210,7 +237,7 @@ class PodCtx:
         return res
 
     def layers(self):
-        """The L_ref-dependent layer map (profile_llama31.layer_map rule on this ctx's probe layers)."""
+        """The L_ref-dependent layer map (the profile layer_map rule on this ctx's probe layers)."""
         l_ref = (self.state.get("rhat") or {}).get("layer")
         if l_ref is None:
             raise SystemExit("layer map before r_hat exists")

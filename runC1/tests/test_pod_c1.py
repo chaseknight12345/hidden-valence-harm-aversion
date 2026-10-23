@@ -19,7 +19,7 @@ TINY_LAYERS = {"rhat_cand": "1:3:1", "rhat_widen": "1:4:1", "probe_layers": (1, 
 @pytest.fixture(scope="module")
 def llama_profile():
     from runc1 import profiles as P
-    P.activate("llama31_8b")
+    P.activate_c1()                                  # the selected C1 profile (llama3_8b unless $C1_PROFILE)
     yield P
     P.deactivate_for_tests()
 
@@ -98,6 +98,19 @@ def test_dryrun_runs_no_descriptive_dose_point(dry):
     assert "rhat_078" not in man and "desc078" not in man
     d = ctx.state.get("dose")
     assert len(d["alphas"]) == 2 and d["alphas"][0] <= d["alphas"][1]
+
+
+def test_dryrun_ran_under_the_selected_profile(dry):
+    """DC10: the dry run runs in the selected C1 profile (llama3_8b unless $C1_PROFILE), its tree carries that profile,
+    and the tiny model is that profile's variant (Llama 3: no rope scaling, pad <|reserved_special_token_2|>)."""
+    from runc1 import profiles as P, llama_profile as LP
+    ctx = dry["ctx"]
+    assert P.active() == LP.selected_name() == LP.LL.NAME == ctx.state.get("profile") == ctx.profile
+    tok = ctx.eng.tok
+    assert tok.pad_token == LP.LL.PAD_TOKEN and ctx.eng.pad_id not in ctx.eng.eos_ids
+    assert {tok.convert_tokens_to_ids(t) for t in LP.LL.STOP_TOKENS} == set(ctx.eng.eos_ids)
+    rs = getattr(ctx.eng.model.config, "rope_parameters", None) or {}
+    assert (rs.get("rope_type", "default") == "default") == (LP.LL.CONFIG_FIXED["rope_scaling"] is None)
 
 
 def test_b0_census_on_the_tiny_comparator(dry):

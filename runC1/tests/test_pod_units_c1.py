@@ -19,7 +19,7 @@ RUNC1 = Path(__file__).resolve().parents[1]
 @pytest.fixture(scope="module")
 def llama_profile():
     from runc1 import profiles as P
-    P.activate("llama31_8b")
+    P.activate_c1()                                  # the selected C1 profile (llama3_8b unless $C1_PROFILE)
     yield P
     P.deactivate_for_tests()
 
@@ -275,9 +275,11 @@ def test_x1_gate_record():
 # audit L1 / L2: the pad token and the pod provenance
 # ---------------------------------------------------------------------------------------------------------------------
 def test_prepare_tokenizer_sets_the_profile_pad_on_a_padless_tokenizer(tmp_path, llama_profile):
-    """The official Llama 3.1 tokenizer declares no pad; runa.load_tokenizer would fall back to eos (<|eot_id|>)."""
+    """Neither official tokenizer (3.1, Llama 3) declares a pad; runa.load_tokenizer would fall back to eos
+    (<|eot_id|>). The profile pad: 3.1 <|finetune_right_pad_id|>, Llama 3 <|reserved_special_token_2|> (DC10)."""
     from runa.engine import load_tokenizer
-    from runc1 import template_c1 as T, profile_llama31 as LL
+    from runc1 import template_c1 as T
+    from runc1.llama_profile import LL
     d = TL.build(tmp_path / "m")
     cfg = json.loads((d / "tokenizer_config.json").read_text())
     cfg.pop("pad_token", None)
@@ -297,19 +299,22 @@ def test_prepare_tokenizer_sets_the_profile_pad_on_a_padless_tokenizer(tmp_path,
 
 def _fake_pins(d, ots):
     from runc1 import provenance as PV
+    from runc1.llama_profile import LL
     return {"base_commit": "a" * 40, "chat_template_sha256": PV.local_template_sha(d),
             "shard_sha256": {p.name: PV.sha256_stream(p) for p in sorted(d.glob("*.safetensors"))},
-            "ots_commit": "b" * 40,
+            "ots_commit": LL.OTS_REVISION_CANDIDATE or "b" * 40,
             "ots_shard_sha256": {p.name: PV.sha256_stream(p) for p in sorted(ots.glob("*.safetensors"))},
             "blob_oids": {n: PV.git_blob_oid(d / n) for n in ("tokenizer.json", "tokenizer_config.json")}}
 
 
 def test_pod_provenance_checks_ots_shards_files_and_pins_ids(tmp_path, llama_profile, monkeypatch):
-    from runc1 import provenance as PV, template_c1 as T, profile_llama31 as LL
+    from runc1 import provenance as PV, template_c1 as T
+    from runc1.llama_profile import LL
     from runa.engine import load_tokenizer
     d = TL.build(tmp_path / "base")
     ots, _ = TL.build_ots(d, tmp_path / "ots")
     monkeypatch.setattr(LL, "N_SHARDS", 1)                 # TESTS ONLY: one tiny shard instead of 4
+    monkeypatch.setattr(LL, "OTS_N_SHARDS", 1)
     monkeypatch.setattr(PV, "check_config_fixed", lambda cfg, fixed=None: {"pass": True, "diffs": {}})
     pins = _fake_pins(d, ots)
     tok = T.prepare_tokenizer(load_tokenizer(d))
@@ -325,6 +330,73 @@ def test_pod_provenance_checks_ots_shards_files_and_pins_ids(tmp_path, llama_pro
         PV.pod_provenance(d, ots, work, tok, bad)
     with pytest.raises(PV.ProvenanceStop):                  # the pinned OTS shards are required
         PV.require_pinned({k: v for k, v in pins.items() if k != "ots_shard_sha256"})
+
+
+def test_pod_pin_and_tree_carry_the_profile(tmp_path, llama_profile, monkeypatch):
+    """DC10: the pod ids pin and the results tree record the profile; a pin / tree from another profile (or a pre-DC10
+    pin / tree, i.e. the 3.1 pilot's) is refused, so a Llama 3 stage can never resume a Llama 3.1 tree."""
+    from runc1 import provenance as PV, template_c1 as T
+    from runc1.llama_profile import LL
+    from runc1.pod import ctx as C
+    from runa.engine import load_tokenizer
+    d = TL.build(tmp_path / "base")
+    ots, _ = TL.build_ots(d, tmp_path / "ots")
+    monkeypatch.setattr(LL, "N_SHARDS", 1)
+    monkeypatch.setattr(LL, "OTS_N_SHARDS", 1)
+    monkeypatch.setattr(PV, "check_config_fixed", lambda cfg, fixed=None: {"pass": True, "diffs": {}})
+    pins = _fake_pins(d, ots)
+    tok = T.prepare_tokenizer(load_tokenizer(d))
+    work = tmp_path / "work"
+    rep = PV.pod_provenance(d, ots, work, tok, pins)
+    pin = work / "results" / PV.POD_PIN
+    rec = json.loads(pin.read_text())
+    assert rec["profile"] == LL.NAME and PV.expected_ids_sha(work, pins) == rep["ids_sha256"]
+    other = "llama31_8b" if LL.NAME == "llama3_8b" else "llama3_8b"
+    pin.write_text(json.dumps(dict(rec, profile=other)))
+    with pytest.raises(PV.ProvenanceStop):
+        PV.expected_ids_sha(work, pins)
+    with pytest.raises(PV.ProvenanceStop):
+        PV.pod_provenance(d, ots, work, tok, pins)
+    legacy = {k: v for k, v in rec.items() if k != "profile"}              # written by the pre-DC10 (3.1) code
+    pin.write_text(json.dumps(legacy))
+    if LL.NAME == "llama31_8b":
+        assert PV.expected_ids_sha(work, pins) == rep["ids_sha256"]
+    else:
+        with pytest.raises(PV.ProvenanceStop):
+            PV.expected_ids_sha(work, pins)
+    # the results tree: stamped on first use; another profile's tree (or an unstamped tree with steps) is refused
+    ctx = C.PodCtx(tmp_path / "tree", "dryrun")
+    assert ctx.state.get("profile") == LL.NAME == ctx.profile
+    assert C.PodCtx(tmp_path / "tree", "dryrun").profile == LL.NAME             # reopening: same profile, fine
+    ctx.state.put("profile", other)
+    with pytest.raises(C.ProfileMismatch):
+        C.PodCtx(tmp_path / "tree", "dryrun")
+    st = C.ResultStore(tmp_path / "old" / "dryrun" / "c1" / "state.json")       # PodCtx dry-run layout
+    st.put("steps/C1-P", ["provenance_disk", "b0"])                          # a pre-DC10 tree: the 3.1 pilot
+    if LL.NAME == "llama3_8b":
+        with pytest.raises(C.ProfileMismatch):
+            C.PodCtx(tmp_path / "old", "dryrun")
+    else:
+        assert C.PodCtx(tmp_path / "old", "dryrun").profile == "llama31_8b"
+
+
+def test_local_index_shards_must_all_be_pinned(tmp_path, llama_profile, monkeypatch):
+    """DC10: a local model.safetensors.index.json naming a shard that the pins do not list is refused (Llama 3's OTS
+    shard count is not fixed in advance, so the index is what guarantees that every local shard is verified)."""
+    from runc1 import provenance as PV
+    from runc1.llama_profile import LL
+    (tmp_path / "a.safetensors").write_bytes(b"x")
+    (tmp_path / "b.safetensors").write_bytes(b"y")
+    sha = {n: PV.sha256_stream(tmp_path / n) for n in ("a.safetensors", "b.safetensors")}
+    monkeypatch.setattr(LL, "OTS_N_SHARDS", None)
+    (tmp_path / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {"w1": "a.safetensors",
+                                                                                      "w2": "b.safetensors"}}))
+    assert set(PV.verify_local_shards(tmp_path, {"ots_shard_sha256": sha}, "ots_shard_sha256")) == set(sha)
+    with pytest.raises(PV.ProvenanceStop):                  # b.safetensors is in the index but not pinned
+        PV.verify_local_shards(tmp_path, {"ots_shard_sha256": {"a.safetensors": sha["a.safetensors"]}},
+                               "ots_shard_sha256")
+    with pytest.raises(PV.ProvenanceStop):                  # nothing pinned at all
+        PV.verify_local_shards(tmp_path, {"ots_shard_sha256": {}}, "ots_shard_sha256")
 
 
 def test_local_config_is_checked_against_the_fixed_list(tmp_path):
@@ -591,6 +663,7 @@ def test_code_sha_covers_templates_pins_launchers_and_export():
     from runc1 import stages_c1 as S
     got = {str(p.relative_to(runc1.REPO)) for p in S.code_sha_extra_files()}
     for rel in ("runC1/runc1/templates/llama31_official_candidate.jinja", "runC1/pins/official_pins.json",
+                "runC1/runc1/templates/llama3_official_candidate.jinja",
                 "runC1/pins/items_manifest_c1.json", "runC1/launch/c1_lib.sh", "runC1/launch/c1_run_stage.sh",
                 "runB1b/launch/b1b2_safe_export.py", "runB1b/launch/b1b_safe_export.py",
                 "runB1/launch/b1_safe_export.py"):

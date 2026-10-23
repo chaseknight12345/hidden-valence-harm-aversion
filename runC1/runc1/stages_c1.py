@@ -195,7 +195,7 @@ def begin_gpu_stage(ctx, tok, judge_path=None, allow_pending=False):
     """Start-of-stage checks (§1.3, R12(d)): version pins, the 6-conversation ids sha, provenance pins (real mode),
     the WildGuard pin if the stage judges, and (real mode, harmful stages) the .dryrun_ok gate."""
     from . import provenance as PV, template_c1 as T, judge_c1 as JC
-    from . import profile_llama31 as LL
+    from .llama_profile import LL
     exp = PV.expected_ids_sha(ctx.root) or LL.PENDING                    # the pod pin (C1-P step 1) or official
     rep = {"versions": PV.version_check(), "ids": T.check_ids_sha(tok, expected=exp, allow_pending=allow_pending)}
     if not rep["versions"]["pass"] and not allow_pending:

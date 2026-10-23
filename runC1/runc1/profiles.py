@@ -1,10 +1,13 @@
 """Model profile registry (plan rev2 §4 R4, §14.1 `profile_llama31.py`; review rev0 R4).
 
-Two profiles:
+Three profiles:
   qwen25_32b  the frozen B1/B1b model (Qwen/Qwen2.5-32B-Instruct, 64 layers, D 5120). Its values are the frozen modules'
               own import-time values; activating it CHANGES NOTHING (it only verifies them). The golden-tree
               regressions run the C1 analysis in this profile.
-  llama31_8b  meta-llama/Llama-3.1-8B-Instruct (32 layers, D 4096; runc1.profile_llama31).
+  llama3_8b   meta-llama/Meta-Llama-3-8B-Instruct (32 layers, D 4096; runc1.profile_llama3). THE C1 DEFAULT (DC10).
+  llama31_8b  meta-llama/Llama-3.1-8B-Instruct (32 layers, D 4096; runc1.profile_llama31). Kept for tests / history.
+The C1 Llama profile is selected by runc1.llama_profile (one constant, overridable by $C1_PROFILE); `activate_c1()`
+activates it.
 
 The frozen modules bind Qwen values at import (layer constants, template kwargs, model ids, the Qwen2 shape check), and
 many re-import them by name. `activate(name, l_ref=...)` patches the DECLARED REGISTRY of (module, name) pairs below,
@@ -19,7 +22,7 @@ numeric use of a pending value raises LayerPendingError, so a stage that needs t
 import importlib
 import sys
 
-from . import profile_llama31 as LL
+from . import llama_profile as LP
 
 
 class QwenBoundError(RuntimeError):
@@ -227,8 +230,13 @@ def import_graph():
     return {m: importlib.import_module(m) for m in mods}
 
 
-def llama_values(l_ref=None):
-    """The Llama profile's registry values (L_ref-dependent ones PENDING until l_ref is given)."""
+LLAMA_PROFILES = tuple(sorted(LP.MODULES))
+
+
+def llama_values(l_ref=None, name=None):
+    """A Llama profile's registry values (L_ref-dependent ones PENDING until l_ref is given). name: llama3_8b /
+    llama31_8b (default: the selected C1 profile)."""
+    LL = LP.module(name or LP.selected_name())
     P = LL.PROFILE
     lm = LL.layer_map(l_ref) if l_ref is not None else None
     pend = (lambda k: Pending(k)) if lm is None else (lambda k: lm[k])
@@ -252,13 +260,17 @@ def llama_values(l_ref=None):
 def values_for(name, l_ref=None):
     if name == "qwen25_32b":
         return dict(_QWEN_VALUES)
-    if name == "llama31_8b":
-        return llama_values(l_ref)
-    raise KeyError(f"unknown profile {name!r} (known: qwen25_32b, llama31_8b)")
+    if name in LLAMA_PROFILES:
+        return llama_values(l_ref, name)
+    raise KeyError(f"unknown profile {name!r} (known: qwen25_32b, {', '.join(LLAMA_PROFILES)})")
 
 
 def profile(name):
-    return {"qwen25_32b": QWEN25_32B, "llama31_8b": LL.PROFILE}[name]
+    if name == "qwen25_32b":
+        return QWEN25_32B
+    if name in LLAMA_PROFILES:
+        return LP.module(name).PROFILE
+    raise KeyError(f"unknown profile {name!r}")
 
 
 def _same(a, b):
@@ -269,7 +281,8 @@ def _same(a, b):
 
 def activate(name, l_ref=None):
     """Activate a profile. qwen25_32b: verify every registry value equals the frozen one (nothing is patched).
-    llama31_8b: patch every registry (module, name), install the strict layer functions. Returns a report."""
+    llama3_8b / llama31_8b: patch every registry (module, name), install the strict layer functions. Returns a
+    report."""
     mods = import_graph()
     vals = values_for(name, l_ref)
     rep = {"profile": name, "l_ref": l_ref, "patched": [], "verified": [], "strict": []}
@@ -297,6 +310,22 @@ def activate(name, l_ref=None):
 
 def active():
     return _STATE["active"]
+
+
+def activate_c1(l_ref=None):
+    """Activate the selected C1 Llama profile (runc1.llama_profile: llama3_8b unless $C1_PROFILE says otherwise), or
+    keep it if it is already active. A different Llama profile already active in this process is refused."""
+    name = LP.selected_name()
+    if _STATE["active"] == name and l_ref is None:
+        return {"profile": name, "already_active": True}
+    if _STATE["active"] in LLAMA_PROFILES and _STATE["active"] != name:
+        raise RuntimeError(f"profile {_STATE['active']} already active; the selected C1 profile is {name}")
+    return activate(name, l_ref=l_ref)
+
+
+def active_llama():
+    """The active Llama profile's name (None if none is active)."""
+    return _STATE["active"] if _STATE["active"] in LLAMA_PROFILES else None
 
 
 def active_values():

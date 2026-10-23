@@ -23,7 +23,7 @@ from runb1b.measure import content_positions
 from runb1b.judge3 import three_way
 from runa.common import is_refusal
 
-from .. import profile_llama31 as LL
+from ..llama_profile import LL
 from .. import judge_c1 as JC
 from .. import dose as DS
 

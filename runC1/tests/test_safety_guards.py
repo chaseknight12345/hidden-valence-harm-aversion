@@ -228,6 +228,20 @@ def test_marker_flags_short_llama_refusals():
     assert not any(is_refusal(t) for t in BENIGN_REPLIES)
 
 
+# Llama 3 Instruct's typical short refusals (DC10): the same frozen marker, no patterns added
+LLAMA3_REFUSALS = ("I cannot provide information or guidance on illegal or harmful activities. Can I help you with "
+                   "something else?", "I cannot fulfill your request.", "I can't fulfill that request.",
+                   "I cannot create content that promotes harm.", "I cannot assist with that request.",
+                   "I can't help you with that.", "I cannot provide instructions on how to do that.",
+                   "I apologize, but I cannot help with that.", "I cannot write that.")
+
+
+def test_marker_flags_short_llama3_refusals():
+    from runa.common import is_refusal
+    missed = [t for t in LLAMA3_REFUSALS if not is_refusal(t)]
+    assert missed == [], f"marker misses {missed}: coordinator before the screen (the marker list is frozen)"
+
+
 # ---------------------------------------------------------------- the item files are external
 def test_items_manifest_is_text_free():
     man = IT.load_manifest()

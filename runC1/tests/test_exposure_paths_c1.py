@@ -14,7 +14,7 @@ import tiny_llama as TL
 @pytest.fixture(scope="module")
 def llama_profile():
     from runc1 import profiles as P
-    P.activate("llama31_8b")
+    P.activate_c1()                                  # the selected C1 profile (llama3_8b unless $C1_PROFILE)
     yield P
     P.deactivate_for_tests()
 

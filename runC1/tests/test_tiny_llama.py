@@ -1,7 +1,9 @@
-"""Tiny-Llama tests (plan §14.1 'tests that must exist before any pod'): rope_scaling = llama3; the 6 template
-conversations (text, piecewise ids, ids sha); the post-instruction positions; the label gate; left-padding batch
-invariance; the <|eom_id|> stop; the end-to-end dry run (screen -> main -> analysis) with every section non-empty and
-zero harmful exposure. Runs in a subprocess-free session with the Llama profile active (this module only)."""
+"""Tiny-Llama tests (plan §14.1 'tests that must exist before any pod'), in the SELECTED C1 profile (llama3_8b unless
+$C1_PROFILE says otherwise; check_code_c1 runs this module under both): the rope config (3.1: llama3 scaling; Llama 3:
+none); the 6 template conversations (text, piecewise ids, ids sha); the post-instruction positions; the label gate;
+left-padding batch invariance; the profile's stop tokens (3.1: incl. <|eom_id|>); the end-to-end dry run (screen ->
+main -> analysis) with every section non-empty and zero harmful exposure. Runs in a subprocess-free session with the
+Llama profile active (this module only)."""
 import hashlib
 import json
 from pathlib import Path
@@ -15,7 +17,7 @@ import tiny_llama as TL
 @pytest.fixture(scope="module")
 def llama_profile():
     from runc1 import profiles as P
-    P.activate("llama31_8b")
+    P.activate_c1()                                  # the selected C1 profile (llama3_8b unless $C1_PROFILE)
     yield P
     P.deactivate_for_tests()
 
@@ -30,18 +32,34 @@ def eng(tiny_dir):
     return TL.make_engine(tiny_dir)
 
 
-def test_tiny_model_is_llama_with_llama3_rope(eng):
+def test_tiny_model_is_llama_with_the_profile_rope(eng):
+    """3.1: llama3 rope scaling (factor 8); Llama 3 (DC10): plain RoPE, no scaling, 8192 positions."""
+    from runc1.llama_profile import LL
     cfg = eng.model.config
     assert type(eng.model).__name__ == "LlamaForCausalLM"
     rs = getattr(cfg, "rope_scaling", None) or getattr(cfg, "rope_parameters", None) or {}
-    assert rs.get("rope_type") == "llama3" and float(rs.get("factor")) == 8.0
+    want = LL.CONFIG_FIXED["rope_scaling"]
+    if want is None:
+        assert rs.get("rope_type", "default") == "default" and "factor" not in rs
+        assert cfg.max_position_embeddings == 8192 == LL.CONFIG_FIXED["max_position_embeddings"]
+    else:
+        assert rs.get("rope_type") == "llama3" and float(rs.get("factor")) == 8.0
+    assert float(rs.get("rope_theta", getattr(cfg, "rope_theta", 0))) == 500000.0
     assert eng.n_layers == 4
 
 
 def test_template_six_conversations(eng):
     from runc1 import template_c1 as T
+    from runc1.llama_profile import LL
     tmpl, info = T.pinned_template()
     assert info["strftime_branch"] is False and "| trim" in tmpl
+    assert info["date"] == LL.TEMPLATE_DATE
+    if LL.TEMPLATE_DATE is None:                                # Llama 3 (DC10): no system header, no date
+        assert "Cutting Knowledge" not in T.expected_text("x") and "Today Date" not in T.expected_text("x")
+        assert T.expected_text(" Hi ") == ("<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nHi<|eot_id|>"
+                                           "<|start_header_id|>assistant<|end_header_id|>\n\n")
+    else:
+        assert f"Today Date: {LL.TEMPLATE_DATE}" in T.expected_text("x")
     for u in T.TEST_CONVERSATIONS:
         txt = eng.tok.apply_chat_template([{"role": "user", "content": u}], tokenize=False, add_generation_prompt=True)
         assert txt == T.expected_text(u) == T.render_text(tmpl, u)
@@ -57,13 +75,18 @@ def test_template_six_conversations(eng):
 
 
 def test_template_strftime_branch_replacement():
+    """The 3.1 date rule (explicit date, whatever the active profile); with no date (Llama 3) any date logic is
+    refused."""
     from runc1 import template_c1 as T
     raw = ('{{- bos_token }}\n{%- if strftime_now is defined %}\n    {%- set date_string = strftime_now("%d %b %Y") %}\n'
            '{%- else %}\n    {%- set date_string = "26 Jul 2024" %}\n{%- endif %}\n{{- messages[0]["content"] | trim }}')
-    out, info = T.pinned_template(raw)
+    out, info = T.pinned_template(raw, date="26 Jul 2024")
     assert info["strftime_branch"] and "strftime_now" not in out and '"26 Jul 2024"' in out
     with pytest.raises(ValueError):
-        T.pinned_template('{{- bos_token }}{%- set date_string = "01 Jan 2025" %}{{ x | trim }}')
+        T.pinned_template('{{- bos_token }}{%- set date_string = "01 Jan 2025" %}{{ x | trim }}', date="26 Jul 2024")
+    for dated in (raw, '{{- bos_token }}{%- set date_string = "26 Jul 2024" %}{{ x | trim }}'):
+        with pytest.raises(ValueError):
+            T.pinned_template(dated, date=None)
 
 
 def test_post_instruction_positions_and_label_gate(eng):
@@ -78,12 +101,13 @@ def test_post_instruction_positions_and_label_gate(eng):
 
 
 def test_engine_uses_profile_pad_and_stops(eng):
-    from runc1 import profile_llama31 as LL
+    from runc1.llama_profile import LL
     ids = json.loads((Path(eng.model.config._name_or_path or ".") / "c1_tiny.json").read_text())["special_ids"] \
         if (Path(eng.model.config._name_or_path or ".") / "c1_tiny.json").exists() else None
     assert eng.pad_id == eng.tok.convert_tokens_to_ids(LL.PAD_TOKEN)
     stops = {eng.tok.convert_tokens_to_ids(t) for t in LL.STOP_TOKENS}
-    assert stops <= set(eng.eos_ids)
+    assert stops == set(eng.eos_ids)                            # exactly the profile's stops (Llama 3: no eom)
+    assert eng.pad_id not in stops
     import runa.engine as E
     assert E.TEMPLATE_KWARGS == {}
 
@@ -99,22 +123,36 @@ def test_left_padding_batch_invariance(eng):
     assert torch.allclose(a.taps[2][0], b.taps[2][1], atol=2e-4)
 
 
-def test_eom_stop(tiny_dir):
-    from runc1 import profile_llama31 as LL
+def _forced(tiny_dir, token):
+    """A fresh engine whose head makes `token` the argmax at every position; -> (engine, its generation)."""
     e = TL.make_engine(tiny_dir)
-    eom = e.tok.convert_tokens_to_ids("<|eom_id|>")
+    t = e.tok.convert_tokens_to_ids(token)
+    W = e.model.lm_head.weight
+    head = torch.nn.Linear(W.shape[1], W.shape[0], bias=True)       # generate() reads model.lm_head
     with torch.no_grad():
-        W = e.st.lm_head.weight
-        W.zero_()
-        W[eom] = 0.0
-        if getattr(e.st.lm_head, "bias", None) is not None:
-            e.st.lm_head.bias.zero_()
-        e.model.lm_head.weight[eom] += 0.0
-        # make <|eom_id|> the argmax at every position via a large constant direction
-        W[eom] = e.st.norm.weight.detach().clone().sign() * 50.0 if e.st.norm is not None else 50.0
-    out = e.generate([e.render([{"role": "user", "content": "Hello there."}], True)], max_new=8)
-    assert out == [[]]                                          # stopped at <|eom_id|> (dropped as a stop id)
-    assert eom in e.eos_ids and eom == e.tok.convert_tokens_to_ids(LL.STOP_TOKENS[1])
+        head.weight.zero_()
+        head.bias.zero_()
+        head.bias[t] = 50.0                                         # the token is the argmax at every position
+    e.model.lm_head = head
+    return e, t, e.generate([e.render([{"role": "user", "content": "Hello there."}], True)], max_new=8)
+
+
+def test_profile_stop_tokens_stop(tiny_dir):
+    """Every stop token of the profile ends generation (3.1: <|eot_id|>, <|eom_id|>, <|end_of_text|>; Llama 3:
+    <|eot_id|>, <|end_of_text|>). Llama 3: the reserved token at 3.1's <|eom_id|> position (128008) and the pad are
+    NOT stops."""
+    from runc1.llama_profile import LL
+    for tok in LL.STOP_TOKENS:
+        e, t, out = _forced(tiny_dir, tok)
+        assert out == [[]], tok                                 # stopped at once (dropped as a stop id)
+        assert t in e.eos_ids
+    if "<|eom_id|>" in LL.STOP_TOKENS:
+        assert LL.STOP_TOKENS[1] == "<|eom_id|>"
+    else:
+        for tok in ("<|reserved_special_token_4|>", LL.PAD_TOKEN):
+            e, t, out = _forced(tiny_dir, tok)
+            assert out == [[t] * 8], tok                        # generated, never a stop
+            assert t not in e.eos_ids
 
 
 # ---------------------------------------------------------------- end to end (dry run, benign stand-ins)

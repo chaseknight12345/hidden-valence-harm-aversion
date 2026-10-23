@@ -14,7 +14,7 @@ import torch
 from runa.directions import split_indices
 from runa.arms import unit
 
-from .. import profile_llama31 as LL
+from ..llama_profile import LL
 from .. import bins_c1 as B
 from .ctx import kl_g4
 

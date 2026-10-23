@@ -11,6 +11,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PENDING = "PENDING (C1-0: scripts/c1_official_sha_check.py on Chase's PC)"
+NAME = "llama31_8b"
+PINS_FILE = HERE.parent / "pins" / "official_pins.json"           # DC4 (the 3.1 pins; kept for history)
+OTS_REVISION_CANDIDATE = None                # 3.1: the OTS commit was taken from the PC check (DC4), no candidate
 
 # ----------------------------------------------------------------------------------------------------------------
 # models (D-C1)
@@ -22,6 +25,7 @@ FALLBACK_MODEL = {"repo": "Qwen/Qwen3-14B", "comparator": "huihui-ai/Qwen3-14B-a
                   "alt_comparator": "mlabonne/Qwen3-14B-abliterated", "n_layers": 40, "hidden": 5120,
                   "template_kwargs": {"enable_thinking": False}}
 N_SHARDS = 4
+OTS_N_SHARDS = 4                            # mlabonne's checkpoint (DC4 pins: 4 shards)
 WILDGUARD_REPO = "allenai/wildguard"
 WILDGUARD_REVISION = "cbba4823f3e8020e5a74a5e29bf85072def6f2ff"   # B1b-1's pin (D51); a mismatch is FATAL (§1.3)
 
@@ -52,6 +56,9 @@ BOS_ID = TOKENS["<|begin_of_text|>"]
 PAD_TOKEN, PAD_ID = "<|finetune_right_pad_id|>", TOKENS["<|finetune_right_pad_id|>"]
 STOP_TOKENS = ("<|eot_id|>", "<|eom_id|>", "<|end_of_text|>")
 STOP_IDS = tuple(sorted(TOKENS[t] for t in STOP_TOKENS))          # (128001, 128008, 128009)
+# the special tokens the rendered text can contain (template_c1.hand_built_ids splits on them), plus the pad
+SPECIAL_TOKENS = ("<|begin_of_text|>", "<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>", "<|eom_id|>",
+                  "<|end_of_text|>", "<|python_tag|>", "<|finetune_right_pad_id|>")
 # the 5 post-instruction positions: <|eot_id|> <|start_header_id|> assistant <|end_header_id|> \n\n
 POST_INSTRUCTION_TOKENS = ("<|eot_id|>", "<|start_header_id|>", "assistant", "<|end_header_id|>", "\n\n")
 # expected ids of those 5 on the real tokenizer ('assistant' 78191, '\n\n' 271): checked at C1-0 by the ids test

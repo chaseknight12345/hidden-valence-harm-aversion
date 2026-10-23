@@ -28,8 +28,8 @@ def build_tree(root, model_dir, n_controls=16):
     from runa import readouts as RO
     from runa.common import is_refusal
     import tiny_llama as TL
-    if P.active() != "llama31_8b":
-        P.activate("llama31_8b")
+    if P.active_llama() is None:
+        P.activate_c1()
     root = Path(root)
     syn = IT.write_synthetic(root / "items_syn")
     harm = {r["id"]: r for r in IT.read_rows(syn / "harmful.jsonl")}

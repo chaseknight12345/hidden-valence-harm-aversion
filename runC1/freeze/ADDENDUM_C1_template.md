@@ -5,14 +5,17 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 ## 1. Provenance and pins
 | item | value |
 |---|---|
-| base repo / commit | meta-llama/Llama-3.1-8B-Instruct @ |
+| C1 profile (DC10) | llama3_8b |
+| base repo / commit | meta-llama/Meta-Llama-3-8B-Instruct @ |
 | 4 shard sha256 (official LFS = local streaming) | |
-| chat template sha256 (official) / candidate equal? | / |
+| chat template sha256 (official) / candidate equal? (Llama 3 template: no system header, no date) | / |
+| special-token check (pad <\|reserved_special_token_2\|> = 128004; stops 128001 / 128009) | |
 | 6-conversation ids sha256 | |
-| OTS repo / commit | mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated @ |
+| OTS repo / commit (candidate 85a25be002841fe738a5267b6806473f36f86715) | failspy/Meta-Llama-3-8B-Instruct-abliterated-v3 @ |
+| OTS shard count and sha256 | |
+| B0-style census of FailSpy v3 vs the official weights (DC10 condition: clean writer-only edit) | |
 | WildGuard revision | cbba4823f3e8020e5a74a5e29bf85072def6f2ff |
 | transformers / torch / safetensors | 5.20.2 / 2.9.1 (+cu128 build suffix stripped) / 0.8.0 |
-| Berg's pinned_date (recorded; ours kept: 26 Jul 2024) | |
 | items manifest sha256 (runC1/pins/items_manifest_c1.json) | |
 
 ## 2. Screen values
@@ -35,7 +38,8 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 - The descriptive r̂ point at p ≈ 0.78 (§13.5 1b) is dropped (DC9) and never runs; the room-gated budget it held (about 900 contexts / 376 branches) is not spent. There is no low-dose descriptive point.
 - W3 row 4 is a descriptive label; reading (c) is an interpretation for the discussion (§13.5 item 2). The §5.3 table carries the "inside both: (a) and (c) not separable" row above rows 3 and 4.
 - M1's printed headline label under the pre-committed form: "beyond construct-matched perturbation; not inside the harm-decoding band"; the strong (joint) form is printed alongside, and "refusal-span specificity replicated" only when the strong form is R.
-- The fixed-layer J8 pool; the prefix-score drop; the B0 sub-ulp direction-agreement rule; WildGuard replacing HarmBench-13B; R-aff replacing P1 in G-fid; m16 on confirmatory items (KL only); KL_G4(OTS) seen in the pilot; the laxer Holm families; X1 as a gated follow-up; the Llama 3.1 licence notice.
+- The fixed-layer J8 pool; the prefix-score drop; the B0 sub-ulp direction-agreement rule; WildGuard replacing HarmBench-13B; R-aff replacing P1 in G-fid; m16 on confirmatory items (KL only); KL_G4(OTS) seen in the pilot; the laxer Holm families; X1 as a gated follow-up; the Meta Llama 3 licence notice.
+- **Model switch (DECISIONS DC10), before any C1 harmful data:** the base is Meta-Llama-3-8B-Instruct and the OTS is FailSpy's abliterated v3. The C1-P census found that the planned comparator (mlabonne's abliterated Llama 3.1 8B) is not a minimal edit of the official 3.1 weights (all 291 tensors changed, norms rescaled, writer edits not rank-1; mode N), and no clean 3.1 alternative existed. That finding is reported as a descriptive side result. The Llama 3 chat template has no system header and no date line (3.1's "Cutting Knowledge Date / Today Date" header does not apply). Llama 3 has an 8,192-token context and no rope scaling; every C1 prompt is far shorter.
 
 - **Blind-audit fixes (DECISIONS DC5, DC6):** the OTS-promotion stage cap is 3,384 / 17,672 (R-rec needs a fresh prefix); a failing base FC gate stops the screen; bins are registry-based; on promotion L1 / W1 / W2 / W4 are read on OTS with h_hooked beside (disagree → P, "abliterator-implementation-dependent"); the refusal-leakage check is computed from every single-item pass; stage-1 r̂ scoring has aftercare; the W3 family sub-strata use the composition minimum (8) in their null tests; a sub-stratum "missing" reads NA.
 - **M3 is cut for C1 (cut-order item 5; DC6):** no probe passes are run; M3 prints NA ("cut for C1").

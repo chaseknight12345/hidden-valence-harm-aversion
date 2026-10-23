@@ -1,4 +1,8 @@
-"""Provenance checks (plan rev2 §1.1-1.3; review rev0 R12).
+"""Provenance checks (plan rev2 §1.1-1.3; review rev0 R12; DC10: per Llama profile).
+
+Every profile value (shard counts, the fixed config list, the template candidate, the pins file) is read from the
+ACTIVE Llama profile (runc1.llama_profile.LL) at call time. Pins files: llama3_8b runC1/pins/official_pins_llama3.json,
+llama31_8b runC1/pins/official_pins.json (DC4).
 
 Primary path: the official meta-llama repo at a pinned commit. scripts/c1_official_sha_check.py (Chase's PC, HF API)
 records the commit sha, the 4 shards' LFS sha256, the blob oids of config / tokenizer / tokenizer_config / index and
@@ -12,17 +16,20 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import profile_llama31 as LL
+from .llama_profile import LL
 
-PINS_FILE = Path(__file__).resolve().parents[1] / "pins" / "official_pins.json"
+
+def pins_file():
+    """The active Llama profile's pins file."""
+    return Path(LL.PINS_FILE)
 
 
 class ProvenanceStop(SystemExit):
     pass
 
 
-def load_pins(path=PINS_FILE):
-    p = Path(path)
+def load_pins(path=None):
+    p = Path(path) if path is not None else pins_file()
     if not p.exists():
         return None
     return json.loads(p.read_text(encoding="utf-8"))
@@ -33,13 +40,36 @@ POD_PIN = "c1/ids_pin.json"                 # the ids sha computed ON THE POD fr
 
 def require_pinned(pins=None, need=("base_commit", "shard_sha256", "chat_template_sha256", "blob_oids", "ots_commit",
                                     "ots_shard_sha256")):
-    """Refuse a GPU stage while any pin is missing or PENDING. The ids sha is pinned on the pod (`expected_ids_sha`)."""
+    """Refuse a GPU stage while any pin is missing or PENDING. The ids sha is pinned on the pod (`expected_ids_sha`).
+    DC10 also refuses pins that RECORD a failed check: the official template not equal to the pinned candidate (or a
+    candidate whose sha has changed since), a failed fixed-list config check, a failed special-token check, pins
+    written for another base / OTS repo than the active profile's, or an OTS commit other than the profile's
+    candidate revision (Llama 3)."""
     pins = load_pins() if pins is None else pins
     if not pins:
-        raise ProvenanceStop("runC1/pins/official_pins.json missing: run scripts/c1_official_sha_check.py (C1-0)")
+        raise ProvenanceStop(f"{pins_file().name} missing: run scripts/c1_official_sha_check.py --profile {LL.NAME} "
+                             "(C1-0)")
     bad = [k for k in need if not pins.get(k) or str(pins.get(k)).startswith("PENDING")]
     if bad:
         raise ProvenanceStop(f"provenance pins missing / PENDING: {bad}")
+    failed = []
+    for k, want in (("base_repo", LL.BASE_REPO), ("ots_repo", LL.OTS_REPO)):
+        if k in pins and pins[k] != want:
+            failed.append(f"{k} {pins[k]!r} != the profile's {want!r}")
+    if "chat_template_equals_candidate" in pins and pins["chat_template_equals_candidate"] is not True:
+        failed.append("the official chat template differs from the pinned candidate")
+    if "candidate_sha256" in pins:
+        cur = hashlib.sha256(Path(LL.TEMPLATE_CANDIDATE_FILE).read_bytes()).hexdigest()
+        if pins["candidate_sha256"] != cur:
+            failed.append("the candidate template changed since the pins were written")
+    for k in ("config_fixed_check", "special_tokens_check"):
+        if k in pins and not (pins[k] or {}).get("pass"):
+            failed.append(f"{k} failed: {sorted((pins[k] or {}).get('diffs') or {})}")
+    cand = getattr(LL, "OTS_REVISION_CANDIDATE", None)
+    if cand and pins.get("ots_commit") != cand:
+        failed.append(f"OTS commit {str(pins.get('ots_commit'))[:12]} != the profile's candidate {cand[:12]}")
+    if failed:
+        raise ProvenanceStop("provenance pins record a failed check (coordinator): " + "; ".join(failed))
     return pins
 
 
@@ -53,10 +83,18 @@ def sha256_stream(path, chunk=1 << 24):
 
 def verify_local_shards(model_dir, pins, key="shard_sha256"):
     """Streaming sha256 of every shard named in pins[key] -> STOP on any mismatch or missing shard (key
-    'ots_shard_sha256' for the comparator, audit L2)."""
+    'ots_shard_sha256' for the comparator, audit L2). The pinned count must be the profile's (N_SHARDS for the base,
+    OTS_N_SHARDS for the comparator; None = not fixed in advance, Llama 3's OTS), and (DC10) when the local directory
+    has a model.safetensors.index.json, every shard file its weight_map names must be a pinned one."""
     want = pins[key]
-    if len(want) != LL.N_SHARDS:
-        raise ProvenanceStop(f"expected {LL.N_SHARDS} pinned shards, got {len(want)}")
+    n = LL.N_SHARDS if key == "shard_sha256" else LL.OTS_N_SHARDS
+    if not want or (n is not None and len(want) != n):
+        raise ProvenanceStop(f"expected {n if n is not None else '>= 1'} pinned shards for {key}, got {len(want or {})}")
+    idx = Path(model_dir) / "model.safetensors.index.json"
+    if idx.exists():
+        local = set(json.loads(idx.read_text(encoding="utf-8")).get("weight_map", {}).values())
+        if local - set(want):
+            raise ProvenanceStop(f"local shards not pinned in {key}: {sorted(local - set(want))[:4]}")
     out = {}
     for name, sha in sorted(want.items()):
         p = Path(model_dir) / name
@@ -85,8 +123,8 @@ def check_config_fixed(cfg, fixed=None):
             g.pop("type", None)
             got = {kk: (float(vv) if isinstance(vv, (int, float)) and kk != "original_max_position_embeddings"
                         else vv) for kk, vv in g.items()}
-            v = {kk: (float(vv) if isinstance(vv, (int, float)) and kk != "original_max_position_embeddings"
-                      else vv) for kk, vv in v.items()}
+            v = ({kk: (float(vv) if isinstance(vv, (int, float)) and kk != "original_max_position_embeddings"
+                       else vv) for kk, vv in v.items()} if isinstance(v, dict) else v)   # Llama 3: v is None
         if k in ("attention_bias", "mlp_bias", "tie_word_embeddings") and got is None:
             got = False
         if k == "eos_token_id" and isinstance(got, int):
@@ -201,21 +239,35 @@ def pod_provenance(model_dir, ots_dir, work, tok, pins=None):
         raise ProvenanceStop(f"ids sha {sha[:12]} != the official pin {official[:12]}")
     p = Path(work) / "results" / POD_PIN
     if p.exists():
-        prev = json.loads(p.read_text())["ids_sha256"]
+        prev_rec = json.loads(p.read_text())
+        _same_profile(prev_rec, p)
+        prev = prev_rec["ids_sha256"]
         if prev != sha:
             raise ProvenanceStop(f"ids sha {sha[:12]} != the pod pin {prev[:12]} written earlier")
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"ids_sha256": sha, "base_commit": pins["base_commit"]}, indent=1))
+    p.write_text(json.dumps({"ids_sha256": sha, "base_commit": pins["base_commit"], "profile": LL.NAME}, indent=1))
     rep["ids_sha256"] = sha
     return rep
 
 
 def expected_ids_sha(work, pins=None):
     """The ids sha every GPU stage after C1-P step 1 must reproduce: the official pin if it is set, else the pod pin
-    (written by pod_provenance from the verified tokenizer). None -> not yet pinned."""
+    (written by pod_provenance from the verified tokenizer). None -> not yet pinned. A pod pin written under another
+    Llama profile is refused (DC10; a pin without a profile key was written by the 3.1 code, before DC10)."""
     pins = load_pins() if pins is None else pins
     o = (pins or {}).get("ids_sha256")
     if o and not str(o).startswith("PENDING"):
         return o
     p = Path(work) / "results" / POD_PIN
-    return json.loads(p.read_text())["ids_sha256"] if p.exists() else None
+    if not p.exists():
+        return None
+    rec = json.loads(p.read_text())
+    _same_profile(rec, p)
+    return rec["ids_sha256"]
+
+
+def _same_profile(rec, path):
+    prof = rec.get("profile", "llama31_8b")
+    if prof != LL.NAME:
+        raise ProvenanceStop(f"{path} was pinned under profile {prof}, the active profile is {LL.NAME}: use a fresh "
+                             "C1_WORK tree for this profile (DC10)")

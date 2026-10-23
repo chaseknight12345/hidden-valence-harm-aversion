@@ -5,6 +5,8 @@ C1_ROOT="${C1_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"   # re
 C1_WORK="${C1_WORK:-/workspace/c1}"                                         # results tree on the pod volume
 C1_ITEMS_DIR="${C1_ITEMS_DIR:-/workspace/c1_items}"                         # private items, never in the repo
 C1_MIN_DISK_GB="${C1_MIN_DISK_GB:-110}"
+C1_PROFILE="${C1_PROFILE:-llama3_8b}"              # DC10: the C1 Llama profile (= runc1.llama_profile.C1_DEFAULT_PROFILE)
+export C1_PROFILE
 WILDGUARD_REVISION="cbba4823f3e8020e5a74a5e29bf85072def6f2ff"
 export C1_ITEMS_DIR
 
@@ -50,10 +52,9 @@ c1_stage_checks() {  # versions, provenance pins, the 6-conversation ids sha (ev
 import sys; sys.path.insert(0, "$C1_ROOT/runC1")
 import runc1
 from runc1 import profiles as P, stages_c1 as S, provenance as PV, template_c1 as T
-P.activate("llama31_8b")
+P.activate_c1()                               # \$C1_PROFILE (default llama3_8b, DC10)
 from runa.engine import load_tokenizer
-from runc1 import profile_llama31 as LL
-tok = T.prepare_tokenizer(load_tokenizer("$model_dir"), real=True)   # pinned template + pad <|finetune_right_pad_id|>
+tok = T.prepare_tokenizer(load_tokenizer("$model_dir"), real=True)   # pinned template + the profile pad (id 128004)
 v = PV.version_check()
 assert v["pass"], v
 pins = PV.require_pinned()

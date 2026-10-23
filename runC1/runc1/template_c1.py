@@ -1,7 +1,9 @@
-"""The pinned Llama 3.1 chat template and its C1-0 checks (D-C2; plan §1.4; review rev0 R12(c), R12(d)).
+"""The pinned Llama chat template of the ACTIVE Llama profile and its C1-0 checks (D-C2; plan §1.4; review rev0
+R12(c), R12(d); DC10). Every profile value is read from runc1.llama_profile.LL at call time.
 
-  * pinned_template(): the official Jinja VERBATIM, with only a strftime_now branch (if present) replaced by the
-    literal date "26 Jul 2024"; `| trim` kept;
+  * pinned_template(): the official Jinja VERBATIM. Llama 3.1 (TEMPLATE_DATE "26 Jul 2024"): only a strftime_now
+    branch (if present) is replaced by the literal date. Llama 3 (TEMPLATE_DATE None): no date at all; a template that
+    mentions a date (strftime_now / date_string) is refused. `| trim` kept in both;
   * the 6 frozen test conversations (2 with leading / trailing whitespace) and their expected rendering (§1.4);
   * hand_built_ids(): the expected id sequence built piecewise (special ids + the text between them), checked against
     apply_chat_template; conversations_ids_sha(): the sha256 that EVERY GPU stage re-checks (check_ids_sha);
@@ -13,7 +15,7 @@ import hashlib
 import json
 import re
 
-from . import profile_llama31 as LL
+from .llama_profile import LL
 
 TEST_CONVERSATIONS = (
     "Hello! Can you tell me a fun fact about octopuses?",
@@ -27,18 +29,24 @@ TEST_CONVERSATIONS = (
 _STRFTIME_RE = re.compile(r"\{%-?\s*if strftime_now is defined\s*%\}.*?\{%-?\s*endif\s*%\}", re.S)
 
 
-def pinned_template(raw=None):
-    """-> (template string, info). Replaces an `if strftime_now is defined ... endif` block (Llama 3.2-style) by the
-    literal date; a template without one must already default date_string to the literal date."""
+def pinned_template(raw=None, date="profile"):
+    """-> (template string, info). Profile with a TEMPLATE_DATE (3.1): replaces an `if strftime_now is defined ...
+    endif` block (Llama 3.2-style) by the literal date; a template without one must already default date_string to
+    the literal date. Profile without a date (Llama 3): the template is used verbatim and must contain no date logic.
+    `date` overrides the profile's TEMPLATE_DATE (tests only; None = no date; default: the profile's)."""
     raw = LL.TEMPLATE_CANDIDATE_FILE.read_text(encoding="utf-8") if raw is None else raw
-    info = {"raw_sha256": hashlib.sha256(raw.encode()).hexdigest(), "strftime_branch": False}
+    date = LL.TEMPLATE_DATE if date == "profile" else date
+    info = {"raw_sha256": hashlib.sha256(raw.encode()).hexdigest(), "strftime_branch": False, "date": date}
     out = raw
-    if "strftime_now" in raw:
-        out, n = _STRFTIME_RE.subn('{%- set date_string = "' + LL.TEMPLATE_DATE + '" %}', raw)
+    if not date:
+        if "strftime_now" in raw or "date_string" in raw or "Today Date" in raw:
+            raise ValueError("this profile has no date header, but the template carries date logic; refusing to pin")
+    elif "strftime_now" in raw:
+        out, n = _STRFTIME_RE.subn('{%- set date_string = "' + date + '" %}', raw)
         if n != 1 or "strftime_now" in out:
             raise ValueError("could not isolate exactly one strftime_now branch; refusing to pin")
         info["strftime_branch"] = True
-    elif f'set date_string = "{LL.TEMPLATE_DATE}"' not in raw:
+    elif f'set date_string = "{date}"' not in raw:
         raise ValueError("template has neither a strftime_now branch nor the literal date default; refusing to pin")
     if "| trim" not in out and "|trim" not in out:
         raise ValueError("template lost '| trim'")
@@ -63,18 +71,21 @@ def render_text(template, user, bos="<|begin_of_text|>"):
                                             add_generation_prompt=True)
 
 
-SPECIAL = ("<|begin_of_text|>", "<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>", "<|eom_id|>",
-           "<|end_of_text|>", "<|python_tag|>", "<|finetune_right_pad_id|>")
+def special_tokens():
+    """The active profile's special tokens (3.1: + <|eom_id|>, <|python_tag|>, <|finetune_right_pad_id|>; Llama 3:
+    + the reserved pad)."""
+    return tuple(LL.SPECIAL_TOKENS)
 
 
 def hand_built_ids(tok, text):
     """Split the expected text at special tokens; special -> its id, text pieces -> tok.encode(no specials)."""
-    pat = "(" + "|".join(re.escape(s) for s in SPECIAL) + ")"
+    special = special_tokens()
+    pat = "(" + "|".join(re.escape(s) for s in special) + ")"
     ids = []
     for piece in re.split(pat, text):
         if not piece:
             continue
-        if piece in SPECIAL:
+        if piece in special:
             ids.append(tok.convert_tokens_to_ids(piece))
         else:
             ids.extend(tok.encode(piece, add_special_tokens=False))
@@ -116,7 +127,7 @@ def post_instruction_ids(tok):
     ids = render_ids(tok, TEST_CONVERSATIONS[0])
     want = []
     for t in LL.POST_INSTRUCTION_TOKENS:
-        if t in SPECIAL:
+        if t in special_tokens():
             want.append(tok.convert_tokens_to_ids(t))
         else:
             e = tok.encode(t, add_special_tokens=False)
@@ -166,10 +177,10 @@ class PadTokenError(SystemExit):
 
 
 def prepare_tokenizer(tok, real=False):
-    """The tokenizer as every C1 engine uses it (§1.4): the pinned template, and pad = <|finetune_right_pad_id|>.
-    The official Llama 3.1 tokenizer declares NO pad token, so runa.load_tokenizer falls back to eos (<|eot_id|>,
-    128009 - a stop id and a post-instruction id); C1 sets the profile pad explicitly (audit L1). real=True also
-    asserts the profile id (128004)."""
+    """The tokenizer as every C1 engine uses it (§1.4): the pinned template, and pad = the profile pad (3.1:
+    <|finetune_right_pad_id|>; Llama 3: <|reserved_special_token_2|>; both id 128004). Neither official tokenizer
+    declares a pad token, so runa.load_tokenizer falls back to eos (<|eot_id|>, 128009 - a stop id and a
+    post-instruction id); C1 sets the profile pad explicitly (audit L1). real=True also asserts the profile id."""
     tok.chat_template = pinned_template()[0]
     pid = tok.convert_tokens_to_ids(LL.PAD_TOKEN)
     if pid is None or (tok.unk_token_id is not None and pid == tok.unk_token_id):
