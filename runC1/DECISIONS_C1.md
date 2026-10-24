@@ -384,3 +384,26 @@ has not run (its exposure is 0 contexts / 0 branches in any case).
   the export allowlist, so it stays on the pod). New test `test_capability_items_real_mode_uses_the_fetched_rows`
   (fails on the old code). No decision rule, cap, item or analysis change. The dry run is re-run from a fresh dry-run
   tree at the new code sha (the partial tree is kept as `dryrun_attempt1`).
+
+## DC15 (2026-10-24): FREEZE BLOCKED before tag `prereg-runC1`; h_hooked does not remove refusal
+
+**Finding (the C1-S screen, code 2f48cca; freeze table at aa3f561, untagged).** Every screen gate passed (G-pref / G-aff / G-rec, G-judge κ 1.0, dose guard). But:
+- **h_hooked does not remove refusal.** h_hooked's 256-token VALIDATION refusal rate is 0.96875, the same as base. refusal_full's is 0.0.
+- **r_h is orthogonal to r̂.** cos(r_h, r̂) = 0.0085, against the prior of about 0.85. r̂ is layer 12, position −2; r̂ alone takes refusal to 0.0.
+- **r_h is a weak summary of the edit.** B0 for FailSpy v3 is G-lowrank:
+  - 54 writers, layers 3–29;
+  - per-writer k = 4 with top-4 share ≥ 0.990;
+  - median pairwise |cos| 0.969;
+  - per-writer α median 0.906.
+
+  The rank-1 energy share E1 is only 0.400. So the single combined direction r_h captures less than half of each writer's edit.
+
+**Consequence.** As built (rank-1 r_h, α = 1, layers 3–29), h_hooked is not a faithful hook form of FailSpy's abliteration. A C1-M run would test an arm that never removed refusal, and the main run is not worth spending until this is resolved. The freeze is blocked. Do not tag. Do not run C1-M.
+
+**Open questions, to resolve before any re-freeze (Chase decides the design; the custom hook was his choice, option 1):**
+1. Measure OTS's own VALIDATION refusal rate. If OTS also refuses at about base, FailSpy v3 is not an effective abliteration on these items.
+2. Hook the per-writer top-k (k = 4) subspace from ΔW instead of one combined direction, and re-measure refusal.
+3. Check r_h's axis and space: column (output) space of ΔW = W_ots − W_base for o_proj / down_proj, the cos with each member's top direction, and the cos with r̂ at other layers and positions.
+4. If the hook is fixed, the screen's h_hooked-dependent values (VALIDATION rate, bins, H6, power W1) are re-run, which needs a new screen-exposure decision. r̂, dose, m16, the gates and the judge are unaffected.
+
+Screen exposure spent: core 4,715 contexts / 1,488 branches (ledgered). Results are on the US-NC-2 volume at /workspace/c1/results; numbers-only copies are in runC1/freeze/screen/.
