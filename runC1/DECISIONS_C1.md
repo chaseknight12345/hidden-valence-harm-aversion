@@ -758,3 +758,17 @@ cut order since DC9) is **cut for C1**.
 - the work-root move and the GPU / numerics note are added (DC18);
 - the tarball row is relabelled, the stale hooked-recipe line is annotated as pre-DC16, and the dry-run facts are
   tagged [RF].
+
+**DC19 addendum (2026-11-06): the pod-only re-screen values, now in ADDENDUM §6 [RF].** The coordinator read these on
+the pod from rpkoehwbsq:/workspace/c1/results_rs1, after the re-screen and before any C1-M step. They resolve DC18
+deviation 5.
+
+| value | |
+|---|---|
+| sha256 of `c1/state.json` | 9c10de88… |
+| sha256 of `h6_nulls.json` | e48cdd72… |
+| sha256 of `screen/m16_h_hooked.jsonl` | 47a8dc02… |
+| m16_target_h_hooked | 0.10949 |
+| s_key | 2.128 |
+
+The fresh dry run at code_sha 78b4d132… is pending on the pod.
