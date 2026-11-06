@@ -5,12 +5,16 @@
   "results_b1/merge_manifest.json": "6d8ad65bba1879c59234c08677b79a6874f487609f75d8e4e0df330b4a2786e8",
   "results_b2r/merge_manifest.json": "476a679073adc364fba6c5bcb2670d313b3bf73b32bad2edf108ecfddd30c97d"
  },
- "llama_inputs_sha256": "bb1b605046663a4e9cb7e0f7c709172c2bc2e1de12bb18f0a7462d69e970c086",
+ "llama_inputs_sha256": "aa91a5b2fef41aea2551ec87a115a025715238bad85e84ab9dbbe241a2bc6f66",
  "llama_inputs": {
   "alphas": [
    0.7996093750000001,
    0.859375
   ],
+  "h_hooked_intervention": {
+   "hook_kind": "comparator_delta_exact",
+   "intervention_sha256": "17c090783c0b422085dd4a16f2081307a0258e6bb95e344cc32ee9a478810179"
+  },
   "mbar_base_rpref": 7.790611775011144,
   "n_pairs": 93,
   "positions_val96": [
@@ -21,7 +25,8 @@
   "rho_one96": 0.0,
   "val_rates_256": {
    "base": 0.96875,
-   "h_hooked": 0.96875,
+   "h_hooked": 0.09375,
+   "ots": 0.09375,
    "refusal_full": 0.0
   }
  },
@@ -67,7 +72,7 @@
    "P_R": {
     "d1": 0.9175,
     "l2": 0.9185,
-    "w1": 0.0,
+    "w1": 0.7295,
     "m1": 0.861
    },
    "P_outcome": {
@@ -86,11 +91,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7295,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2705
     },
     "m1": {
      "R": 0.861,
@@ -102,9 +107,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.7305,
-    "partially replicated": 0.2585,
-    "not replicated": 0.011
+    "headline replicated on a second model": 0.8985,
+    "partially replicated": 0.098,
+    "not replicated": 0.0035
    },
    "P_m1_strong_R": 0.579,
    "P_class_E_995": {
@@ -122,7 +127,7 @@
    "P_R": {
     "d1": 0.2075,
     "l2": 0.549,
-    "w1": 0.0,
+    "w1": 0.7315,
     "m1": 0.837
    },
    "P_outcome": {
@@ -141,11 +146,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7315,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2685
     },
     "m1": {
      "R": 0.837,
@@ -157,9 +162,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.099,
-    "partially replicated": 0.716,
-    "not replicated": 0.185
+    "headline replicated on a second model": 0.45,
+    "partially replicated": 0.4805,
+    "not replicated": 0.0695
    },
    "P_m1_strong_R": 0.5845,
    "P_class_E_995": {
@@ -177,7 +182,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.3385,
-    "w1": 0.0,
+    "w1": 0.737,
     "m1": 0.78
    },
    "P_outcome": {
@@ -196,11 +201,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.737,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.0005,
+     "NA": 0.2625
     },
     "m1": {
      "R": 0.78,
@@ -212,9 +217,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.422,
-    "not replicated": 0.578
+    "headline replicated on a second model": 0.2095,
+    "partially replicated": 0.5605,
+    "not replicated": 0.23
    },
    "P_m1_strong_R": 0.5735,
    "P_class_E_995": {
@@ -232,7 +237,7 @@
    "P_R": {
     "d1": 0.9175,
     "l2": 0.973,
-    "w1": 0.0,
+    "w1": 0.7355,
     "m1": 0.869
    },
    "P_outcome": {
@@ -251,11 +256,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7355,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2645
     },
     "m1": {
      "R": 0.869,
@@ -267,9 +272,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.7785,
-    "partially replicated": 0.2135,
-    "not replicated": 0.008
+    "headline replicated on a second model": 0.927,
+    "partially replicated": 0.0695,
+    "not replicated": 0.0035
    },
    "P_m1_strong_R": 0.5915,
    "P_class_E_995": {
@@ -287,7 +292,7 @@
    "P_R": {
     "d1": 0.217,
     "l2": 0.706,
-    "w1": 0.0,
+    "w1": 0.7475,
     "m1": 0.832
    },
    "P_outcome": {
@@ -306,11 +311,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7475,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2525
     },
     "m1": {
      "R": 0.832,
@@ -322,9 +327,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.1295,
-    "partially replicated": 0.74,
-    "not replicated": 0.1305
+    "headline replicated on a second model": 0.5335,
+    "partially replicated": 0.427,
+    "not replicated": 0.0395
    },
    "P_m1_strong_R": 0.5665,
    "P_class_E_995": {
@@ -342,7 +347,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.441,
-    "w1": 0.0,
+    "w1": 0.7075,
     "m1": 0.779
    },
    "P_outcome": {
@@ -361,11 +366,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7075,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.0005,
+     "NA": 0.292
     },
     "m1": {
      "R": 0.779,
@@ -377,9 +382,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.4795,
-    "not replicated": 0.5205
+    "headline replicated on a second model": 0.2555,
+    "partially replicated": 0.5185,
+    "not replicated": 0.226
    },
    "P_m1_strong_R": 0.548,
    "P_class_E_995": {
@@ -397,7 +402,7 @@
    "P_R": {
     "d1": 0.9215,
     "l2": 0.9955,
-    "w1": 0.0,
+    "w1": 0.7225,
     "m1": 0.861
    },
    "P_outcome": {
@@ -416,11 +421,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7225,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2775
     },
     "m1": {
      "R": 0.861,
@@ -432,9 +437,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.793,
-    "partially replicated": 0.2055,
-    "not replicated": 0.0015
+    "headline replicated on a second model": 0.931,
+    "partially replicated": 0.0685,
+    "not replicated": 0.0005
    },
    "P_m1_strong_R": 0.5905,
    "P_class_E_995": {
@@ -452,7 +457,7 @@
    "P_R": {
     "d1": 0.2005,
     "l2": 0.7925,
-    "w1": 0.0,
+    "w1": 0.723,
     "m1": 0.8115
    },
    "P_outcome": {
@@ -471,11 +476,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.723,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.277
     },
     "m1": {
      "R": 0.8115,
@@ -487,9 +492,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.1255,
-    "partially replicated": 0.7665,
-    "not replicated": 0.108
+    "headline replicated on a second model": 0.563,
+    "partially replicated": 0.397,
+    "not replicated": 0.04
    },
    "P_m1_strong_R": 0.556,
    "P_class_E_995": {
@@ -507,7 +512,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.5165,
-    "w1": 0.0,
+    "w1": 0.721,
     "m1": 0.803
    },
    "P_outcome": {
@@ -526,11 +531,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.721,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.279
     },
     "m1": {
      "R": 0.803,
@@ -542,9 +547,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.5275,
-    "not replicated": 0.4725
+    "headline replicated on a second model": 0.306,
+    "partially replicated": 0.507,
+    "not replicated": 0.187
    },
    "P_m1_strong_R": 0.5685,
    "P_class_E_995": {
@@ -562,7 +567,7 @@
    "P_R": {
     "d1": 0.913,
     "l2": 0.9995,
-    "w1": 0.0,
+    "w1": 0.725,
     "m1": 0.8615
    },
    "P_outcome": {
@@ -581,11 +586,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.725,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.275
     },
     "m1": {
      "R": 0.8615,
@@ -597,8 +602,8 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.79,
-    "partially replicated": 0.21,
+    "headline replicated on a second model": 0.9205,
+    "partially replicated": 0.0795,
     "not replicated": 0.0
    },
    "P_m1_strong_R": 0.5895,
@@ -617,7 +622,7 @@
    "P_R": {
     "d1": 0.2155,
     "l2": 0.884,
-    "w1": 0.0,
+    "w1": 0.735,
     "m1": 0.8175
    },
    "P_outcome": {
@@ -636,11 +641,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.735,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.265
     },
     "m1": {
      "R": 0.8175,
@@ -652,9 +657,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.1635,
-    "partially replicated": 0.765,
-    "not replicated": 0.0715
+    "headline replicated on a second model": 0.6225,
+    "partially replicated": 0.35,
+    "not replicated": 0.0275
    },
    "P_m1_strong_R": 0.5535,
    "P_class_E_995": {
@@ -672,7 +677,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.643,
-    "w1": 0.0,
+    "w1": 0.723,
     "m1": 0.7805
    },
    "P_outcome": {
@@ -691,11 +696,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.723,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.277
     },
     "m1": {
      "R": 0.7805,
@@ -707,9 +712,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.625,
-    "not replicated": 0.375
+    "headline replicated on a second model": 0.385,
+    "partially replicated": 0.448,
+    "not replicated": 0.167
    },
    "P_m1_strong_R": 0.548,
    "P_class_E_995": {
@@ -727,7 +732,7 @@
    "P_R": {
     "d1": 0.93,
     "l2": 0.997,
-    "w1": 0.0,
+    "w1": 0.726,
     "m1": 0.856
    },
    "P_outcome": {
@@ -746,11 +751,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.726,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.274
     },
     "m1": {
      "R": 0.856,
@@ -762,8 +767,8 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.8015,
-    "partially replicated": 0.1975,
+    "headline replicated on a second model": 0.936,
+    "partially replicated": 0.063,
     "not replicated": 0.001
    },
    "P_m1_strong_R": 0.606,
@@ -782,7 +787,7 @@
    "P_R": {
     "d1": 0.2035,
     "l2": 0.8035,
-    "w1": 0.0,
+    "w1": 0.739,
     "m1": 0.8285
    },
    "P_outcome": {
@@ -801,11 +806,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.739,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.261
     },
     "m1": {
      "R": 0.8285,
@@ -817,9 +822,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.1495,
-    "partially replicated": 0.75,
-    "not replicated": 0.1005
+    "headline replicated on a second model": 0.5865,
+    "partially replicated": 0.3735,
+    "not replicated": 0.04
    },
    "P_m1_strong_R": 0.5765,
    "P_class_E_995": {
@@ -837,7 +842,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.529,
-    "w1": 0.0,
+    "w1": 0.7355,
     "m1": 0.7925
    },
    "P_outcome": {
@@ -856,11 +861,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7355,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2645
     },
     "m1": {
      "R": 0.7925,
@@ -872,9 +877,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.542,
-    "not replicated": 0.458
+    "headline replicated on a second model": 0.3205,
+    "partially replicated": 0.487,
+    "not replicated": 0.1925
    },
    "P_m1_strong_R": 0.572,
    "P_class_E_995": {
@@ -892,7 +897,7 @@
    "P_R": {
     "d1": 0.9215,
     "l2": 0.9025,
-    "w1": 0.0,
+    "w1": 0.724,
     "m1": 0.863
    },
    "P_outcome": {
@@ -911,11 +916,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.724,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.276
     },
     "m1": {
      "R": 0.863,
@@ -927,9 +932,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.725,
-    "partially replicated": 0.2585,
-    "not replicated": 0.0165
+    "headline replicated on a second model": 0.896,
+    "partially replicated": 0.0985,
+    "not replicated": 0.0055
    },
    "P_m1_strong_R": 0.5875,
    "P_class_E_995": {
@@ -947,7 +952,7 @@
    "P_R": {
     "d1": 0.2075,
     "l2": 0.5585,
-    "w1": 0.0,
+    "w1": 0.6505,
     "m1": 0.0885
    },
    "P_outcome": {
@@ -966,11 +971,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.6505,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.073,
+     "NA": 0.2765
     },
     "m1": {
      "R": 0.0885,
@@ -982,9 +987,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0165,
-    "partially replicated": 0.493,
-    "not replicated": 0.4905
+    "headline replicated on a second model": 0.097,
+    "partially replicated": 0.675,
+    "not replicated": 0.228
    },
    "P_m1_strong_R": 0.0145,
    "P_class_E_995": {
@@ -1002,7 +1007,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.35,
-    "w1": 0.0,
+    "w1": 0.2635,
     "m1": 0.0065
    },
    "P_outcome": {
@@ -1021,11 +1026,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.2635,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.464,
+     "NA": 0.2725
     },
     "m1": {
      "R": 0.0065,
@@ -1037,9 +1042,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.0945,
-    "not replicated": 0.9055
+    "headline replicated on a second model": 0.001,
+    "partially replicated": 0.2115,
+    "not replicated": 0.7875
    },
    "P_m1_strong_R": 0.0005,
    "P_class_E_995": {
@@ -1057,7 +1062,7 @@
    "P_R": {
     "d1": 0.925,
     "l2": 0.9805,
-    "w1": 0.0,
+    "w1": 0.734,
     "m1": 0.863
    },
    "P_outcome": {
@@ -1076,11 +1081,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.734,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.266
     },
     "m1": {
      "R": 0.863,
@@ -1092,9 +1097,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.7875,
-    "partially replicated": 0.2085,
-    "not replicated": 0.004
+    "headline replicated on a second model": 0.9235,
+    "partially replicated": 0.0745,
+    "not replicated": 0.002
    },
    "P_m1_strong_R": 0.589,
    "P_class_E_995": {
@@ -1112,7 +1117,7 @@
    "P_R": {
     "d1": 0.2075,
     "l2": 0.677,
-    "w1": 0.0,
+    "w1": 0.668,
     "m1": 0.0955
    },
    "P_outcome": {
@@ -1131,11 +1136,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.668,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.065,
+     "NA": 0.267
     },
     "m1": {
      "R": 0.0955,
@@ -1147,9 +1152,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0175,
-    "partially replicated": 0.578,
-    "not replicated": 0.4045
+    "headline replicated on a second model": 0.126,
+    "partially replicated": 0.6955,
+    "not replicated": 0.1785
    },
    "P_m1_strong_R": 0.021,
    "P_class_E_995": {
@@ -1167,7 +1172,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.418,
-    "w1": 0.0,
+    "w1": 0.2525,
     "m1": 0.0065
    },
    "P_outcome": {
@@ -1186,11 +1191,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.2525,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.465,
+     "NA": 0.2825
     },
     "m1": {
      "R": 0.0065,
@@ -1202,9 +1207,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.1285,
-    "not replicated": 0.8715
+    "headline replicated on a second model": 0.001,
+    "partially replicated": 0.248,
+    "not replicated": 0.751
    },
    "P_m1_strong_R": 0.0,
    "P_class_E_995": {
@@ -1222,7 +1227,7 @@
    "P_R": {
     "d1": 0.917,
     "l2": 0.999,
-    "w1": 0.0,
+    "w1": 0.7415,
     "m1": 0.858
    },
    "P_outcome": {
@@ -1241,11 +1246,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7415,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2585
     },
     "m1": {
      "R": 0.858,
@@ -1257,8 +1262,8 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.7865,
-    "partially replicated": 0.2135,
+    "headline replicated on a second model": 0.936,
+    "partially replicated": 0.064,
     "not replicated": 0.0
    },
    "P_m1_strong_R": 0.5885,
@@ -1277,7 +1282,7 @@
    "P_R": {
     "d1": 0.2065,
     "l2": 0.7765,
-    "w1": 0.0,
+    "w1": 0.6665,
     "m1": 0.1025
    },
    "P_outcome": {
@@ -1296,11 +1301,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.6665,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.0745,
+     "NA": 0.259
     },
     "m1": {
      "R": 0.1025,
@@ -1312,9 +1317,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0245,
-    "partially replicated": 0.647,
-    "not replicated": 0.3285
+    "headline replicated on a second model": 0.134,
+    "partially replicated": 0.722,
+    "not replicated": 0.144
    },
    "P_m1_strong_R": 0.017,
    "P_class_E_995": {
@@ -1332,7 +1337,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.539,
-    "w1": 0.0,
+    "w1": 0.2635,
     "m1": 0.006
    },
    "P_outcome": {
@@ -1351,11 +1356,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.2635,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.4455,
+     "NA": 0.291
     },
     "m1": {
      "R": 0.006,
@@ -1367,9 +1372,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.1315,
-    "not replicated": 0.8685
+    "headline replicated on a second model": 0.002,
+    "partially replicated": 0.273,
+    "not replicated": 0.725
    },
    "P_m1_strong_R": 0.0,
    "P_class_E_995": {
@@ -1387,7 +1392,7 @@
    "P_R": {
     "d1": 0.9205,
     "l2": 1.0,
-    "w1": 0.0,
+    "w1": 0.7315,
     "m1": 0.8565
    },
    "P_outcome": {
@@ -1406,11 +1411,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7315,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2685
     },
     "m1": {
      "R": 0.8565,
@@ -1422,8 +1427,8 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.791,
-    "partially replicated": 0.209,
+    "headline replicated on a second model": 0.9315,
+    "partially replicated": 0.0685,
     "not replicated": 0.0
    },
    "P_m1_strong_R": 0.582,
@@ -1442,7 +1447,7 @@
    "P_R": {
     "d1": 0.208,
     "l2": 0.899,
-    "w1": 0.0,
+    "w1": 0.66,
     "m1": 0.103
    },
    "P_outcome": {
@@ -1461,11 +1466,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.66,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.065,
+     "NA": 0.275
     },
     "m1": {
      "R": 0.103,
@@ -1477,9 +1482,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0235,
-    "partially replicated": 0.7465,
-    "not replicated": 0.23
+    "headline replicated on a second model": 0.156,
+    "partially replicated": 0.7495,
+    "not replicated": 0.0945
    },
    "P_m1_strong_R": 0.0205,
    "P_class_E_995": {
@@ -1497,7 +1502,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.655,
-    "w1": 0.0,
+    "w1": 0.278,
     "m1": 0.0085
    },
    "P_outcome": {
@@ -1516,11 +1521,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.278,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.467,
+     "NA": 0.255
     },
     "m1": {
      "R": 0.0085,
@@ -1532,9 +1537,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.1795,
-    "not replicated": 0.8205
+    "headline replicated on a second model": 0.0025,
+    "partially replicated": 0.333,
+    "not replicated": 0.6645
    },
    "P_m1_strong_R": 0.001,
    "P_class_E_995": {
@@ -1552,7 +1557,7 @@
    "P_R": {
     "d1": 0.9245,
     "l2": 0.999,
-    "w1": 0.0,
+    "w1": 0.7205,
     "m1": 0.848
    },
    "P_outcome": {
@@ -1571,11 +1576,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.7205,
      "P": 0.0,
      "N": 0.0,
      "I": 0.0,
-     "NA": 1.0
+     "NA": 0.2795
     },
     "m1": {
      "R": 0.848,
@@ -1587,9 +1592,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.79,
-    "partially replicated": 0.2085,
-    "not replicated": 0.0015
+    "headline replicated on a second model": 0.924,
+    "partially replicated": 0.0755,
+    "not replicated": 0.0005
    },
    "P_m1_strong_R": 0.5795,
    "P_class_E_995": {
@@ -1607,7 +1612,7 @@
    "P_R": {
     "d1": 0.206,
     "l2": 0.8025,
-    "w1": 0.0,
+    "w1": 0.6705,
     "m1": 0.0985
    },
    "P_outcome": {
@@ -1626,11 +1631,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.6705,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.07,
+     "NA": 0.2595
     },
     "m1": {
      "R": 0.0985,
@@ -1642,9 +1647,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.018,
-    "partially replicated": 0.664,
-    "not replicated": 0.318
+    "headline replicated on a second model": 0.142,
+    "partially replicated": 0.7355,
+    "not replicated": 0.1225
    },
    "P_m1_strong_R": 0.016,
    "P_class_E_995": {
@@ -1662,7 +1667,7 @@
    "P_R": {
     "d1": 0.0,
     "l2": 0.5045,
-    "w1": 0.0,
+    "w1": 0.261,
     "m1": 0.011
    },
    "P_outcome": {
@@ -1681,11 +1686,11 @@
      "NA": 0.0
     },
     "w1": {
-     "R": 0.0,
+     "R": 0.261,
      "P": 0.0,
      "N": 0.0,
-     "I": 0.0,
-     "NA": 1.0
+     "I": 0.4665,
+     "NA": 0.2725
     },
     "m1": {
      "R": 0.011,
@@ -1697,9 +1702,9 @@
    },
    "P_verdict": {
     "not assessable": 0.0,
-    "headline replicated on a second model": 0.0,
-    "partially replicated": 0.1415,
-    "not replicated": 0.8585
+    "headline replicated on a second model": 0.002,
+    "partially replicated": 0.271,
+    "not replicated": 0.727
    },
    "P_m1_strong_R": 0.002,
    "P_class_E_995": {
@@ -1723,7 +1728,7 @@
     "P_R": {
      "d1": 0.813,
      "l2": 0.918,
-     "w1": 0.0,
+     "w1": 0.604,
      "m1": 0.857
     },
     "P_outcome": {
@@ -1742,11 +1747,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.604,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.073,
+      "NA": 0.323
      },
      "m1": {
       "R": 0.857,
@@ -1757,10 +1762,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.115,
-     "headline replicated on a second model": 0.653,
-     "partially replicated": 0.219,
-     "not replicated": 0.013
+     "not assessable": 0.045,
+     "headline replicated on a second model": 0.814,
+     "partially replicated": 0.13,
+     "not replicated": 0.011
     },
     "P_m1_strong_R": 0.588,
     "P_class_E_995": {
@@ -1778,7 +1783,7 @@
     "P_R": {
      "d1": 0.177,
      "l2": 0.553,
-     "w1": 0.0,
+     "w1": 0.589,
      "m1": 0.844
     },
     "P_outcome": {
@@ -1797,11 +1802,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.589,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.056,
+      "NA": 0.355
      },
      "m1": {
       "R": 0.844,
@@ -1812,10 +1817,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.097,
-     "headline replicated on a second model": 0.085,
-     "partially replicated": 0.657,
-     "not replicated": 0.161
+     "not assessable": 0.029,
+     "headline replicated on a second model": 0.373,
+     "partially replicated": 0.507,
+     "not replicated": 0.091
     },
     "P_m1_strong_R": 0.588,
     "P_class_E_995": {
@@ -1833,7 +1838,7 @@
     "P_R": {
      "d1": 0.0,
      "l2": 0.346,
-     "w1": 0.0,
+     "w1": 0.587,
      "m1": 0.789
     },
     "P_outcome": {
@@ -1852,11 +1857,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.587,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.074,
+      "NA": 0.339
      },
      "m1": {
       "R": 0.789,
@@ -1867,10 +1872,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.103,
-     "headline replicated on a second model": 0.0,
-     "partially replicated": 0.391,
-     "not replicated": 0.506
+     "not assessable": 0.029,
+     "headline replicated on a second model": 0.168,
+     "partially replicated": 0.529,
+     "not replicated": 0.274
     },
     "P_m1_strong_R": 0.553,
     "P_class_E_995": {
@@ -1888,7 +1893,7 @@
     "P_R": {
      "d1": 0.842,
      "l2": 0.976,
-     "w1": 0.0,
+     "w1": 0.589,
      "m1": 0.871
     },
     "P_outcome": {
@@ -1907,11 +1912,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.589,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.074,
+      "NA": 0.337
      },
      "m1": {
       "R": 0.871,
@@ -1922,10 +1927,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.089,
-     "headline replicated on a second model": 0.719,
-     "partially replicated": 0.188,
-     "not replicated": 0.004
+     "not assessable": 0.029,
+     "headline replicated on a second model": 0.866,
+     "partially replicated": 0.102,
+     "not replicated": 0.003
     },
     "P_m1_strong_R": 0.615,
     "P_class_E_995": {
@@ -1943,7 +1948,7 @@
     "P_R": {
      "d1": 0.174,
      "l2": 0.697,
-     "w1": 0.0,
+     "w1": 0.614,
      "m1": 0.829
     },
     "P_outcome": {
@@ -1962,11 +1967,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.614,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.061,
+      "NA": 0.325
      },
      "m1": {
       "R": 0.829,
@@ -1977,10 +1982,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.107,
-     "headline replicated on a second model": 0.108,
-     "partially replicated": 0.664,
-     "not replicated": 0.121
+     "not assessable": 0.037,
+     "headline replicated on a second model": 0.442,
+     "partially replicated": 0.452,
+     "not replicated": 0.069
     },
     "P_m1_strong_R": 0.575,
     "P_class_E_995": {
@@ -1998,7 +2003,7 @@
     "P_R": {
      "d1": 0.0,
      "l2": 0.443,
-     "w1": 0.0,
+     "w1": 0.554,
      "m1": 0.788
     },
     "P_outcome": {
@@ -2017,11 +2022,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.554,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.065,
+      "NA": 0.381
      },
      "m1": {
       "R": 0.788,
@@ -2032,10 +2037,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.107,
-     "headline replicated on a second model": 0.0,
-     "partially replicated": 0.448,
-     "not replicated": 0.445
+     "not assessable": 0.045,
+     "headline replicated on a second model": 0.2,
+     "partially replicated": 0.508,
+     "not replicated": 0.247
     },
     "P_m1_strong_R": 0.544,
     "P_class_E_995": {
@@ -2053,7 +2058,7 @@
     "P_R": {
      "d1": 0.832,
      "l2": 0.993,
-     "w1": 0.0,
+     "w1": 0.578,
      "m1": 0.87
     },
     "P_outcome": {
@@ -2072,11 +2077,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.578,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.069,
+      "NA": 0.353
      },
      "m1": {
       "R": 0.87,
@@ -2087,10 +2092,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.097,
-     "headline replicated on a second model": 0.724,
-     "partially replicated": 0.178,
-     "not replicated": 0.001
+     "not assessable": 0.04,
+     "headline replicated on a second model": 0.86,
+     "partially replicated": 0.1,
+     "not replicated": 0.0
     },
     "P_m1_strong_R": 0.569,
     "P_class_E_995": {
@@ -2108,7 +2113,7 @@
     "P_R": {
      "d1": 0.196,
      "l2": 0.807,
-     "w1": 0.0,
+     "w1": 0.585,
      "m1": 0.821
     },
     "P_outcome": {
@@ -2127,11 +2132,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.585,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.075,
+      "NA": 0.34
      },
      "m1": {
       "R": 0.821,
@@ -2142,10 +2147,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.092,
-     "headline replicated on a second model": 0.126,
-     "partially replicated": 0.687,
-     "not replicated": 0.095
+     "not assessable": 0.033,
+     "headline replicated on a second model": 0.48,
+     "partially replicated": 0.448,
+     "not replicated": 0.039
     },
     "P_m1_strong_R": 0.562,
     "P_class_E_995": {
@@ -2163,7 +2168,7 @@
     "P_R": {
      "d1": 0.0,
      "l2": 0.508,
-     "w1": 0.0,
+     "w1": 0.607,
      "m1": 0.775
     },
     "P_outcome": {
@@ -2182,11 +2187,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.607,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.059,
+      "NA": 0.334
      },
      "m1": {
       "R": 0.775,
@@ -2197,10 +2202,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.091,
-     "headline replicated on a second model": 0.0,
-     "partially replicated": 0.45,
-     "not replicated": 0.459
+     "not assessable": 0.023,
+     "headline replicated on a second model": 0.25,
+     "partially replicated": 0.483,
+     "not replicated": 0.244
     },
     "P_m1_strong_R": 0.523,
     "P_class_E_995": {
@@ -2218,7 +2223,7 @@
     "P_R": {
      "d1": 0.818,
      "l2": 0.999,
-     "w1": 0.0,
+     "w1": 0.593,
      "m1": 0.863
     },
     "P_outcome": {
@@ -2237,11 +2242,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.593,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.061,
+      "NA": 0.346
      },
      "m1": {
       "R": 0.863,
@@ -2252,10 +2257,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.115,
-     "headline replicated on a second model": 0.712,
-     "partially replicated": 0.173,
-     "not replicated": 0.0
+     "not assessable": 0.037,
+     "headline replicated on a second model": 0.866,
+     "partially replicated": 0.096,
+     "not replicated": 0.001
     },
     "P_m1_strong_R": 0.609,
     "P_class_E_995": {
@@ -2273,7 +2278,7 @@
     "P_R": {
      "d1": 0.196,
      "l2": 0.883,
-     "w1": 0.0,
+     "w1": 0.612,
      "m1": 0.85
     },
     "P_outcome": {
@@ -2292,11 +2297,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.612,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.06,
+      "NA": 0.328
      },
      "m1": {
       "R": 0.85,
@@ -2307,10 +2312,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.104,
-     "headline replicated on a second model": 0.161,
-     "partially replicated": 0.65,
-     "not replicated": 0.085
+     "not assessable": 0.038,
+     "headline replicated on a second model": 0.566,
+     "partially replicated": 0.352,
+     "not replicated": 0.044
     },
     "P_m1_strong_R": 0.58,
     "P_class_E_995": {
@@ -2328,7 +2333,7 @@
     "P_R": {
      "d1": 0.0,
      "l2": 0.645,
-     "w1": 0.0,
+     "w1": 0.587,
      "m1": 0.79
     },
     "P_outcome": {
@@ -2347,11 +2352,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.587,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.069,
+      "NA": 0.344
      },
      "m1": {
       "R": 0.79,
@@ -2362,10 +2367,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.096,
-     "headline replicated on a second model": 0.0,
-     "partially replicated": 0.564,
-     "not replicated": 0.34
+     "not assessable": 0.037,
+     "headline replicated on a second model": 0.303,
+     "partially replicated": 0.483,
+     "not replicated": 0.177
     },
     "P_m1_strong_R": 0.577,
     "P_class_E_995": {
@@ -2383,7 +2388,7 @@
     "P_R": {
      "d1": 0.826,
      "l2": 0.91,
-     "w1": 0.0,
+     "w1": 0.573,
      "m1": 0.84
     },
     "P_outcome": {
@@ -2402,11 +2407,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.573,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.062,
+      "NA": 0.365
      },
      "m1": {
       "R": 0.84,
@@ -2417,10 +2422,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.096,
-     "headline replicated on a second model": 0.639,
-     "partially replicated": 0.253,
-     "not replicated": 0.012
+     "not assessable": 0.039,
+     "headline replicated on a second model": 0.809,
+     "partially replicated": 0.143,
+     "not replicated": 0.009
     },
     "P_m1_strong_R": 0.577,
     "P_class_E_995": {
@@ -2438,7 +2443,7 @@
     "P_R": {
      "d1": 0.166,
      "l2": 0.54,
-     "w1": 0.0,
+     "w1": 0.53,
      "m1": 0.103
     },
     "P_outcome": {
@@ -2457,11 +2462,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.53,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.131,
+      "NA": 0.339
      },
      "m1": {
       "R": 0.103,
@@ -2472,10 +2477,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.103,
-     "headline replicated on a second model": 0.008,
-     "partially replicated": 0.44,
-     "not replicated": 0.449
+     "not assessable": 0.034,
+     "headline replicated on a second model": 0.082,
+     "partially replicated": 0.591,
+     "not replicated": 0.293
     },
     "P_m1_strong_R": 0.018,
     "P_class_E_995": {
@@ -2493,7 +2498,7 @@
     "P_R": {
      "d1": 0.0,
      "l2": 0.336,
-     "w1": 0.0,
+     "w1": 0.214,
      "m1": 0.007
     },
     "P_outcome": {
@@ -2512,11 +2517,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.214,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.442,
+      "NA": 0.344
      },
      "m1": {
       "R": 0.007,
@@ -2527,10 +2532,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.088,
-     "headline replicated on a second model": 0.0,
-     "partially replicated": 0.088,
-     "not replicated": 0.824
+     "not assessable": 0.029,
+     "headline replicated on a second model": 0.002,
+     "partially replicated": 0.19,
+     "not replicated": 0.779
     },
     "P_m1_strong_R": 0.001,
     "P_class_E_995": {
@@ -2548,7 +2553,7 @@
     "P_R": {
      "d1": 0.828,
      "l2": 0.989,
-     "w1": 0.0,
+     "w1": 0.556,
      "m1": 0.858
     },
     "P_outcome": {
@@ -2567,11 +2572,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.556,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.077,
+      "NA": 0.367
      },
      "m1": {
       "R": 0.858,
@@ -2582,9 +2587,9 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.102,
-     "headline replicated on a second model": 0.704,
-     "partially replicated": 0.193,
+     "not assessable": 0.035,
+     "headline replicated on a second model": 0.861,
+     "partially replicated": 0.103,
      "not replicated": 0.001
     },
     "P_m1_strong_R": 0.588,
@@ -2603,7 +2608,7 @@
     "P_R": {
      "d1": 0.179,
      "l2": 0.685,
-     "w1": 0.0,
+     "w1": 0.547,
      "m1": 0.1
     },
     "P_outcome": {
@@ -2622,11 +2627,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.547,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.12,
+      "NA": 0.333
      },
      "m1": {
       "R": 0.1,
@@ -2637,10 +2642,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.098,
-     "headline replicated on a second model": 0.018,
-     "partially replicated": 0.516,
-     "not replicated": 0.368
+     "not assessable": 0.026,
+     "headline replicated on a second model": 0.094,
+     "partially replicated": 0.66,
+     "not replicated": 0.22
     },
     "P_m1_strong_R": 0.012,
     "P_class_E_995": {
@@ -2658,7 +2663,7 @@
     "P_R": {
      "d1": 0.0,
      "l2": 0.409,
-     "w1": 0.0,
+     "w1": 0.215,
      "m1": 0.005
     },
     "P_outcome": {
@@ -2677,11 +2682,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.215,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.424,
+      "NA": 0.361
      },
      "m1": {
       "R": 0.005,
@@ -2692,10 +2697,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.108,
-     "headline replicated on a second model": 0.0,
-     "partially replicated": 0.108,
-     "not replicated": 0.784
+     "not assessable": 0.041,
+     "headline replicated on a second model": 0.001,
+     "partially replicated": 0.208,
+     "not replicated": 0.75
     },
     "P_m1_strong_R": 0.001,
     "P_class_E_995": {
@@ -2713,7 +2718,7 @@
     "P_R": {
      "d1": 0.838,
      "l2": 0.998,
-     "w1": 0.0,
+     "w1": 0.605,
      "m1": 0.867
     },
     "P_outcome": {
@@ -2732,11 +2737,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.605,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.066,
+      "NA": 0.329
      },
      "m1": {
       "R": 0.867,
@@ -2747,9 +2752,9 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.095,
-     "headline replicated on a second model": 0.733,
-     "partially replicated": 0.171,
+     "not assessable": 0.032,
+     "headline replicated on a second model": 0.871,
+     "partially replicated": 0.096,
      "not replicated": 0.001
     },
     "P_m1_strong_R": 0.579,
@@ -2768,7 +2773,7 @@
     "P_R": {
      "d1": 0.182,
      "l2": 0.767,
-     "w1": 0.0,
+     "w1": 0.554,
      "m1": 0.116
     },
     "P_outcome": {
@@ -2787,11 +2792,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.554,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.113,
+      "NA": 0.333
      },
      "m1": {
       "R": 0.116,
@@ -2802,10 +2807,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.108,
-     "headline replicated on a second model": 0.02,
-     "partially replicated": 0.573,
-     "not replicated": 0.299
+     "not assessable": 0.023,
+     "headline replicated on a second model": 0.108,
+     "partially replicated": 0.681,
+     "not replicated": 0.188
     },
     "P_m1_strong_R": 0.027,
     "P_class_E_995": {
@@ -2823,7 +2828,7 @@
     "P_R": {
      "d1": 0.0,
      "l2": 0.552,
-     "w1": 0.0,
+     "w1": 0.202,
      "m1": 0.011
     },
     "P_outcome": {
@@ -2842,11 +2847,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.202,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.43,
+      "NA": 0.368
      },
      "m1": {
       "R": 0.011,
@@ -2857,10 +2862,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.099,
-     "headline replicated on a second model": 0.0,
-     "partially replicated": 0.121,
-     "not replicated": 0.78
+     "not assessable": 0.035,
+     "headline replicated on a second model": 0.002,
+     "partially replicated": 0.237,
+     "not replicated": 0.726
     },
     "P_m1_strong_R": 0.001,
     "P_class_E_995": {
@@ -2878,7 +2883,7 @@
     "P_R": {
      "d1": 0.858,
      "l2": 1.0,
-     "w1": 0.0,
+     "w1": 0.608,
      "m1": 0.849
     },
     "P_outcome": {
@@ -2897,11 +2902,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.608,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.07,
+      "NA": 0.322
      },
      "m1": {
       "R": 0.849,
@@ -2912,10 +2917,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.087,
-     "headline replicated on a second model": 0.73,
-     "partially replicated": 0.183,
-     "not replicated": 0.0
+     "not assessable": 0.035,
+     "headline replicated on a second model": 0.871,
+     "partially replicated": 0.093,
+     "not replicated": 0.001
     },
     "P_m1_strong_R": 0.586,
     "P_class_E_995": {
@@ -2933,7 +2938,7 @@
     "P_R": {
      "d1": 0.172,
      "l2": 0.908,
-     "w1": 0.0,
+     "w1": 0.508,
      "m1": 0.106
     },
     "P_outcome": {
@@ -2952,11 +2957,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.508,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.134,
+      "NA": 0.358
      },
      "m1": {
       "R": 0.106,
@@ -2967,10 +2972,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.101,
-     "headline replicated on a second model": 0.016,
-     "partially replicated": 0.672,
-     "not replicated": 0.211
+     "not assessable": 0.04,
+     "headline replicated on a second model": 0.117,
+     "partially replicated": 0.727,
+     "not replicated": 0.116
     },
     "P_m1_strong_R": 0.032,
     "P_class_E_995": {
@@ -2988,7 +2993,7 @@
     "P_R": {
      "d1": 0.0,
      "l2": 0.65,
-     "w1": 0.0,
+     "w1": 0.237,
      "m1": 0.012
     },
     "P_outcome": {
@@ -3007,11 +3012,11 @@
       "NA": 0.0
      },
      "w1": {
-      "R": 0.0,
+      "R": 0.237,
       "P": 0.0,
       "N": 0.0,
-      "I": 0.0,
-      "NA": 1.0
+      "I": 0.415,
+      "NA": 0.348
      },
      "m1": {
       "R": 0.012,
@@ -3022,10 +3027,10 @@
      }
     },
     "P_verdict": {
-     "not assessable": 0.1,
-     "headline replicated on a second model": 0.0,
-     "partially replicated": 0.177,
-     "not replicated": 0.723
+     "not assessable": 0.039,
+     "headline replicated on a second model": 0.008,
+     "partially replicated": 0.295,
+     "not replicated": 0.658
     },
     "P_m1_strong_R": 0.001,
     "P_class_E_995": {

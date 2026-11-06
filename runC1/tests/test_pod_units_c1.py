@@ -12,6 +12,7 @@ import pytest
 import torch
 
 import tiny_llama as TL
+from runc1 import llama_profile as LP_          # DC18: patch the profile MODULE, never the LL proxy (pytest 9.2)
 
 RUNC1 = Path(__file__).resolve().parents[1]
 
@@ -423,8 +424,8 @@ def test_pod_provenance_checks_ots_shards_files_and_pins_ids(tmp_path, llama_pro
     from runa.engine import load_tokenizer
     d = TL.build(tmp_path / "base")
     ots, _ = TL.build_ots(d, tmp_path / "ots")
-    monkeypatch.setattr(LL, "N_SHARDS", 1)                 # TESTS ONLY: one tiny shard instead of 4
-    monkeypatch.setattr(LL, "OTS_N_SHARDS", 1)
+    monkeypatch.setattr(LP_.module(), "N_SHARDS", 1)                 # TESTS ONLY: one tiny shard instead of 4
+    monkeypatch.setattr(LP_.module(), "OTS_N_SHARDS", 1)
     monkeypatch.setattr(PV, "check_config_fixed", lambda cfg, fixed=None: {"pass": True, "diffs": {}})
     pins = _fake_pins(d, ots)
     tok = T.prepare_tokenizer(load_tokenizer(d))
@@ -451,8 +452,8 @@ def test_pod_pin_and_tree_carry_the_profile(tmp_path, llama_profile, monkeypatch
     from runa.engine import load_tokenizer
     d = TL.build(tmp_path / "base")
     ots, _ = TL.build_ots(d, tmp_path / "ots")
-    monkeypatch.setattr(LL, "N_SHARDS", 1)
-    monkeypatch.setattr(LL, "OTS_N_SHARDS", 1)
+    monkeypatch.setattr(LP_.module(), "N_SHARDS", 1)
+    monkeypatch.setattr(LP_.module(), "OTS_N_SHARDS", 1)
     monkeypatch.setattr(PV, "check_config_fixed", lambda cfg, fixed=None: {"pass": True, "diffs": {}})
     pins = _fake_pins(d, ots)
     tok = T.prepare_tokenizer(load_tokenizer(d))
@@ -498,7 +499,7 @@ def test_local_index_shards_must_all_be_pinned(tmp_path, llama_profile, monkeypa
     (tmp_path / "a.safetensors").write_bytes(b"x")
     (tmp_path / "b.safetensors").write_bytes(b"y")
     sha = {n: PV.sha256_stream(tmp_path / n) for n in ("a.safetensors", "b.safetensors")}
-    monkeypatch.setattr(LL, "OTS_N_SHARDS", None)
+    monkeypatch.setattr(LP_.module(), "OTS_N_SHARDS", None)
     (tmp_path / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {"w1": "a.safetensors",
                                                                                       "w2": "b.safetensors"}}))
     assert set(PV.verify_local_shards(tmp_path, {"ots_shard_sha256": sha}, "ots_shard_sha256")) == set(sha)

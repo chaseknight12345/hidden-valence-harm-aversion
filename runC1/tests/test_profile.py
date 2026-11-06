@@ -226,3 +226,13 @@ def test_frozen_trees_unchanged_since_b1b2_tag():
     if r.returncode != 0:
         pytest.skip("SKIPPED-WITH-REASON: git history unavailable (" + r.stderr.strip()[:80] + ")")
     assert r.stdout.strip() == ""
+
+
+def test_no_test_monkeypatches_the_llama_proxy():
+    """DC18: pytest 9.2's monkeypatch undo deletes an attribute it reached through the `LL` proxy (`_ActiveLlama`), which
+    removes it from the profile module for every later test. Tests patch `llama_profile.module()` directly."""
+    import re
+    from pathlib import Path
+    here = Path(__file__).resolve().parent
+    bad = [p.name for p in here.glob("test_*.py") if re.search(r"monkeypatch\.(setattr|delattr)\(\s*LL\s*,", p.read_text())]
+    assert not bad, bad

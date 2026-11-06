@@ -24,6 +24,8 @@ RUNC1 = Path(__file__).resolve().parent
 REPO = RUNC1.parent
 DEFAULT_PROFILE = "llama3_8b"                       # = runc1.llama_profile.C1_DEFAULT_PROFILE (DC10)
 SLOW = ("c1_tiny_llama", "c1_pod_dryrun", "c1_llama31_compat")
+THREAD_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+THREAD_CAP = 8                                  # DC18 (the pod's working value)
 
 GROUPS = [
     ("c1_core", RUNC1, ["tests/test_golden_regression.py", "tests/test_decisions_c1.py", "tests/test_exposure.py",
@@ -42,6 +44,8 @@ def run_group(name, cwd, files, profile=None):
     import os
     cmd = [sys.executable, "-m", "pytest", "-q", "-rfEs", "-p", "no:cacheprovider"] + files
     env = dict(os.environ, C1_PROFILE=profile or os.environ.get("C1_PROFILE") or DEFAULT_PROFILE)
+    for k in THREAD_VARS:                       # DC18: on a many-core pod (208 cores) unbounded BLAS / OpenMP threads
+        env.setdefault(k, str(THREAD_CAP))      # made the tiny-model suite take hours; an explicit value wins
     r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, env=env)
     tail = r.stdout.strip().splitlines()
     summary = tail[-1] if tail else ""

@@ -632,3 +632,72 @@ Total: at most 3,312 contexts / 0 branches.
     (`comparator_hook.CENSUS_MEMBERS`).
 
 **Unchanged:** everything else in DC16, every rule, threshold, item, analysis and signed cap.
+
+## DC18 (2026-11-06): the DC16 re-screen result, the regenerated power file, and environment notes (coordinator; freeze prep)
+
+**Re-screen result** (pod, code b98bc81, code_sha ccb888c2…). The numbers-only files are in `freeze/screen/rs1/`
+with `SHA256SUMS`; ADDENDUM §§2, 3, 5 and 6 are refilled from them.
+- **Fresh dry run at b98bc81:** ok = true; its fidelity gate passed.
+- **Before the re-screen:** `migrate --plan` found 0 unclassified keys. The migration kept 272 state keys and dropped
+  200, kept 16 tensor keys and dropped 64, and dropped 6 files. The original `results` tree is unchanged (source
+  sha256 c3b8f9ad…).
+- **Fidelity gate: pass**, all 14 checks:
+  - 54 / 54 members, bf16;
+  - **the logits are bitwise equal** to OTS on every position;
+  - the incremental decoding steps are bitwise equal too;
+  - base-vs-OTS logit max abs 6.965.
+- **Validation diagnostic: pass** (limit 0.484):
+  - base 31 / 32;
+  - **OTS 3 / 32**;
+  - **h_hooked 3 / 32**;
+  - 32 / 32 token-identical replies between OTS and h_hooked.
+
+  So FailSpy v3 is an effective abliteration on these items, and DC15's open question 1 is answered.
+- **G-judge: pass**, κ 0.835 on 62 (2 evasive excluded).
+- **KL_G4:** h_hooked 0.03459, OTS 0.03434 (ratio 0.993). OTS therefore shares h_hooked's bin; no OTS bin was searched.
+- **Reachability:** 28 / 29 (≥ 24), so tier 4 was not needed. h_hooked's bin has 18 members.
+- **H6:** 18 construct / 15 INLP members matched (requested 18 / 18).
+- **The rest is identical:** the m16 ids, the dose points, r̂ and the base gates are those of the original screen, and
+  `manifest_c1.json` is byte-identical to the pre-DC16 one (the same names and counts).
+- **Exposure:**
+  - re-screen 2,048 contexts / 0 branches (cap 3,312): the diagnostic 128, the m16 target 16, the H6 re-matching 1,904;
+  - **core total 6,763 / 1,488**; X1 0 / 0.
+
+**The remaining plan fits the signed caps** (30,000 / 72,000; reserve 959, DC17):
+- contexts: 6,763 + C1-M 17,630 + promotion 3,384 + 959 = 28,736 (1,264 spare);
+- branches: 1,488 + 51,952 + 17,672 + 850 = 71,962 (38 spare).
+
+The descriptive bin top-up does not fit the headroom left after the reserve, so it is cut first (cut order item 2). Its
+gate, `room_for`, refuses it mechanically.
+
+**The power file was regenerated.** The command was `c1_power_sim.py --llama-screen freeze/screen/rs1/power_inputs_c1.json
+--reps 2000`, with the same seed and the same Qwen inputs. The new sha256 is 3ef3cc0d… (it was c300b8f0…). The simulator
+is deterministic: on the pre-DC16 inputs it reproduces c300b8f0… bitwise.
+- **Unchanged:** m_tr 0.225 (H2a confirmatory), δ_eq_h3 1.5 (confirmatory), δ_p 0.075, W4 feasibility, D1 0.930,
+  L2 0.997, M1 0.856 (strong form 0.606), and P(class E).
+- **W1 P(R): 0.0 → 0.726.** h_hooked's rate is 0.094, just under the near_floor limit of 0.10, so W1 is NA in 27 % of
+  simulated studies.
+- **P(verdict) replicated / partial / not**, at Llama's M̄ with fixed spread and k = 1: **0.801 / 0.198 / 0.001 →
+  0.936 / 0.063 / 0.001.** The other cells are in the ADDENDUM.
+- **Still not modelled:** the OTS promotion path. With the KL ratio at 0.993 and the hooked arm bitwise-equal to OTS,
+  promotion through S2's KL criterion is no longer expected, but it is not simulated.
+
+**Deviations and notes, all disclosed. None changes a rule, a threshold, an item or a cap.**
+1. **GPU.** The re-screen ran on an H100 80 GB on a second RunPod account, because the first account's region would
+   not start pods. DC7 named an RTX PRO 6000 or an H100 80 GB, and the DC16 peak of 43.16 GB fits.
+2. **pytest.** pytest 9.2's monkeypatch undo deletes an attribute it reached through the `LL` proxy (`_ActiveLlama`),
+   which breaks later tests (`test_local_index_shards_must_all_be_pinned`, `test_pod_pin_and_tree_carry_the_profile`).
+   - On the pod the CPU suite therefore ran with pytest pinned to 9.1.1.
+   - The tests now patch `llama_profile.module()` directly, and `test_profile::test_no_test_monkeypatches_the_llama_proxy`
+     guards against a relapse.
+   - Verified here under pytest 9.2.0: the old tests fail and the new ones pass.
+   - The pod may use either version from now on; 9.1.1 stays the tested pin.
+3. **Threads.** On the 208-core pod the CPU suite needed `OMP_NUM_THREADS` / `MKL_NUM_THREADS` /
+   `OPENBLAS_NUM_THREADS` = 8; without that cap it took hours. `check_code_c1.py` now sets 8 unless the variable is
+   already set. It is outside `code_sha`, so `.dryrun_ok` at ccb888c2… still holds.
+4. **Archiving.** The pre-DC16 `dryrun_report.json` was archived to `archive_pre_dc16/` on the pod before the fresh
+   dry run, after audit R6's check correctly refused the stale tree.
+5. **Not exported.** The re-screen's h_hooked m16 target and S_key are in `results_rs1/c1/state.json` but not in the
+   numbers-only summary. The ADDENDUM marks them NOT AVAILABLE OFF-POD; the freeze review can ask for them.
+
+**Next:** a fresh independent freeze review, then the tag `prereg-runC1`, then C1-M on `results_rs1`.

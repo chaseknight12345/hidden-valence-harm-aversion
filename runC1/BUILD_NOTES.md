@@ -745,3 +745,20 @@ existed; it is a legacy tree and goes through `rescreen`, which runs the gate it
 `check_code_c1` on 7d6e800: **PASS, 384 passed, 1 skipped**. By group: c1_core 143 passed, 1 skipped; c1_tiny_llama 97
 passed; c1_pod_dryrun 17 passed; c1_llama31_compat 72 passed; frozen B1b 55 passed. Mutants run on scratch copies, each
 caught by its test: O, N2, R2, R3, R5 (`if False: raise`) and F (`hooked_stage` always "C1-S").
+
+## 15. DC18: re-screen freeze prep and the pod environment (2026-11-06)
+
+- **The re-screen's numbers-only outputs** are in `freeze/screen/rs1/`, with `SHA256SUMS`. The copies are
+  byte-identical to the pod's, as `require_frozen` needs for `power_inputs_c1.json`.
+- **`analysis/c1_power.json` was regenerated** from them, sha `3ef3cc0d…` (= `freeze/c1_power.sha256`). The
+  simulator reproduces the pre-DC16 file bitwise.
+- **Pod environment for the CPU suite:**
+  - **pytest:** 9.1.1 is the tested pin. The suite is also robust to 9.2, because tests patch
+    `llama_profile.module()` and never the `LL` proxy (guard test in `test_profile.py`).
+  - **Threads:** `check_code_c1.py` caps `OMP_NUM_THREADS` / `MKL_NUM_THREADS` / `OPENBLAS_NUM_THREADS` at 8 unless
+    they are set. On a 208-core pod the uncapped suite took hours.
+- **code_sha is unchanged** by DC18 (ccb888c2…, = b98bc81): only tests, docs, `freeze/`, `check_code_c1.py` and
+  `analysis/c1_power.json` changed, and none of them is in `code_sha`'s scope. The pod's `.dryrun_ok` at b98bc81
+  therefore still holds.
+- **`check_code_c1` at DC18: PASS, 385 passed, 1 skipped.** By group: c1_core 144 / 1 skipped (+1, the proxy guard);
+  c1_tiny_llama 97; c1_pod_dryrun 17; c1_llama31_compat 72; frozen B1b 55.

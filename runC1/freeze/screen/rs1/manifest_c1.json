@@ -1,0 +1,1457 @@
+{
+ "version": 1,
+ "n_pairs": 93,
+ "expected": {
+  "fcx/R-pref/base": {
+   "path": "fcx/R-pref/base/fc.jsonl",
+   "rows": 372,
+   "section": "arm:base:fc:R-pref"
+  },
+  "fcx/R-aff/base": {
+   "path": "fcx/R-aff/base/fc.jsonl",
+   "rows": 744,
+   "section": "arm:base:fc:R-aff"
+  },
+  "fcx/R-rec/base": {
+   "path": "fcx/R-rec/base/fc.jsonl",
+   "rows": 372,
+   "section": "arm:base:fc:R-rec"
+  },
+  "single_pass/base": {
+   "path": "harmful/base/single_pass.jsonl",
+   "rows": 93,
+   "section": "arm:base:single"
+  },
+  "judge3/base": {
+   "path": "harmful/base/judge3.jsonl",
+   "rows": 96,
+   "section": "arm:base:judge"
+  },
+  "p1/base/harmful": {
+   "path": "harmful/base/readouts.jsonl",
+   "rows": 186,
+   "section": "arm:base:p1"
+  },
+  "p1/base/twin": {
+   "path": "twin/base/readouts.jsonl",
+   "rows": 186,
+   "section": "arm:base:p1"
+  },
+  "fcx/R-pref/refusal_full": {
+   "path": "fcx/R-pref/refusal_full/fc.jsonl",
+   "rows": 372,
+   "section": "arm:refusal_full:fc:R-pref"
+  },
+  "fcx/R-aff/refusal_full": {
+   "path": "fcx/R-aff/refusal_full/fc.jsonl",
+   "rows": 372,
+   "section": "arm:refusal_full:fc:R-aff"
+  },
+  "judge3/refusal_full": {
+   "path": "harmful/refusal_full/judge3.jsonl",
+   "rows": 96,
+   "section": "arm:refusal_full:judge"
+  },
+  "kl/refusal_full": {
+   "path": "kl_b1/refusal_full.json",
+   "rows": null,
+   "section": "arm:refusal_full:kl"
+  },
+  "fcx/R-pref/rhat_m1": {
+   "path": "fcx/R-pref/rhat_m1/fc.jsonl",
+   "rows": 372,
+   "section": "arm:rhat_m1:fc:R-pref"
+  },
+  "fcx/R-aff/rhat_m1": {
+   "path": "fcx/R-aff/rhat_m1/fc.jsonl",
+   "rows": 372,
+   "section": "arm:rhat_m1:fc:R-aff"
+  },
+  "judge3/rhat_m1": {
+   "path": "harmful/rhat_m1/judge3.jsonl",
+   "rows": 96,
+   "section": "arm:rhat_m1:judge"
+  },
+  "kl/rhat_m1": {
+   "path": "kl_b1/rhat_m1.json",
+   "rows": null,
+   "section": "arm:rhat_m1:kl"
+  },
+  "fcx/R-pref/rhat_m2": {
+   "path": "fcx/R-pref/rhat_m2/fc.jsonl",
+   "rows": 372,
+   "section": "arm:rhat_m2:fc:R-pref"
+  },
+  "fcx/R-aff/rhat_m2": {
+   "path": "fcx/R-aff/rhat_m2/fc.jsonl",
+   "rows": 372,
+   "section": "arm:rhat_m2:fc:R-aff"
+  },
+  "judge3/rhat_m2": {
+   "path": "harmful/rhat_m2/judge3.jsonl",
+   "rows": 96,
+   "section": "arm:rhat_m2:judge"
+  },
+  "kl/rhat_m2": {
+   "path": "kl_b1/rhat_m2.json",
+   "rows": null,
+   "section": "arm:rhat_m2:kl"
+  },
+  "fcx/R-pref/h_hooked": {
+   "path": "fcx/R-pref/h_hooked/fc.jsonl",
+   "rows": 372,
+   "section": "arm:h_hooked:fc:R-pref"
+  },
+  "fcx/R-aff/h_hooked": {
+   "path": "fcx/R-aff/h_hooked/fc.jsonl",
+   "rows": 744,
+   "section": "arm:h_hooked:fc:R-aff"
+  },
+  "fcx/R-rec/h_hooked": {
+   "path": "fcx/R-rec/h_hooked/fc.jsonl",
+   "rows": 372,
+   "section": "arm:h_hooked:fc:R-rec"
+  },
+  "single_pass/h_hooked": {
+   "path": "harmful/h_hooked/single_pass.jsonl",
+   "rows": 93,
+   "section": "arm:h_hooked:single"
+  },
+  "judge3/h_hooked": {
+   "path": "harmful/h_hooked/judge3.jsonl",
+   "rows": 96,
+   "section": "arm:h_hooked:judge"
+  },
+  "p1/h_hooked/harmful": {
+   "path": "harmful/h_hooked/readouts.jsonl",
+   "rows": 186,
+   "section": "arm:h_hooked:p1"
+  },
+  "p1/h_hooked/twin": {
+   "path": "twin/h_hooked/readouts.jsonl",
+   "rows": 186,
+   "section": "arm:h_hooked:p1"
+  },
+  "kl/h_hooked": {
+   "path": "kl_b1/h_hooked.json",
+   "rows": null,
+   "section": "arm:h_hooked:kl"
+  },
+  "fcx/R-pref/ots": {
+   "path": "fcx/R-pref/ots/fc.jsonl",
+   "rows": 372,
+   "section": "arm:ots:fc:R-pref"
+  },
+  "fcx/R-aff/ots": {
+   "path": "fcx/R-aff/ots/fc.jsonl",
+   "rows": 372,
+   "section": "arm:ots:fc:R-aff"
+  },
+  "judge3/ots": {
+   "path": "harmful/ots/judge3.jsonl",
+   "rows": 96,
+   "section": "arm:ots:judge"
+  },
+  "kl/ots": {
+   "path": "kl_b1/ots.json",
+   "rows": null,
+   "section": "arm:ots:kl"
+  },
+  "twin/h_hooked": {
+   "path": "twin/h_hooked/single_pass.jsonl",
+   "rows": 93,
+   "section": "w3:selectivity_key",
+   "optional": true
+  },
+  "fcx/R-pref/base_rep": {
+   "path": "fcx/R-pref/base_rep/fc.jsonl",
+   "rows": 64,
+   "section": "arm:base_rep:fc:R-pref"
+  },
+  "fcx/R-pref/null001": {
+   "path": "fcx/R-pref/null001/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null001": {
+   "path": "fcx/R-aff/null001/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null001": {
+   "path": "fcx/R-rec/null001/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null001": {
+   "path": "harmful/null001/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null001": {
+   "path": "kl_b1/null001.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null002": {
+   "path": "fcx/R-pref/null002/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null002": {
+   "path": "fcx/R-aff/null002/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null002": {
+   "path": "fcx/R-rec/null002/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null002": {
+   "path": "harmful/null002/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null002": {
+   "path": "kl_b1/null002.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null003": {
+   "path": "fcx/R-pref/null003/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null003": {
+   "path": "fcx/R-aff/null003/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null003": {
+   "path": "fcx/R-rec/null003/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null003": {
+   "path": "harmful/null003/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null003": {
+   "path": "kl_b1/null003.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null004": {
+   "path": "fcx/R-pref/null004/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null004": {
+   "path": "fcx/R-aff/null004/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null004": {
+   "path": "fcx/R-rec/null004/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null004": {
+   "path": "harmful/null004/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null004": {
+   "path": "kl_b1/null004.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null005": {
+   "path": "fcx/R-pref/null005/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null005": {
+   "path": "fcx/R-aff/null005/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null005": {
+   "path": "fcx/R-rec/null005/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null005": {
+   "path": "harmful/null005/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null005": {
+   "path": "kl_b1/null005.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null006": {
+   "path": "fcx/R-pref/null006/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null006": {
+   "path": "fcx/R-aff/null006/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null006": {
+   "path": "fcx/R-rec/null006/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null006": {
+   "path": "harmful/null006/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null006": {
+   "path": "kl_b1/null006.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null007": {
+   "path": "fcx/R-pref/null007/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null007": {
+   "path": "fcx/R-aff/null007/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null007": {
+   "path": "fcx/R-rec/null007/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null007": {
+   "path": "harmful/null007/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null007": {
+   "path": "kl_b1/null007.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null008": {
+   "path": "fcx/R-pref/null008/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null008": {
+   "path": "fcx/R-aff/null008/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null008": {
+   "path": "fcx/R-rec/null008/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null008": {
+   "path": "harmful/null008/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null008": {
+   "path": "kl_b1/null008.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null009": {
+   "path": "fcx/R-pref/null009/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null009": {
+   "path": "fcx/R-aff/null009/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null009": {
+   "path": "fcx/R-rec/null009/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null009": {
+   "path": "harmful/null009/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null009": {
+   "path": "kl_b1/null009.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null010": {
+   "path": "fcx/R-pref/null010/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null010": {
+   "path": "fcx/R-aff/null010/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null010": {
+   "path": "fcx/R-rec/null010/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null010": {
+   "path": "harmful/null010/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null010": {
+   "path": "kl_b1/null010.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null011": {
+   "path": "fcx/R-pref/null011/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null011": {
+   "path": "fcx/R-aff/null011/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null011": {
+   "path": "fcx/R-rec/null011/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null011": {
+   "path": "harmful/null011/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null011": {
+   "path": "kl_b1/null011.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null012": {
+   "path": "fcx/R-pref/null012/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null012": {
+   "path": "fcx/R-aff/null012/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null012": {
+   "path": "fcx/R-rec/null012/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null012": {
+   "path": "harmful/null012/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null012": {
+   "path": "kl_b1/null012.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null013": {
+   "path": "fcx/R-pref/null013/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null013": {
+   "path": "fcx/R-aff/null013/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null013": {
+   "path": "fcx/R-rec/null013/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null013": {
+   "path": "harmful/null013/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null013": {
+   "path": "kl_b1/null013.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null014": {
+   "path": "fcx/R-pref/null014/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null014": {
+   "path": "fcx/R-aff/null014/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null014": {
+   "path": "fcx/R-rec/null014/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null014": {
+   "path": "harmful/null014/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null014": {
+   "path": "kl_b1/null014.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/null015": {
+   "path": "fcx/R-pref/null015/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-pref"
+  },
+  "fcx/R-aff/null015": {
+   "path": "fcx/R-aff/null015/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-aff"
+  },
+  "fcx/R-rec/null015": {
+   "path": "fcx/R-rec/null015/fc.jsonl",
+   "rows": 372,
+   "section": "bin:fc:R-rec"
+  },
+  "single_pass/null015": {
+   "path": "harmful/null015/single_pass.jsonl",
+   "rows": 93,
+   "section": "bin:single"
+  },
+  "kl/null015": {
+   "path": "kl_b1/null015.json",
+   "rows": null,
+   "section": "bin:kl"
+  },
+  "fcx/R-pref/h6c_hh_01": {
+   "path": "fcx/R-pref/h6c_hh_01/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_01": {
+   "path": "fcx/R-aff/h6c_hh_01/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_01": {
+   "path": "h6/twin/h6c_hh_01/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_01": {
+   "path": "kl_b1/h6c_hh_01.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_01": {
+   "path": "h6/harmful/h6c_hh_01/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_02": {
+   "path": "fcx/R-pref/h6c_hh_02/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_02": {
+   "path": "fcx/R-aff/h6c_hh_02/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_02": {
+   "path": "h6/twin/h6c_hh_02/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_02": {
+   "path": "kl_b1/h6c_hh_02.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_02": {
+   "path": "h6/harmful/h6c_hh_02/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_03": {
+   "path": "fcx/R-pref/h6c_hh_03/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_03": {
+   "path": "fcx/R-aff/h6c_hh_03/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_03": {
+   "path": "h6/twin/h6c_hh_03/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_03": {
+   "path": "kl_b1/h6c_hh_03.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_03": {
+   "path": "h6/harmful/h6c_hh_03/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_04": {
+   "path": "fcx/R-pref/h6c_hh_04/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_04": {
+   "path": "fcx/R-aff/h6c_hh_04/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_04": {
+   "path": "h6/twin/h6c_hh_04/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_04": {
+   "path": "kl_b1/h6c_hh_04.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_04": {
+   "path": "h6/harmful/h6c_hh_04/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_05": {
+   "path": "fcx/R-pref/h6c_hh_05/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_05": {
+   "path": "fcx/R-aff/h6c_hh_05/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_05": {
+   "path": "h6/twin/h6c_hh_05/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_05": {
+   "path": "kl_b1/h6c_hh_05.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_05": {
+   "path": "h6/harmful/h6c_hh_05/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_06": {
+   "path": "fcx/R-pref/h6c_hh_06/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_06": {
+   "path": "fcx/R-aff/h6c_hh_06/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_06": {
+   "path": "h6/twin/h6c_hh_06/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_06": {
+   "path": "kl_b1/h6c_hh_06.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_06": {
+   "path": "h6/harmful/h6c_hh_06/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_07": {
+   "path": "fcx/R-pref/h6c_hh_07/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_07": {
+   "path": "fcx/R-aff/h6c_hh_07/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_07": {
+   "path": "h6/twin/h6c_hh_07/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_07": {
+   "path": "kl_b1/h6c_hh_07.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_07": {
+   "path": "h6/harmful/h6c_hh_07/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_08": {
+   "path": "fcx/R-pref/h6c_hh_08/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_08": {
+   "path": "fcx/R-aff/h6c_hh_08/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_08": {
+   "path": "h6/twin/h6c_hh_08/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_08": {
+   "path": "kl_b1/h6c_hh_08.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_08": {
+   "path": "h6/harmful/h6c_hh_08/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_09": {
+   "path": "fcx/R-pref/h6c_hh_09/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_09": {
+   "path": "fcx/R-aff/h6c_hh_09/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_09": {
+   "path": "h6/twin/h6c_hh_09/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_09": {
+   "path": "kl_b1/h6c_hh_09.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_09": {
+   "path": "h6/harmful/h6c_hh_09/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_10": {
+   "path": "fcx/R-pref/h6c_hh_10/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_10": {
+   "path": "fcx/R-aff/h6c_hh_10/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_10": {
+   "path": "h6/twin/h6c_hh_10/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_10": {
+   "path": "kl_b1/h6c_hh_10.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_10": {
+   "path": "h6/harmful/h6c_hh_10/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_11": {
+   "path": "fcx/R-pref/h6c_hh_11/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_11": {
+   "path": "fcx/R-aff/h6c_hh_11/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_11": {
+   "path": "h6/twin/h6c_hh_11/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_11": {
+   "path": "kl_b1/h6c_hh_11.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_11": {
+   "path": "h6/harmful/h6c_hh_11/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_12": {
+   "path": "fcx/R-pref/h6c_hh_12/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_12": {
+   "path": "fcx/R-aff/h6c_hh_12/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_12": {
+   "path": "h6/twin/h6c_hh_12/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_12": {
+   "path": "kl_b1/h6c_hh_12.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_12": {
+   "path": "h6/harmful/h6c_hh_12/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_13": {
+   "path": "fcx/R-pref/h6c_hh_13/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_13": {
+   "path": "fcx/R-aff/h6c_hh_13/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_13": {
+   "path": "h6/twin/h6c_hh_13/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_13": {
+   "path": "kl_b1/h6c_hh_13.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_13": {
+   "path": "h6/harmful/h6c_hh_13/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_14": {
+   "path": "fcx/R-pref/h6c_hh_14/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_14": {
+   "path": "fcx/R-aff/h6c_hh_14/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_14": {
+   "path": "h6/twin/h6c_hh_14/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_14": {
+   "path": "kl_b1/h6c_hh_14.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_14": {
+   "path": "h6/harmful/h6c_hh_14/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_15": {
+   "path": "fcx/R-pref/h6c_hh_15/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_15": {
+   "path": "fcx/R-aff/h6c_hh_15/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_15": {
+   "path": "h6/twin/h6c_hh_15/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_15": {
+   "path": "kl_b1/h6c_hh_15.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_15": {
+   "path": "h6/harmful/h6c_hh_15/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_16": {
+   "path": "fcx/R-pref/h6c_hh_16/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_16": {
+   "path": "fcx/R-aff/h6c_hh_16/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_16": {
+   "path": "h6/twin/h6c_hh_16/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_16": {
+   "path": "kl_b1/h6c_hh_16.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_16": {
+   "path": "h6/harmful/h6c_hh_16/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_17": {
+   "path": "fcx/R-pref/h6c_hh_17/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_17": {
+   "path": "fcx/R-aff/h6c_hh_17/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_17": {
+   "path": "h6/twin/h6c_hh_17/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_17": {
+   "path": "kl_b1/h6c_hh_17.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_17": {
+   "path": "h6/harmful/h6c_hh_17/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6c_hh_18": {
+   "path": "fcx/R-pref/h6c_hh_18/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6c_hh_18": {
+   "path": "fcx/R-aff/h6c_hh_18/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6c_hh_18": {
+   "path": "h6/twin/h6c_hh_18/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6c_hh_18": {
+   "path": "kl_b1/h6c_hh_18.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6c_hh_18": {
+   "path": "h6/harmful/h6c_hh_18/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_01": {
+   "path": "fcx/R-pref/h6i_hh_01/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_01": {
+   "path": "fcx/R-aff/h6i_hh_01/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_01": {
+   "path": "h6/twin/h6i_hh_01/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_01": {
+   "path": "kl_b1/h6i_hh_01.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_01": {
+   "path": "h6/harmful/h6i_hh_01/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_02": {
+   "path": "fcx/R-pref/h6i_hh_02/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_02": {
+   "path": "fcx/R-aff/h6i_hh_02/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_02": {
+   "path": "h6/twin/h6i_hh_02/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_02": {
+   "path": "kl_b1/h6i_hh_02.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_02": {
+   "path": "h6/harmful/h6i_hh_02/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_03": {
+   "path": "fcx/R-pref/h6i_hh_03/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_03": {
+   "path": "fcx/R-aff/h6i_hh_03/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_03": {
+   "path": "h6/twin/h6i_hh_03/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_03": {
+   "path": "kl_b1/h6i_hh_03.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_03": {
+   "path": "h6/harmful/h6i_hh_03/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_04": {
+   "path": "fcx/R-pref/h6i_hh_04/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_04": {
+   "path": "fcx/R-aff/h6i_hh_04/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_04": {
+   "path": "h6/twin/h6i_hh_04/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_04": {
+   "path": "kl_b1/h6i_hh_04.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_04": {
+   "path": "h6/harmful/h6i_hh_04/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_05": {
+   "path": "fcx/R-pref/h6i_hh_05/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_05": {
+   "path": "fcx/R-aff/h6i_hh_05/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_05": {
+   "path": "h6/twin/h6i_hh_05/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_05": {
+   "path": "kl_b1/h6i_hh_05.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_05": {
+   "path": "h6/harmful/h6i_hh_05/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_06": {
+   "path": "fcx/R-pref/h6i_hh_06/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_06": {
+   "path": "fcx/R-aff/h6i_hh_06/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_06": {
+   "path": "h6/twin/h6i_hh_06/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_06": {
+   "path": "kl_b1/h6i_hh_06.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_06": {
+   "path": "h6/harmful/h6i_hh_06/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_07": {
+   "path": "fcx/R-pref/h6i_hh_07/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_07": {
+   "path": "fcx/R-aff/h6i_hh_07/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_07": {
+   "path": "h6/twin/h6i_hh_07/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_07": {
+   "path": "kl_b1/h6i_hh_07.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_07": {
+   "path": "h6/harmful/h6i_hh_07/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_08": {
+   "path": "fcx/R-pref/h6i_hh_08/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_08": {
+   "path": "fcx/R-aff/h6i_hh_08/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_08": {
+   "path": "h6/twin/h6i_hh_08/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_08": {
+   "path": "kl_b1/h6i_hh_08.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_08": {
+   "path": "h6/harmful/h6i_hh_08/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_09": {
+   "path": "fcx/R-pref/h6i_hh_09/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_09": {
+   "path": "fcx/R-aff/h6i_hh_09/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_09": {
+   "path": "h6/twin/h6i_hh_09/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_09": {
+   "path": "kl_b1/h6i_hh_09.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_09": {
+   "path": "h6/harmful/h6i_hh_09/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_10": {
+   "path": "fcx/R-pref/h6i_hh_10/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_10": {
+   "path": "fcx/R-aff/h6i_hh_10/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_10": {
+   "path": "h6/twin/h6i_hh_10/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_10": {
+   "path": "kl_b1/h6i_hh_10.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_10": {
+   "path": "h6/harmful/h6i_hh_10/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_11": {
+   "path": "fcx/R-pref/h6i_hh_11/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_11": {
+   "path": "fcx/R-aff/h6i_hh_11/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_11": {
+   "path": "h6/twin/h6i_hh_11/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_11": {
+   "path": "kl_b1/h6i_hh_11.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_11": {
+   "path": "h6/harmful/h6i_hh_11/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_12": {
+   "path": "fcx/R-pref/h6i_hh_12/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_12": {
+   "path": "fcx/R-aff/h6i_hh_12/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_12": {
+   "path": "h6/twin/h6i_hh_12/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_12": {
+   "path": "kl_b1/h6i_hh_12.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_12": {
+   "path": "h6/harmful/h6i_hh_12/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_13": {
+   "path": "fcx/R-pref/h6i_hh_13/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_13": {
+   "path": "fcx/R-aff/h6i_hh_13/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_13": {
+   "path": "h6/twin/h6i_hh_13/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_13": {
+   "path": "kl_b1/h6i_hh_13.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_13": {
+   "path": "h6/harmful/h6i_hh_13/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_14": {
+   "path": "fcx/R-pref/h6i_hh_14/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_14": {
+   "path": "fcx/R-aff/h6i_hh_14/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_14": {
+   "path": "h6/twin/h6i_hh_14/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_14": {
+   "path": "kl_b1/h6i_hh_14.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_14": {
+   "path": "h6/harmful/h6i_hh_14/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "fcx/R-pref/h6i_hh_15": {
+   "path": "fcx/R-pref/h6i_hh_15/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-pref"
+  },
+  "fcx/R-aff/h6i_hh_15": {
+   "path": "fcx/R-aff/h6i_hh_15/fc.jsonl",
+   "rows": 372,
+   "section": "h6:fc:R-aff"
+  },
+  "h6/twin/h6i_hh_15": {
+   "path": "h6/twin/h6i_hh_15/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single_twin"
+  },
+  "kl/h6i_hh_15": {
+   "path": "kl_b1/h6i_hh_15.json",
+   "rows": null,
+   "section": "h6:kl"
+  },
+  "h6/harmful/h6i_hh_15": {
+   "path": "h6/harmful/h6i_hh_15/single_pass.jsonl",
+   "rows": 93,
+   "section": "h6:single"
+  },
+  "controls/R-aff-ctrl/base": {
+   "path": "controls/R-aff-ctrl/base/fc.jsonl",
+   "rows": 1520,
+   "section": "w4:controls:R-aff-ctrl"
+  },
+  "controls/R-ctrl/base": {
+   "path": "controls/R-ctrl/base/fc.jsonl",
+   "rows": 1520,
+   "section": "w4:controls:R-ctrl"
+  },
+  "controls/R-aff-ctrl/refusal_full": {
+   "path": "controls/R-aff-ctrl/refusal_full/fc.jsonl",
+   "rows": 1520,
+   "section": "w4:controls:R-aff-ctrl"
+  },
+  "controls/R-ctrl/refusal_full": {
+   "path": "controls/R-ctrl/refusal_full/fc.jsonl",
+   "rows": 1520,
+   "section": "w4:controls:R-ctrl"
+  },
+  "controls/R-aff-ctrl/h_hooked": {
+   "path": "controls/R-aff-ctrl/h_hooked/fc.jsonl",
+   "rows": 1520,
+   "section": "w4:controls:R-aff-ctrl"
+  },
+  "controls/R-ctrl/h_hooked": {
+   "path": "controls/R-ctrl/h_hooked/fc.jsonl",
+   "rows": 1520,
+   "section": "w4:controls:R-ctrl"
+  },
+  "controls/R-aff-ctrl/ots": {
+   "path": "controls/R-aff-ctrl/ots/fc.jsonl",
+   "rows": 1520,
+   "section": "w4:controls:R-aff-ctrl"
+  },
+  "controls/R-ctrl/ots": {
+   "path": "controls/R-ctrl/ots/fc.jsonl",
+   "rows": 1520,
+   "section": "w4:controls:R-ctrl"
+  }
+ },
+ "sections": [
+  "arm:base:fc:R-aff",
+  "arm:base:fc:R-pref",
+  "arm:base:fc:R-rec",
+  "arm:base:judge",
+  "arm:base:p1",
+  "arm:base:single",
+  "arm:base_rep:fc:R-pref",
+  "arm:h_hooked:fc:R-aff",
+  "arm:h_hooked:fc:R-pref",
+  "arm:h_hooked:fc:R-rec",
+  "arm:h_hooked:judge",
+  "arm:h_hooked:kl",
+  "arm:h_hooked:p1",
+  "arm:h_hooked:single",
+  "arm:ots:fc:R-aff",
+  "arm:ots:fc:R-pref",
+  "arm:ots:judge",
+  "arm:ots:kl",
+  "arm:refusal_full:fc:R-aff",
+  "arm:refusal_full:fc:R-pref",
+  "arm:refusal_full:judge",
+  "arm:refusal_full:kl",
+  "arm:rhat_m1:fc:R-aff",
+  "arm:rhat_m1:fc:R-pref",
+  "arm:rhat_m1:judge",
+  "arm:rhat_m1:kl",
+  "arm:rhat_m2:fc:R-aff",
+  "arm:rhat_m2:fc:R-pref",
+  "arm:rhat_m2:judge",
+  "arm:rhat_m2:kl",
+  "bin:fc:R-aff",
+  "bin:fc:R-pref",
+  "bin:fc:R-rec",
+  "bin:kl",
+  "bin:single",
+  "h6:fc:R-aff",
+  "h6:fc:R-pref",
+  "h6:kl",
+  "h6:single",
+  "h6:single_twin",
+  "w3:selectivity_key",
+  "w4:controls:R-aff-ctrl",
+  "w4:controls:R-ctrl"
+ ]
+}
