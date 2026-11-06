@@ -23,9 +23,23 @@ before any comparison is made; they are never relaxed after a result.
                   agreement >= top1_agree; the hooks fire at every incremental step.
   6. hook calls:  under h_hooked every member hook fires once per forward / step; under base, never.
   7. removal:     base logits before and after the h_hooked forwards are bitwise equal (the arm resets on exit).
-  8. discriminating: base vs OTS max |logit diff| > logit_max_abs (else the gate could not tell base from OTS).
-Descriptive (no gate): whether hooked and OTS logits are bitwise equal; whether two OTS forwards of the same batch are
-bitwise equal (backend reproducibility); the worst values of every metric.
+  8. discriminating: base vs OTS max |logit diff| > logit_max_abs (else the gate could not tell base from OTS), and
+                  separation: base-vs-OTS max |logit diff| >= 10 x hooked-vs-OTS max |logit diff| (full forward and
+                  incremental).
+Recorded prominently (top level of the record, no gate): `logits_bitwise` (hooked and OTS logits bitwise equal on every
+position) and `ots_repeat_bitwise` (two OTS forwards of one batch bitwise equal: backend reproducibility).
+
+Why the full-model checks have a tolerance at all (audit N1): for this base / OTS pair the C1-P census shows that every
+non-member tensor is bitwise UNCHANGED (54 changed / 237 unchanged; 0 non-writers changed; no rounding-level
+non-member difference). With the hook in place the two engines therefore compute the same function from the same
+weights; the tolerance only absorbs backend nondeterminism (kernel selection, reduction order, batch-shape dependent
+GEMM paths). A hooked-vs-OTS difference that is not bitwise is recorded and must be small against the base-vs-OTS
+distance (check 8).
+
+Durability (audit R1): every verdict is appended to state `fidelity_gate_history`; a failure also writes the durable
+state `rescreen_stop` (reason "fidelity gate"). Once a failure is on record the gate refuses to run again, unless a
+recorded Chase decision (cli.record_rescreen_decision, gate_rerun=True) covers every failure so far. A rerun can never
+retry a failing gate until it passes.
 
 Benign only: no harmful text is read, nothing is ledgered. Numbers only.
 """
@@ -226,29 +240,69 @@ def run_gate(eng, oe, members, texts, tol=None, n_inc=N_INC, inc_steps=INC_STEPS
         inc_max = max(inc_max, float((hl - o).abs().max()))
         inc_agree += int((hl.argmax(-1) == o.argmax(-1)).sum())
         inc_n += int(hl.shape[0])
+    chk["separation_10x"] = base_ots_max > 0 and base_ots_max >= 10.0 * max(lmax, inc_max)
     chk["incremental_max_abs"] = inc_n > 0 and inc_max <= tol["logit_max_abs"]
     chk["incremental_top1"] = inc_n > 0 and inc_agree / inc_n >= tol["top1_agree"]
     chk["hook_calls"] = calls_ok and inc_calls_ok
     met.update(incremental_max_abs=inc_max, incremental_top1=inc_agree / max(inc_n, 1), incremental_steps=inc_n)
     return {"pass": all(chk.values()), "checks": chk, "metrics": met, "tol": tol,
-            "failed": sorted(k for k, v in chk.items() if not v)}
+            "failed": sorted(k for k, v in chk.items() if not v), "logits_bitwise": bool(bitwise_logits),
+            "ots_repeat_bitwise": ots_repeat, "intervention_sha256": spec.comparator["sha"]}
+
+
+def failures_uncovered(st):
+    """Gate failures on record not covered by a recorded decision that allows a rerun (cli.record_rescreen_decision)."""
+    n_fail = sum(1 for r in (st.get("fidelity_gate_history") or []) if not r.get("pass"))
+    covered = max([d.get("covers_gate_failures", 0) for d in (st.get("rescreen_decisions") or [])
+                   if d.get("gate_rerun")] or [0])
+    return max(0, n_fail - covered)
 
 
 def gate(ctx):
-    """The stage step: the gate on the pinned benign corpus, OTS then base resident (never both Llamas together); a
-    failure is a STOP in every mode (benign; it blocks any harmful exposure of the new arm)."""
-    if ctx.state.get("fidelity_gate") is not None and ctx.state.get("fidelity_gate").get("pass"):
-        return ctx.state.get("fidelity_gate")
+    """The stage step: the gate on the pinned benign corpus, OTS then base resident (never both Llamas together). A
+    pass for the CURRENT intervention sha is reused; a failure is durable (history + rescreen_stop) and is a STOP in
+    every mode (benign; it blocks any harmful exposure of the new arm)."""
+    st = ctx.state
+    iv = (st.get("intervention") or {}).get("intervention_sha256")
+    prev = st.get("fidelity_gate")
+    if prev is not None and prev.get("pass") and prev.get("intervention_sha256") == iv:
+        return prev
+    if failures_uncovered(st):
+        raise FidelityStop(f"DC16 fidelity gate: {failures_uncovered(st)} failed verdict(s) on record "
+                           "(state fidelity_gate_history); the gate is not rerun until a recorded Chase decision "
+                           "covers them (audit R1)")
     oe = ctx.use("ots")["ots"]
     if oe is None:
         raise FidelityStop("fidelity gate needs the OTS engine (--ots)")
     eng = ctx.eng
-    members = (ctx.state.get("b0") or {}).get("members") or []
+    members = (st.get("b0") or {}).get("members") or []
     rec = run_gate(eng, oe, members, corpus(ctx), switch=lambda name: ctx.use(name))
-    ctx.state.put("fidelity_gate", rec)
-    ctx.use("base")
+    hist = list(st.get("fidelity_gate_history") or [])
+    hist.append({"n": len(hist) + 1, "pass": bool(rec["pass"]), "failed": rec["failed"],
+                 "intervention_sha256": rec.get("intervention_sha256"), "logits_bitwise": rec.get("logits_bitwise"),
+                 "t": __import__("time").strftime("%Y-%m-%dT%H:%M:%S")})
+    st.put("fidelity_gate_history", hist)
+    st.put("fidelity_gate", rec)
     if not rec["pass"]:
+        st.put("rescreen_stop", {"reason": "fidelity gate", "failed": rec["failed"], "verdict_n": len(hist)})
         raise FidelityStop(f"DC16 fidelity gate FAILED {rec['failed']}: the comparator_delta_exact h_hooked does not "
                            "reproduce OTS on the benign corpus; STOP before any harmful exposure (no tolerance is "
-                           "relaxed after a result)")
+                           "relaxed after a result; the failure is on record)")
+    ctx.use("base")
     return rec
+
+
+def require_pass(state):
+    """Audit R2: a harmful unit on a tree whose h_hooked is comparator_delta_exact needs a PASSING gate verdict for the
+    tree's current intervention sha (whatever the path: pilot -> screen -> main, or the re-screen)."""
+    from .comparator_hook import HOOK_KIND
+    iv = state.get("intervention") or {}
+    if iv.get("hook_kind") != HOOK_KIND:
+        return True
+    g = state.get("fidelity_gate") or {}
+    if not g.get("pass") or g.get("intervention_sha256") != iv.get("intervention_sha256"):
+        raise FidelityStop("harmful unit refused: h_hooked is comparator_delta_exact and no passing DC16 fidelity gate "
+                           f"is on record for intervention {str(iv.get('intervention_sha256'))[:12]} (audit R2)")
+    if failures_uncovered(state):
+        raise FidelityStop("harmful unit refused: a failed DC16 fidelity gate verdict is on record (audit R1)")
+    return True

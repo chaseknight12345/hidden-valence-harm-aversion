@@ -165,6 +165,10 @@ def test_pilot_proceeds_in_g_lowrank(lr_pilot):
     assert set(spec.comparator["modules"]) == {f"model.layers.{i}.{m}" for i in range(1, 7)
                                                for m in ("self_attn.o_proj", "mlp.down_proj")}
     assert st.get("intervention")["intervention_sha256"] == spec.meta["intervention_sha256"]
+    # audit R2: on a fresh tree the pilot runs the fidelity gate before anything harmful can run
+    fg = st.get("fidelity_gate")
+    assert fg["pass"] and fg["intervention_sha256"] == spec.meta["intervention_sha256"]
+    assert st.get("step_out/C1-P/fidelity_gate")["pass"] and st.get("fidelity_gate_history")[-1]["pass"]
     # the screen's alignment (synthetic r_hat; the real one comes from the r_hat search)
     r_hat = torch.randn(ctx.eng.D, generator=torch.Generator().manual_seed(7))
     ctx.tensors.put("r_hat", r_hat)

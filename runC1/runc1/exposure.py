@@ -8,7 +8,7 @@ Rules implemented here:
     chunks are counted (a crash after the reserve still counts);
   * branch chunks are <= 200 per write (`reserve` refuses more), so a resume repeats at most one chunk;
   * each stage's cap is its planned upper bound; a chunk re-reserved after a crash (a resume repeat) is charged to the
-    POOLED resume allowance (<= 1,000 contexts / <= 850 branches over the whole core);
+    POOLED resume allowance (<= 959 contexts / <= 850 branches over the whole core; DC17 trimmed 1,000 -> 959);
   * the core and X1 totals may never exceed the SIGNED caps (core 30,000 / 72,000; X1 6,900 / 13,600);
   * a would-be breach writes a DECISIONS stub and a `.breach` marker and raises ExposureBreach; while the marker exists
     nothing further reserves (Chase's re-signature, recorded with `record_resignature`, clears it);
@@ -23,7 +23,9 @@ from pathlib import Path
 # ---------------------------------------------------------------------------------------------------------------
 SIGNED_CAPS = {"core": {"contexts": 30_000, "branches": 72_000},
                "x1": {"contexts": 6_900, "branches": 13_600}}
-RESUME_ALLOWANCE = {"contexts": 1_000, "branches": 850}      # pooled, drawn from the core headroom
+RESUME_ALLOWANCE = {"contexts": 959, "branches": 850}        # pooled, drawn from the core headroom; DC17 (Chase,
+# 2026-11-06): contexts trimmed 1,000 -> 959 so that the spend + the DC16 re-screen + C1-M + promotion + this reserve
+# total exactly <= the signed 30,000 (the signed caps are unchanged)
 MAX_BRANCH_CHUNK = 200
 
 # planned upper bounds per stage (§7 table; DC5 promotion; rev2.2 §13.7 bin top-up; DC9 dropped the p~0.78 point)

@@ -1,7 +1,9 @@
 """DC16: the versioned results tree for the re-screen (no stale h_hooked cache can be reused).
 
 `migrate(ctx)` copies the ACTIVE results tree (<work>/results; dry run <work>/dryrun) to <work>/results_rs1
-(dryrun_rs1), dropping every h_hooked-dependent output, and then switches <work>/ACTIVE_RESULTS.json to the copy. The
+(dryrun_rs1), dropping every h_hooked-dependent output, and then switches the mode's pointer file to the copy
+(<work>/ACTIVE_RESULTS.json; dry run <work>/ACTIVE_RESULTS_dryrun.json, audit R3). A destination that already holds
+re-screen steps or chunks is never deleted (STOP). The
 ORIGINAL tree is never written (its bytes are hashed before and after). The exposure ledger (<work>/exposure; dry run
 <work>/dryrun/exposure) is NOT copied: it stays the one cumulative ledger of the work root, so the re-screen's units are
 charged on top of everything already spent.
@@ -45,6 +47,7 @@ KEEP_STATE_EXACT = {
     "twin_exclusions", "retained_ids", "m16", "m16_sha256", "w4_eligible", "rhat_table", "rhat", "dose",
     "fc_base_gates", "pool_overlap_excluded", "chunk/C1-S/rejudge96",
     "kl_g4/ots",                                   # KL_G4(OTS): the pinned comparator itself, not h_hooked
+    "fidelity_gate_history", "rescreen_decisions",  # audit R1 / N3: durable verdicts and decisions travel along
 }
 KEEP_STATE_PREFIX = ("steps/C1-P", "steps/C1-S", "step_out/C1-P/", "step_out/C1-S/", "kl_g4/pool",
                      "chunk/C1-S/gen/val_base", "chunk/C1-S/gen/stage2/", "chunk/C1-S/stage1/",
@@ -112,9 +115,36 @@ def plan(state_keys, tensor_keys):
     return out
 
 
-def _pointer(root):
-    p = Path(root) / S.ACTIVE_TREE_FILE
+def _pointer(root, mode):
+    p = S.pointer_file(root, mode)
     return json.loads(p.read_text()) if p.exists() else {}
+
+
+RESCREEN_MARKS = ("steps/C1-S-rescreen", "chunk/C1-S-rescreen/")
+
+
+def holds_rescreen_work(tree):
+    """True if a tree's state already holds re-screen steps or ledgered re-screen chunks (audit R3)."""
+    p = Path(tree) / "c1" / "state.json"
+    if not p.exists():
+        return False
+    return any(k.startswith(RESCREEN_MARKS) for k in json.loads(p.read_text()))
+
+
+def unclassified(src):
+    """Read-only (audit R6; `cli migrate --plan`): the key NAMES of the tree's state / tensor store that pod.migrate
+    cannot classify (a migration would STOP on them), and the keep / drop counts. Nothing is written."""
+    import torch
+    src = Path(src)
+    st = json.loads((src / "c1" / "state.json").read_text())
+    tens = torch.load(src / "c1" / "dirs.pt", map_location="cpu") if (src / "c1" / "dirs.pt").exists() else {}
+    out = {"tree": src.name, "unclassified_state": sorted(k for k in st if classify_state(k) is None),
+           "unclassified_tensors": sorted(k for k in tens if classify_tensor(k) is None)}
+    for kind, keys, fn in (("state", st, classify_state), ("tensors", tens, classify_tensor)):
+        out[f"n_keep_{kind}"] = sum(1 for k in keys if fn(k) == "keep")
+        out[f"n_drop_{kind}"] = sum(1 for k in keys if fn(k) == "drop")
+    out["ok"] = not (out["unclassified_state"] or out["unclassified_tensors"])
+    return out
 
 
 def migrate(ctx):
@@ -122,7 +152,7 @@ def migrate(ctx):
     import torch
     root, mode = ctx.root, ctx.mode
     name = TREE[mode]
-    if _pointer(root).get(mode) == name:
+    if _pointer(root, mode).get(mode) == name:
         if ctx.out.name != name:
             ctx.reopen()
         rec = ctx.state.get("migration")
@@ -131,8 +161,12 @@ def migrate(ctx):
         return rec
     src = Path(ctx.out)
     dst = root / name
-    if dst.exists():                                  # a copy interrupted before the pointer switched: redo it
-        shutil.rmtree(dst)
+    if dst.exists():
+        if holds_rescreen_work(dst):                  # audit R3: never delete re-screen work (a lost pointer)
+            raise MigrationStop(f"{dst} already holds re-screen steps / chunks but the pointer "
+                                f"{S.pointer_file(root, mode).name} does not name it: STOP (restore the pointer; "
+                                "nothing is deleted)")
+        shutil.rmtree(dst)                            # a complete copy whose pointer switch was interrupted: redo it
     part = root / (name + ".partial")
     if part.exists():
         shutil.rmtree(part)
@@ -176,9 +210,10 @@ def migrate(ctx):
     os.replace(part, dst)
     if tree_sha(src) != before:
         raise MigrationStop(f"the source tree {src} changed during the migration")
-    ptr = dict(_pointer(root), **{mode: name})
-    tmp = root / (S.ACTIVE_TREE_FILE + ".tmp")
+    ptr = dict(_pointer(root, mode), **{mode: name})
+    pf = S.pointer_file(root, mode)
+    tmp = pf.with_name(pf.name + ".tmp")
     tmp.write_text(json.dumps(ptr, indent=1))
-    os.replace(tmp, root / S.ACTIVE_TREE_FILE)
+    os.replace(tmp, pf)
     ctx.reopen()
     return rec

@@ -721,3 +721,23 @@ match, and the harmful stages refuse it.
 - frozen B1b decision tests: 55 passed.
 
 The code sha changed, so the pod's `.dryrun_ok` and the ADDENDUM's code_sha row are stale until the fresh dry run.
+
+## 14. DC17: Chase's DC16 decisions and the fixes from the audit of 3980e7e (2026-11-06)
+
+| item | change | test (fails on the old code / the named mutant) |
+|---|---|---|
+| (a) resume reserve | `exposure.RESUME_ALLOWANCE` contexts 1,000 → 959; full plan 30,000 ≤ 30,000 | `test_dc16_c1::test_reservation_check_fits_exactly_after_dc17`; `test_exposure::test_plan_arithmetic` |
+| (b) dominant edit span | not adopted; docs only (DECISIONS DC17, ADDENDUM §3) | — |
+| R1 durable verdicts | `fidelity.gate`: `fidelity_gate_history`, `rescreen_stop`, refuses while a failure is uncovered | `test_failing_gate_stops_the_rescreen_durably` |
+| R2 gate per hook kind | `fidelity.require_pass` in `PodCtx.ledgered` and `ChunkRunner.run` (real mode, `Ctx.harm_guard`); pilot step `fidelity_gate` | `test_real_mode_harmful_units_need_a_passing_gate`; `test_pod_c1::test_pilot_proceeds_in_g_lowrank` |
+| R3 lost pointer | separate `ACTIVE_RESULTS_dryrun.json` (`stages_c1.pointer_file`); STOP if the destination holds re-screen work | `test_lost_pointer_never_deletes_rescreen_work` |
+| R4 power inputs | refuse a null h_hooked rate; on a DC16 tree, also a missing stamp, OTS rate or diagnostic rate, or a rate that differs from the diagnostic's | `test_power_inputs_fail_closed`, `test_rescreen_runs_every_step_on_a_versioned_tree` (mutant F, `hooked_stage` always "C1-S", now makes the re-screen raise) |
+| R5 failing gate | — | `test_failing_gate_stops_the_rescreen_durably` (mutant `if False: raise`) |
+| R6 plan / fresh dry run | `cli migrate --plan` (read-only; `migrate.unclassified`); `cli.require_fresh_dryrun` | `test_migrate_plan_is_read_only_and_names_unclassified_keys`, `test_dryrun_refuses_a_non_fresh_tree` |
+| R7 cross-arm leakage | — | `test_comparator_hook_never_acts_under_another_arm` (mutant O) |
+| N1 rationale | docstring and DECISIONS corrected; `separation_10x`; `logits_bitwise` at the top level | `test_fidelity_gate_passes` |
+| N2 cleanup | `register_comparator_arm` try/finally | `test_registration_failure_leaves_nothing_behind` |
+| N3 decisions / members | `cli.record_rescreen_decision`; `comparator_hook.require_census_members` (real mode, 54 members, sha 95ed71b9…) | `test_rescreen_decision_is_the_auditable_way_to_clear_a_stop`, `test_real_mode_requires_the_census_member_set` |
+
+`STAGE_ORDER["C1-P"]` gains `fidelity_gate` (after `prefill`). The pod's existing tree was piloted before this step
+existed; it is a legacy tree and goes through `rescreen`, which runs the gate itself.

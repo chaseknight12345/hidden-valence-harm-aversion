@@ -109,6 +109,7 @@ class PodCtx:
         self.mode = mode
         self.sctx = S.Ctx(self.root, mode, items_dir=items_dir, standin_dir=self.root / "standins")
         self.ledger = self.sctx.ledger
+        self.sctx.harm_guard = self.harm_guard        # DC16 audit R2 (ChunkRunner calls it in real mode)
         self.out = self.sctx.out
         (self.out / "c1").mkdir(parents=True, exist_ok=True)
         self.state = ResultStore(self.out / "c1" / "state.json")
@@ -179,6 +180,12 @@ class PodCtx:
             return {"stage": stage, "cpu": True, "need_gb": round(MEM.plan(stage, sizes)[0] / 1e9, 2)}
         return MEM.preflight(stage, total, sizes)
 
+    def harm_guard(self):
+        """DC16 audit R2: a harmful unit on a comparator_delta_exact tree needs a passing fidelity gate for the
+        current intervention sha (pod.fidelity.require_pass); other trees pass."""
+        from .fidelity import require_pass
+        return require_pass(self.state)
+
     # ---------------- the versioned results tree (DC16) ----------------
     def reopen(self):
         """Re-read the active results tree (after pod.migrate switched ACTIVE_RESULTS.json): out, state, tensors."""
@@ -201,6 +208,8 @@ class PodCtx:
             raise CH.ComparatorStop("h_hooked (comparator_delta_exact): the B0 record has no members")
         dt = next(eng.model.parameters()).dtype
         real = self.mode == "real"
+        if real:                                      # audit N3: exactly the ADDENDUM census set (54 for Llama 3)
+            CH.require_census_members(members, self.profile)
         w, ident = CH.load_comparator_writers(self.comparator_dir, members, dt,
                                               pins=PV.require_pinned() if real else None, verify=real)
         if self._cmp is not None and self._cmp[1]["intervention_sha256"] != ident["intervention_sha256"]:
@@ -274,6 +283,8 @@ class PodCtx:
         if key in self.state:
             return self.state.get(key)
         h = bool(harmful and (self.harmful or self.sctx.count_benign_as_harmful))
+        if h and self.mode == "real":
+            self.harm_guard()                         # DC16 audit R2: before the reservation and any forward pass
         self.ledger.reserve(stage, chunk_id, contexts=contexts if h else 0, branches=branches if h else 0, harmful=h)
         res = fn()
         self.state.put(key, res)

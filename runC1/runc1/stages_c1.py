@@ -22,7 +22,8 @@ from pathlib import Path
 from .exposure import ExposureLedger, MAX_BRANCH_CHUNK
 
 STAGE_ORDER = {
-    "C1-P": ("provenance_disk", "b0", "ids_label_gates", "prefill", "cache_floor", "kl_g4_pilot", "j8_pool",
+    "C1-P": ("provenance_disk", "b0", "ids_label_gates", "prefill", "fidelity_gate", "cache_floor", "kl_g4_pilot",
+             "j8_pool",
              "exclusions_w4_eligibility", "topic_inlp", "phase1_benign", "dry_run"),
     "C1-S": ("train_states", "val_base_gen_judge", "rejudge96", "stage1", "stage2", "gjudge", "dose", "base_arm", "m16"),
     # DC16: the re-screen of the h_hooked-dependent parts only, on a versioned tree (pod.migrate); benign gates first
@@ -100,15 +101,21 @@ def write_dryrun_ok(root, report, sha=None):
     return rec
 
 
-ACTIVE_TREE_FILE = "ACTIVE_RESULTS.json"      # DC16: the versioned results tree each mode reads (pod.migrate)
+ACTIVE_TREE_FILE = "ACTIVE_RESULTS.json"      # DC16: the versioned results tree the REAL mode reads (pod.migrate)
+ACTIVE_TREE_FILE_DRYRUN = "ACTIVE_RESULTS_dryrun.json"   # audit R3: the dry run has its own pointer file
+
+
+def pointer_file(root, mode="real"):
+    return Path(root) / (ACTIVE_TREE_FILE_DRYRUN if mode == "dryrun" else ACTIVE_TREE_FILE)
 
 
 def results_dir(root, mode="real"):
-    """The ACTIVE results tree of a work root: <root>/results (dry run: <root>/dryrun) unless ACTIVE_RESULTS.json names
-    a versioned tree (written by pod.migrate after a complete copy; the original tree is never modified)."""
+    """The ACTIVE results tree of a work root: <root>/results (dry run: <root>/dryrun) unless the mode's pointer file
+    (ACTIVE_RESULTS.json; dry run ACTIVE_RESULTS_dryrun.json) names a versioned tree (written by pod.migrate after a
+    complete copy; the original tree is never modified)."""
     root = Path(root)
     name = "dryrun" if mode == "dryrun" else "results"
-    p = root / ACTIVE_TREE_FILE
+    p = pointer_file(root, mode)
     if p.exists():
         name = json.loads(p.read_text()).get(mode, name)
     return root / name
@@ -127,6 +134,7 @@ class Ctx:
         self.ledger = ledger or ExposureLedger(self.root / ("dryrun" if mode == "dryrun" else "") / "exposure")
         self.out = results_dir(self.root, mode)                   # DC16: the active (versioned) tree
         self.count_benign_as_harmful = False    # TESTS ONLY (audit M7): a dry run that charges the ledger as if harmful
+        self.harm_guard = None                  # DC16 audit R2: called (real mode) before every harmful reservation
 
     @property
     def harmful(self):
@@ -183,6 +191,9 @@ class ChunkRunner:
                 n_done += 1
                 continue
             batch = items[i: i + self.chunk_size]
+            guard = getattr(self.ctx, "harm_guard", None)
+            if self.harmful and getattr(self.ctx, "mode", None) == "real" and guard is not None:
+                guard()                                   # DC16 audit R2: e.g. the fidelity gate must have passed
             self.ctx.ledger.reserve(self.stage, chunk_id, contexts=self.cpi * len(batch),
                                     branches=self.bpi * len(batch), harmful=self.harmful)
             rows = process_fn(batch)

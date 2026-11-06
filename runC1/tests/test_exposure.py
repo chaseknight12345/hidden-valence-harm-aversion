@@ -30,7 +30,8 @@ def test_plan_arithmetic():
     assert (worst_c, worst_b) == (X.CORE_WORST["contexts"], X.CORE_WORST["branches"]) == (28952, 71128)   # DC5
     head_c, head_b = 30000 - worst_c, 72000 - worst_b
     assert (head_c, head_b) == (1048, 872)
-    assert (worst_c + X.RESUME_ALLOWANCE["contexts"], worst_b + X.RESUME_ALLOWANCE["branches"]) == (29952, 71978)
+    assert X.RESUME_ALLOWANCE == {"contexts": 959, "branches": 850}                         # DC17 (was 1,000)
+    assert (worst_c + X.RESUME_ALLOWANCE["contexts"], worst_b + X.RESUME_ALLOWANCE["branches"]) == (29911, 71978)
     assert X.RESUME_ALLOWANCE["contexts"] <= head_c and X.RESUME_ALLOWANCE["branches"] <= head_b
     assert X.STAGES["C1-X-screen"]["contexts"] + X.STAGES["C1-X-main"]["contexts"] == 6804 <= 6900
     assert X.STAGES["C1-X-main"]["branches"] <= 13600
@@ -134,7 +135,7 @@ def test_promotion_cap_is_dc5_and_extras_need_headroom(tmp_path):
     L.reserve("C1-S", "big", contexts=7042, branches=0)
     L.reserve("C1-S-widened", "big", contexts=896, branches=0)
     L.reserve("C1-M-promotion", "core14", contexts=3384 - 188, branches=0)
-    # 28,764 used: + 188 + the 1,000 unused allowance = 29,952 <= 30,000 -> admitted
+    # 28,764 used: + 188 + the 959 unused allowance (DC17) = 29,911 <= 30,000 -> admitted
     assert L.extra_admissible("C1-M-promotion", 188, 0)
     L.reserve("C1-M-promotion", "x", contexts=188, branches=0)
     assert not L.extra_admissible("C1-M-promotion", 188, 1128)      # the stage cap is spent

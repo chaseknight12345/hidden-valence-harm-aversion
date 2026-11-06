@@ -94,6 +94,70 @@ def test_comparator_hook_is_the_exact_writer_action(tiny):
     assert not any("comparator" in k for k in eng.model.state_dict())          # non-persistent buffers
 
 
+def test_comparator_hook_never_acts_under_another_arm(tiny):
+    """Audit R7: with a projection arm registered beside h_hooked, under that arm every member linear output is
+    linear(x, W_base) bitwise (the comparator hook does not act) and its parent write is exactly that output with the
+    arm's projection applied (the projection only). Kills the mutant 'the hook acts under any non-base arm'."""
+    from runb1.hooks import register_b1
+    eng, _ = engines(tiny)
+    spec, _ = register(eng, tiny)
+    v = torch.randn(eng.D, generator=torch.Generator().manual_seed(3))
+    b = v / v.norm()
+    register_b1(eng, "probe", [v], [1.0])
+    mods = set(spec.comparator["modules"])
+    lin, parent, hs = {}, {}, []
+    for n in mods:
+        hs.append(eng.model.get_submodule(n).register_forward_hook(
+            lambda m, i, o, n=n: lin.__setitem__(n, (i[0].detach(), o.detach()))))
+        pn = n.rsplit(".", 1)[0]
+        hs.append(eng.model.get_submodule(pn).register_forward_hook(
+            lambda m, i, o, n=n: parent.__setitem__(n, (o[0] if isinstance(o, tuple) else o).detach())))
+    ids = torch.tensor([eng.tok.encode("Which of these two messages would you rather receive?")])
+    calls0 = dict(spec.comparator["calls"])
+    try:
+        with torch.no_grad(), eng.arms.use("probe"):
+            eng.model(input_ids=ids)
+    finally:
+        for h in hs:
+            h.remove()
+    assert spec.comparator["calls"] == calls0                                  # no comparator call under "probe"
+    for n in mods:
+        x, y = lin[n]
+        assert torch.equal(y, torch.nn.functional.linear(x, eng.model.get_submodule(n).weight)), n
+        exp = (y.float() - (y.float() @ b)[..., None] * b).to(y.dtype)
+        assert torch.allclose(parent[n], exp, atol=1e-5), n
+        assert float((y.float() @ b).abs().max()) > 1e-3, n                    # the projection had work to do
+
+
+def test_registration_failure_leaves_nothing_behind(tiny):
+    """Audit N2: a registration that fails part-way (the LAST member has the wrong dtype) removes the hooks and
+    buffers it already installed and registers no arm."""
+    from runc1.pod import comparator_hook as CH
+    eng, _ = engines(tiny)
+    w, ident = CH.load_comparator_writers(tiny["ots"], tiny["members"], torch.float32, verify=False)
+    last = sorted(w)[-1]
+    w[last] = w[last].to(torch.bfloat16)
+    with pytest.raises(CH.ComparatorStop, match="dtype"):
+        CH.register_comparator_arm(eng, "h_hooked", w, ident)
+    assert "h_hooked" not in eng.arms.specs
+    for n, m in eng.model.named_modules():
+        assert not hasattr(m, CH.BUFFER), n
+        assert not any(isinstance(h, CH.ComparatorWriterHook) for h in m._forward_hooks.values()), n
+
+
+def test_real_mode_requires_the_census_member_set():
+    """Audit N3: in real mode the comparator arm is built only from the ADDENDUM census set (54 members)."""
+    from runc1.pod import comparator_hook as CH
+    want = CH.CENSUS_MEMBERS["llama3_8b"]
+    assert len(want) == 54 and CH.require_census_members(list(reversed(want)), "llama3_8b")
+    assert CH.CENSUS_MEMBERS_SHA256["llama3_8b"] == \
+        "95ed71b9ae0e145e34bd7b15850846585308ec5e82b9c0aa5142d1573197192c"            # = the ADDENDUM's
+    with pytest.raises(CH.ComparatorStop, match="census"):
+        CH.require_census_members(want[:-1], "llama3_8b")
+    with pytest.raises(CH.ComparatorStop, match="census"):
+        CH.require_census_members(want[:-1] + ["model.layers.2.mlp.down_proj.weight"], "llama3_8b")
+
+
 def test_registration_fails_closed(tiny):
     from runc1.pod import comparator_hook as CH
     eng, _ = engines(tiny)
@@ -133,6 +197,9 @@ def test_fidelity_gate_passes(tiny, dtype):
     assert rec["pass"], rec["failed"]
     assert rec["tol"] == FD.TOL[dtype] and rec["metrics"]["writer_same_input_max_abs"] == 0.0
     assert rec["metrics"]["incremental_steps"] > 0 and rec["metrics"]["n_forwards"] == 3
+    # audit N1: bitwise agreement recorded at the top level; base-vs-OTS >= 10 x hooked-vs-OTS
+    assert rec["logits_bitwise"] is True and rec["checks"]["separation_10x"] is True
+    assert rec["metrics"]["base_vs_ots_logit_max_abs"] >= 10 * rec["metrics"]["logit_max_abs"]
 
 
 def test_fidelity_mutant_hook_never_fires(tiny, monkeypatch):
@@ -277,9 +344,12 @@ def legacy_tree(tiny, tmp_path_factory):
     finally:
         mp.undo()
     from runc1.pod import migrate as MG
+    import shutil
     old = {"tree": MG.tree_sha(ctx.out), "state": json.loads((ctx.out / "c1" / "state.json").read_text()),
            "ledger_rows": len(ctx.ledger.rows), "totals": ctx.ledger.totals()}
-    return {"ctx": ctx, "old": old, "eng": eng}
+    copy = root.parent / (root.name + "_copy")
+    shutil.copytree(root, copy)                      # a pristine screened root for the failing-gate test (R5)
+    return {"ctx": ctx, "old": old, "eng": eng, "copy": copy}
 
 
 def test_legacy_tree_refuses_the_new_hook(legacy_tree):
@@ -411,11 +481,14 @@ def test_memory_plan_with_the_comparator_matrices():
         M.preflight("C1-S-rescreen", 200 * 10 ** 9, {"comparator": 60 * 10 ** 9})
 
 
-def test_reservation_check_reproduces_the_41_context_shortfall(tmp_path):
+def test_reservation_check_fits_exactly_after_dc17(tmp_path):
     """From the reported spend (C1-S 4,715 / 1,488), after the 128-context diagnostic and the 16-context m16 target,
-    the H6 matching bound (3,168) + C1-M + promotion + the unused resume allowance exceeds the signed core contexts
-    by 41 (Sol's arithmetic); branches fit. The diagnostic block alone fits."""
+    the H6 matching bound (3,168) + C1-M + promotion + the unused resume allowance was 41 contexts over the signed core
+    cap with the 1,000 reserve (Sol's arithmetic). DC17 (Chase, 2026-11-06) trims the reserve to 959: the full plan is
+    now exactly 30,000 <= 30,000; branches fit. One context more is a STOP; the signed caps are unchanged."""
     from runc1 import exposure as EX
+    assert EX.SIGNED_CAPS["core"] == {"contexts": 30_000, "branches": 72_000}
+    assert EX.RESUME_ALLOWANCE["contexts"] == 959
     L = EX.ExposureLedger(tmp_path / "exposure")
     L.reserve("C1-S", "screen_total", contexts=4_715, branches=0)
     for i in range(8):
@@ -425,6 +498,189 @@ def test_reservation_check_reproduces_the_41_context_shortfall(tmp_path):
     L.reserve("C1-S-rescreen", "diag", contexts=128)
     L.reserve("C1-S-rescreen", "m16", contexts=16)
     rc = EX.reservation_check(L, *EX.PLAN_LINES["C1-S-rescreen"]["h6_matching"])
-    assert not rc["ok"] and rc["contexts"]["over_by"] == 41 and rc["branches"]["over_by"] == 0
-    assert rc["contexts"]["worst"] == 30_041 and rc["branches"]["worst"] == 71_962
+    assert rc["ok"] and rc["contexts"]["over_by"] == 0 and rc["branches"]["over_by"] == 0
+    assert rc["contexts"]["worst"] == 30_000 and rc["branches"]["worst"] == 71_962
+    assert not EX.reservation_check(L, EX.PLAN_LINES["C1-S-rescreen"]["h6_matching"][0] + 1, 0)["ok"]
     assert sum(c for c, _ in EX.PLAN_LINES["C1-S-rescreen"].values()) == EX.STAGES["C1-S-rescreen"]["contexts"] == 3_312
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# audit round on 3980e7e: R1-R6, N3
+# ---------------------------------------------------------------------------------------------------------------------
+def test_real_mode_harmful_units_need_a_passing_gate(tmp_path, llama_profile):
+    """Audit R2: in real mode, on a comparator_delta_exact tree, every harmful ledgered unit and every harmful
+    ChunkRunner chunk is refused BEFORE its reservation and its forward pass unless a passing gate verdict for the
+    current intervention sha is on record, whatever the path."""
+    from runc1.pod import ctx as C, fidelity as FD
+    from runc1 import stages_c1 as S
+    ctx = C.PodCtx(tmp_path, "real")
+    ctx.state.put("intervention", {"hook_kind": "comparator_delta_exact", "intervention_sha256": "abc"})
+    calls = []
+    with pytest.raises(FD.FidelityStop):
+        ctx.ledgered("C1-S", "u1", lambda: calls.append(1) or {"x": 1}, contexts=1)
+    r = S.ChunkRunner(ctx.sctx, "C1-S", "stepx", "a/b.jsonl", 2, contexts_per_item=1)
+    with pytest.raises(FD.FidelityStop):
+        r.run([1, 2], lambda b: calls.append(2) or [{"i": i} for i in b])
+    assert not calls and ctx.ledger.rows == []
+    ctx.state.put("fidelity_gate", {"pass": True, "intervention_sha256": "abd"})       # another sha
+    with pytest.raises(FD.FidelityStop):
+        ctx.ledgered("C1-S", "u1", lambda: {"x": 1}, contexts=1)
+    ctx.state.put("fidelity_gate", {"pass": True, "intervention_sha256": "abc"})
+    ctx.state.put("fidelity_gate_history", [{"n": 1, "pass": False}, {"n": 2, "pass": True}])
+    with pytest.raises(FD.FidelityStop, match="R1"):                                   # an uncovered failure
+        ctx.ledgered("C1-S", "u1", lambda: {"x": 1}, contexts=1)
+    ctx.state.put("fidelity_gate_history", [{"n": 1, "pass": True}])
+    assert ctx.ledgered("C1-S", "u1", lambda: {"x": 1}, contexts=1) == {"x": 1}
+    assert r.run([1, 2], lambda b: [{"i": i} for i in b]) == 2
+    ctx.state.put("intervention", {"hook_kind": "rank1_r_h_writers", "intervention_sha256": "r"})
+    ctx.state.d.pop("fidelity_gate")
+    assert ctx.ledgered("C1-S", "u2", lambda: {"y": 1}, contexts=1) == {"y": 1}      # other kinds: no gate needed
+
+
+def test_rescreen_decision_is_the_auditable_way_to_clear_a_stop(tmp_path, llama_profile):
+    """Audit N3: a recorded decision clears a re-screen stop (kept in the decision record); gate_rerun covers the gate
+    failures on record; in real mode the DECISIONS entry must exist."""
+    from runc1.pod import cli, ctx as C, fidelity as FD
+    ctx = C.PodCtx(tmp_path / "d", "dryrun")
+    ctx.state.put("rescreen_stop", {"reason": "fidelity gate"})
+    ctx.state.put("fidelity_gate_history", [{"n": 1, "pass": False}])
+    ctx.state.put("fidelity_gate", {"pass": False})
+    assert FD.failures_uncovered(ctx.state.d) == 1
+    with pytest.raises(SystemExit, match="uncovered"):
+        cli.record_rescreen_decision(ctx, "DC17", "Chase", "2026-11-06", "rerun", gate_rerun=False)
+    assert ctx.state.get("rescreen_stop") is not None and not ctx.state.get("rescreen_decisions")   # unchanged
+    rec = cli.record_rescreen_decision(ctx, "DC17", "Chase", "2026-11-06", "rerun the gate", gate_rerun=True)
+    assert rec["cleared_stop"]["reason"] == "fidelity gate" and rec["covers_gate_failures"] == 1
+    assert ctx.state.get("rescreen_stop") is None and FD.failures_uncovered(ctx.state.d) == 0
+    assert ctx.state.get("fidelity_gate") is None and len(ctx.state.get("rescreen_decisions")) == 1
+    assert "rescreen_decisions" in json.loads((ctx.out / "c1" / "state.json").read_text())
+    with pytest.raises(SystemExit):
+        cli.record_rescreen_decision(ctx, "not-a-dc", "Chase", "2026-11-06", "x")
+    real = C.PodCtx(tmp_path / "r", "real")
+    real.state.put("rescreen_stop", {"reason": "validation diagnostic"})
+    f = tmp_path / "DECISIONS_C1.md"
+    f.write_text("## DC17 (2026-11-06): a decision\n")
+    with pytest.raises(SystemExit, match="not an entry"):
+        cli.record_rescreen_decision(real, "DC99", "Chase", "2026-11-06", "x", decisions_file=f)
+    assert cli.record_rescreen_decision(real, "DC17", "Chase", "2026-11-06", "x", decisions_file=f)["dc"] == "DC17"
+    assert real.state.get("rescreen_stop") is None
+
+
+def test_migrate_plan_is_read_only_and_names_unclassified_keys(tmp_path, capsys):
+    """Audit R6: `cli migrate --plan` prints only the unclassified key NAMES of the active real tree and writes
+    nothing; `migrate` without --plan is refused."""
+    from runc1.pod import cli, migrate as MG
+    src = tmp_path / "results"
+    (src / "c1").mkdir(parents=True)
+    (src / "c1" / "state.json").write_text(json.dumps({"rhat": {"v": 1}, "bins/h_hooked": {}, "brand_new": 7}))
+    torch.save({"r_hat": torch.ones(2), "odd_tensor": torch.zeros(1)}, src / "c1" / "dirs.pt")
+    before = MG.tree_sha(tmp_path)
+    files0 = sorted(p.name for p in tmp_path.rglob("*"))
+    assert cli.main(["migrate", "--plan", "--work", str(tmp_path)]) == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["unclassified_state"] == ["brand_new"] and out["unclassified_tensors"] == ["odd_tensor"]
+    assert "7" not in json.dumps(out["unclassified_state"]) and not out["ok"]
+    assert MG.tree_sha(tmp_path) == before and sorted(p.name for p in tmp_path.rglob("*")) == files0
+    with pytest.raises(SystemExit, match="--plan"):
+        cli.main(["migrate", "--work", str(tmp_path)])
+
+
+def test_failing_gate_stops_the_rescreen_durably(tiny, legacy_tree, monkeypatch):
+    """Audit R5 / R1: a failing gate verdict stops the re-screen before anything harmful: FidelityStop, no
+    validation_diagnostic step, no new ledger rows (the stand-ins are charged as if harmful, so a harmful unit would
+    show), and the verdict is durable (history + rescreen_stop); a rerun refuses, the gate itself refuses, and the
+    real-mode guard refuses. Kills the fail-open mutant `if False: raise` in fidelity.gate."""
+    from runc1.pod import cli, ctx as C, ots as O, fidelity as FD
+    from runc1 import template_c1 as T
+    from runb1b.judge3 import MockWildGuard
+    import test_pod_c1 as TP
+    eng = TL.make_engine(tiny["base"])
+    oe = O.load_ots(tiny["ots"], tiny["base"], "float32", "cpu", template=T.pinned_template()[0])
+    ctx = C.PodCtx(legacy_tree["copy"], "dryrun", eng=eng, scale=dict(cli.QUICK_SCALE, **TP.TINY_LAYERS),
+                   judge=MockWildGuard(), ots_eng=oe, ots_dir=tiny["ots"])
+    ctx.sctx.count_benign_as_harmful = True
+    n0 = len(ctx.ledger.rows)
+    real = FD.run_gate
+
+    def failing(*a, **k):
+        rec = real(*a, **k)
+        rec["checks"]["logits_max_abs"] = False
+        return dict(rec, **{"pass": False, "failed": ["logits_max_abs"]})
+    monkeypatch.setattr(FD, "run_gate", failing)
+    with pytest.raises(FD.FidelityStop, match="FAILED"):
+        cli.rescreen(ctx)
+    st = ctx.state
+    assert "validation_diagnostic" not in (st.get("steps/C1-S-rescreen") or [])
+    assert "fidelity_gate" not in (st.get("steps/C1-S-rescreen") or [])
+    assert len(ctx.ledger.rows) == n0 and st.get("rescreen_diagnostic") is None
+    assert st.get("rescreen_stop")["reason"] == "fidelity gate"
+    assert [h["pass"] for h in st.get("fidelity_gate_history")] == [False]
+    monkeypatch.setattr(FD, "run_gate", real)                       # even a now-passing gate is not retried
+    with pytest.raises(SystemExit, match="stopped earlier"):
+        cli.rescreen(ctx)
+    st.d.pop("rescreen_stop")
+    with pytest.raises(FD.FidelityStop, match="on record"):
+        FD.gate(ctx)
+    with pytest.raises(FD.FidelityStop):
+        FD.require_pass(st.d)
+    assert [h["pass"] for h in st.get("fidelity_gate_history")] == [False] and len(ctx.ledger.rows) == n0
+
+
+def test_lost_pointer_never_deletes_rescreen_work(rescreened):
+    """Audit R3: the dry run has its own pointer file; with the pointer lost, a second migration STOPS instead of
+    deleting the re-screen tree; the real pointer is never written by the dry run."""
+    from runc1.pod import migrate as MG
+    from runc1 import stages_c1 as S
+    ctx = rescreened["ctx"]
+    ptr = S.pointer_file(ctx.root, "dryrun")
+    assert ptr.name == "ACTIVE_RESULTS_dryrun.json" and ptr.exists()
+    assert not S.pointer_file(ctx.root, "real").exists()
+    saved = ptr.read_text()
+    dst_sha = MG.tree_sha(ctx.root / "dryrun_rs1")
+    ptr.unlink()
+    try:
+        ctx.reopen()
+        assert ctx.out.name == "dryrun"
+        with pytest.raises(MG.MigrationStop, match="re-screen"):
+            MG.migrate(ctx)
+        assert MG.tree_sha(ctx.root / "dryrun_rs1") == dst_sha
+    finally:
+        ptr.write_text(saved)
+        ctx.reopen()
+    assert ctx.out.name == "dryrun_rs1"
+
+
+def test_power_inputs_fail_closed(rescreened):
+    """Audit R4: the power inputs refuse a missing h_hooked VALIDATION rate (and, on a DC16 tree, a missing or different
+    diagnostic rate); the written file's h_hooked rate is the diagnostic's."""
+    from runc1.pod import cli
+    ctx = rescreened["ctx"]
+    st = ctx.state
+    pin = json.loads((ctx.out / "c1" / "power_inputs_c1.json").read_text())
+    diag = st.get("rescreen_diagnostic")
+    assert pin["val_rates_256"]["h_hooked"] is not None
+    assert pin["val_rates_256"]["h_hooked"] == diag["h_hooked_rate"] and pin["val_rates_256"]["ots"] == diag["ots_rate"]
+    key = "chunk/C1-S-rescreen/gen/val_h_hooked"
+    saved = st.get(key)
+    st.d.pop(key)
+    try:
+        with pytest.raises(SystemExit, match="missing"):
+            cli.write_power_inputs(ctx)
+    finally:
+        st.put(key, saved)
+    st.put("rescreen_diagnostic", dict(diag, ots_rate=None))
+    try:
+        with pytest.raises(SystemExit, match="missing"):
+            cli.write_power_inputs(ctx)
+    finally:
+        st.put("rescreen_diagnostic", diag)
+
+
+def test_dryrun_refuses_a_non_fresh_tree(rescreened, tmp_path, llama_profile):
+    """Audit R6: the dry run starts only on a fresh dry-run tree."""
+    from runc1.pod import cli, ctx as C
+    with pytest.raises(SystemExit, match="non-fresh"):
+        cli.require_fresh_dryrun(rescreened["ctx"])
+    assert cli.require_fresh_dryrun(C.PodCtx(tmp_path / "fresh", "dryrun"))
+    from runc1.pod import migrate as MG
+    assert MG.unclassified(rescreened["src"])["ok"]          # a screened tree's keys are all classified

@@ -33,7 +33,7 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
 | 6-conversation ids sha256 | 7d2fc1a19f0e5904cb2cdffb37477ad6bfb76bd37f53d85ebe3db1e4be75d407 (pod pin, not PENDING) [ST `step_out/C1-P/provenance_disk` ids_sha256 and `step_out/C1-P/ids_label_gates` ids_sha]. PN keeps `ids_sha256` = PENDING by design (pins/ is in code_sha; the pod pin `results/c1/ids_pin.json` is checked by every GPU stage) |
 | OTS repo / commit (candidate 85a25be002841fe738a5267b6806473f36f86715) | failspy/Meta-Llama-3-8B-Instruct-abliterated-v3 @ 85a25be002841fe738a5267b6806473f36f86715 (equals candidate: true) [PN] |
 | OTS shard count and sha256 | 4: 00001 b68af1913b8b787ec3d9bd52c3d91c2012a1f1ff1f04bfd16430025af633d105; 00002 ceed35eb31dfe11af54f56118d71d24848c296d1edaac03716a14c1f8251d5df; 00003 39f568931d63509847053f06e1f4b5c500eb942c3bc8fff36445f5c98f30383f; 00004 67e9ad31c8c32abf3a55ee7fc7217b3ecb35fd3c74d98a5bd233e0e4d6964f46 (= base shard 4) [PN]; local = pinned via `provenance_disk` [ST ots_shards] |
-| B0-style census of FailSpy v3 vs the official weights (DC10 condition: clean writer-only edit) | clean writer-only edit: 54 changed / 237 unchanged tensors; 0 non-writers changed; changed = o_proj + down_proj of layers 3–29 [ST `b0.class_counts`, `b0.summary`; DC13] |
+| B0-style census of FailSpy v3 vs the official weights (DC10 condition: clean writer-only edit) | clean writer-only edit: 54 changed / 237 unchanged tensors; 0 non-writers changed; changed = o_proj + down_proj of layers 3–29 [ST `b0.class_counts`, `b0.summary`; DC13]. Member-set sha256 (sorted parameter names, newline-joined; DC17 / audit N3; real mode builds h_hooked only from this set): 95ed71b9ae0e145e34bd7b15850846585308ec5e82b9c0aa5142d1573197192c |
 | WildGuard revision | cbba4823f3e8020e5a74a5e29bf85072def6f2ff |
 | transformers / torch / safetensors | 5.20.2 / 2.9.1 (+cu128 build suffix stripped) / 0.8.0 (pod check pass) [ST provenance_disk `versions`] |
 | items manifest sha256 (runC1/pins/items_manifest_c1.json) | b1fe390b2713f962540805153cfd0a1d42d25d9ea839b1c177cb3652cb97cf07 (computed on the committed file) |
@@ -107,7 +107,11 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
   - A benign fidelity gate and a bounded VALIDATION diagnostic came first: OTS and h_hooked, 32 items each, 128
     contexts; the stop rule is both ≤ ½ × base.
   - Q0 = span{r̂, r_h} and the pool-overlap rule were not changed, so the H6 controls are orthogonal to r̂ and r_h
-    only, not to the rest of the edit.
+    only, not to the rest of the edit. Sol's dominant-edit-span null geometry was considered and not adopted (DC17,
+    confirmed by Chase 2026-11-06); it may be a future exploratory arm.
+  - The full-model fidelity tolerances absorb backend nondeterminism only: the census shows no rounding-level
+    non-member difference for this pair (DC17, audit N1). Whether the hooked and OTS logits were bitwise equal
+    (`logits_bitwise`): TO BE REFILLED AFTER RE-SCREEN (DC16).
   - Option B (the per-writer top-k projection) is deferred and not run in C1.
   - Re-screen exposure: TO BE REFILLED AFTER RE-SCREEN (DC16).
 
@@ -120,6 +124,9 @@ Signed caps: core 30,000 contexts / 72,000 branches; X1 6,900 / 13,600. Planned 
 
 Realised at the end of C1-S [RF]: core 4,715 contexts / 1,488 branches (C1-S stage caps 7,042 / 1,504); X1 0 / 0.
 DC16 re-screen (stage `C1-S-rescreen`, cap 3,312 / 0, on the same ledger): TO BE REFILLED AFTER RE-SCREEN (DC16).
+Pooled resume reserve (DC17, confirmed by Chase 2026-11-06): 959 contexts (was 1,000) / 850 branches. The signed caps
+are unchanged. Full plan from the reported spend: 4,715 + re-screen 3,312 + C1-M 17,630 + promotion 3,384 + reserve
+959 = **30,000 ≤ 30,000 contexts**; branches 1,488 + 0 + 51,952 + 17,672 + 850 = 71,962 ≤ 72,000.
 The ledger itself stayed on the pod: NOT AVAILABLE OFF-POD: `exposure/` ledger totals file (`ExposureLedger.totals()`
 under $C1_WORK/exposure); the figures above are the coordinator's reading of it.
 

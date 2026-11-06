@@ -34,6 +34,31 @@ class ComparatorStop(SystemExit):
     pass
 
 
+# Audit N3: the C1-P census members of FailSpy v3 vs the official Llama 3 8B Instruct weights (DECISIONS DC13; the
+# ADDENDUM's B0 rows: 54 changed = o_proj + down_proj of layers 3..29). In real mode the comparator arm is built only
+# from exactly this member set (its sha256 is recorded in the ADDENDUM).
+CENSUS_MEMBERS = {"llama3_8b": sorted(f"model.layers.{i}.{w}" for i in range(3, 30)
+                                      for w in ("self_attn.o_proj.weight", "mlp.down_proj.weight"))}
+
+
+def members_sha(members):
+    return hashlib.sha256("\n".join(sorted(members)).encode()).hexdigest()
+
+
+CENSUS_MEMBERS_SHA256 = {k: members_sha(v) for k, v in CENSUS_MEMBERS.items()}
+
+
+def require_census_members(members, profile):
+    """Real mode: the B0 members must be the ADDENDUM census set of the profile (54 for llama3_8b), else STOP."""
+    want = CENSUS_MEMBERS.get(profile)
+    if want is None:
+        raise ComparatorStop(f"no pinned census member set for profile {profile}")
+    if len(members) != len(want) or members_sha(members) != CENSUS_MEMBERS_SHA256[profile]:
+        raise ComparatorStop(f"B0 members ({len(members)}, sha {members_sha(members)[:12]}) are not the ADDENDUM census "
+                             f"set ({len(want)}, sha {CENSUS_MEMBERS_SHA256[profile][:12]}): STOP")
+    return True
+
+
 def linear_module_name(param_name):
     """HF parameter name -> the LINEAR module's name in the CausalLM (model.layers.i.self_attn.o_proj)."""
     if not param_name.endswith((".self_attn.o_proj.weight", ".mlp.down_proj.weight")):
@@ -137,21 +162,31 @@ def register_comparator_arm(eng, name, weights, ident, meta=None):
     if old is not None and getattr(old, "comparator", None) is not None and old.comparator["sha"] == sha:
         return old
     remove_comparator_arm(eng, name)
-    hooks, mods = [], []
-    for p, W in sorted(weights.items()):
-        mn = linear_module_name(p)
-        mod = eng.model.get_submodule(mn)
-        if not isinstance(mod, torch.nn.Linear):
-            raise ComparatorStop(f"{mn} is not a Linear module")
-        if tuple(mod.weight.shape) != tuple(W.shape):
-            raise ComparatorStop(f"{mn}: comparator shape {tuple(W.shape)} != base {tuple(mod.weight.shape)}")
-        if mod.weight.dtype != W.dtype:
-            raise ComparatorStop(f"{mn}: comparator dtype {W.dtype} != the inference dtype {mod.weight.dtype}")
-        if torch.equal(mod.weight.detach().cpu(), W):
-            raise ComparatorStop(f"{mn}: the comparator matrix equals base (not a changed member)")
-        mod.register_buffer(BUFFER, W.to(mod.weight.device), persistent=False)
-        hooks.append(mod.register_forward_hook(ComparatorWriterHook(eng.arms, name, mn), prepend=True))
-        mods.append(mn)
+    hooks, mods, done = [], [], False
+    try:                                         # audit N2: a failure part-way leaves no hook and no buffer behind
+        for p, W in sorted(weights.items()):
+            mn = linear_module_name(p)
+            mod = eng.model.get_submodule(mn)
+            if not isinstance(mod, torch.nn.Linear):
+                raise ComparatorStop(f"{mn} is not a Linear module")
+            if tuple(mod.weight.shape) != tuple(W.shape):
+                raise ComparatorStop(f"{mn}: comparator shape {tuple(W.shape)} != base {tuple(mod.weight.shape)}")
+            if mod.weight.dtype != W.dtype:
+                raise ComparatorStop(f"{mn}: comparator dtype {W.dtype} != the inference dtype {mod.weight.dtype}")
+            if torch.equal(mod.weight.detach().cpu(), W):
+                raise ComparatorStop(f"{mn}: the comparator matrix equals base (not a changed member)")
+            mod.register_buffer(BUFFER, W.to(mod.weight.device), persistent=False)
+            mods.append(mn)
+            hooks.append(mod.register_forward_hook(ComparatorWriterHook(eng.arms, name, mn), prepend=True))
+        done = True
+    finally:
+        if not done:
+            for h in hooks:
+                h.remove()
+            for mn in mods:
+                m = eng.model.get_submodule(mn)
+                if hasattr(m, BUFFER):
+                    delattr(m, BUFFER)
     eng.__dict__.setdefault("_c1_comparator_hooks", {})[name] = hooks
     spec = eng.arms.register(name, None, 1.0, False, dict(meta or {}))
     spec.comparator = {"sha": sha, "modules": mods, "calls": {}}

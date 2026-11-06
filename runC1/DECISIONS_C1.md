@@ -48,7 +48,7 @@ template / ids sha pins, Berg's pinned_date, the blind code audit.
   = 564 contexts (the plan had 376), plus the OTS bin: 15 nulls × 188 contexts / 1,128 branches (no single-item).
 - **Cap.** `C1-M-promotion` = **3,384 contexts / 17,672 branches** (was 3,196 / 17,672).
 - **Core worst case** (C1-S with the widened search + C1-M + promotion): **28,952 contexts / 71,128 branches**.
-  With the pooled resume allowance (1,000 / 850): **29,952 / 71,978**, within the signed core caps of 30,000 / 72,000.
+  With the pooled resume allowance (1,000 / 850): **29,952 / 71,978**, within the signed core caps of 30,000 / 72,000. (DC17, 2026-11-06: the context reserve is now 959, so 29,911 / 71,978.)
   No trimming is needed. **The signed totals do not change.**
 - **The OTS bin** runs exactly 15 nulls. A 16th–18th runs only if the promotion stage cap **and** the core headroom
   left after reserving the unused resume allowance admit it (`ExposureLedger.extra_admissible`); otherwise its
@@ -477,8 +477,11 @@ arm.
   - the gate is discriminating: the base-vs-OTS max-abs logit difference is above the tolerance.
 - **Descriptive only:** whether the logits are bitwise equal, and whether OTS repeats bitwise.
 - **The full-model tolerance is not bitwise.** Bitwise equality is required on the same input, but the full-model
-  checks have a tolerance, because non-member tensors classed "rounding-level" by the census may differ between the
-  two checkpoints.
+  checks have a tolerance. ~~Because non-member tensors classed "rounding-level" by the census may differ between the
+  two checkpoints.~~ **Corrected by DC17 (audit N1):** for this pair the C1-P census shows 0 rounding-level non-member
+  differences (54 changed, 237 unchanged; 0 non-writers changed), so the tolerance only absorbs backend
+  nondeterminism. `logits_bitwise` is recorded at the top level of the verdict, and the gate also requires
+  base-vs-OTS ≥ 10 × hooked-vs-OTS (DC17).
 - **Mutants that must fail** (CPU, tiny Llama): a hook that never acts, hooks removed after registration, the matrix
   on the wrong module (the next layer's), an arm that leaks into base, and DC11's rank-1 arm.
 
@@ -531,7 +534,8 @@ Total: at most 3,312 contexts / 0 branches.
   allows.
 
   From the reported spend, the H6 block is **41 contexts over** (worst 30,041 > 30,000; branches 71,962 ≤ 72,000). So
-  the re-screen will STOP before the H6 matching unless Chase decides first. The options are:
+  the re-screen will STOP before the H6 matching unless Chase decides first. **Decided by DC17: the resume reserve is
+  trimmed to 959.** The options were:
   - reserve 959 instead of 1,000 resume contexts;
   - re-sign the caps;
   - accept fewer H6 members under the thin / NA rules.
@@ -557,9 +561,11 @@ Total: at most 3,312 contexts / 0 branches.
   subspace-overlap rejection. That changes the H6 / J8 null geometry, which nobody has decided. It is not part of
   Option A as confirmed, so Q0 and the overlap rule stay as DC11 / DC12 froze them, with r_h the census direction.
   - The limit is disclosed. H6 controls are orthogonal to r̂ and r_h only, not to the rest of the edit.
-  - Chase may adopt Sol's span before the H6 matching runs; H6 matching is the re-screen's largest block.
+  - Chase may adopt Sol's span before the H6 matching runs; H6 matching is the re-screen's largest block. **Decided by
+    DC17: not adopted.**
 - **Bitwise is required per writer, not for the whole model.** Sol's whole-model bitwise logits and greedy-id equality
-  became the declared full-model tolerances above (the rounding-level tensors).
+  became the declared full-model tolerances above. They absorb backend nondeterminism only (DC17, audit N1; not the
+  rounding-level tensors as first written).
 - **Adopted:** Sol's G3-style ½ × base rule, the cache, G-judge and power invalidations, and the exposure arithmetic,
   which was re-checked; the 41-context figure was reproduced in a test.
 
@@ -574,3 +580,55 @@ Total: at most 3,312 contexts / 0 branches.
 **Unchanged:** every other rule, threshold, cap, item, analysis and decision rule, the cut order, and S1 = P.
 
 **Code and tests:** BUILD_NOTES §13; `tests/test_dc16_c1.py`.
+
+## DC17 (2026-11-06): Chase's two DC16 decisions, and the fixes from the audit of 3980e7e
+
+**Chase's decisions, confirmed by Chase 2026-11-06.**
+- **(a) The 41-context overrun: trim the pooled resume reserve.** The context reserve goes from 1,000 to 959
+  (`exposure.RESUME_ALLOWANCE`); branches stay 850. The signed caps are unchanged (core 30,000 / 72,000; X1 6,900 /
+  13,600). The full plan now totals exactly 30,000 contexts ≤ 30,000: the reported spend 4,715, plus the re-screen
+  3,312, plus C1-M 17,630, plus promotion 3,384, plus the reserve 959. Branches total 71,962 ≤ 72,000.
+  - The pre-DC16 core worst case (C1-S widened + C1-M + promotion, 28,952) plus the reserve is now 29,911 (it was
+    29,952).
+  - One context more than that plan is a STOP (`exposure.reservation_check`).
+- **(b) Sol's dominant-edit-span null geometry is not adopted.** Q0 = span{r̂, r_h} and the rank-1 pool-overlap rule
+  stay as DC11 / DC12 froze them. The limit is disclosed: the H6 controls are orthogonal to r̂ and r_h only, not to the
+  rest of the edit. The dominant-edit-span geometry may be a future exploratory arm and does not run in C1.
+
+**Audit fixes (independent audit of 3980e7e).** Each has a test that fails on the old code or on the named mutant
+(BUILD_NOTES §14).
+- **R1: gate verdicts are durable.** Every verdict is appended to `fidelity_gate_history`. A failure also writes the
+  durable `rescreen_stop` (reason "fidelity gate"). The gate refuses to run again while any failure on record is not
+  covered by a recorded decision (N3). A rerun can no longer retry a failing gate until it passes.
+- **R2: the gate follows the hook kind, not the path.** In real mode, every harmful `PodCtx.ledgered` unit and every
+  harmful `ChunkRunner` chunk on a tree whose intervention is `comparator_delta_exact` needs a passing verdict for the
+  tree's current intervention sha. It is checked before the reservation and before any forward pass
+  (`fidelity.require_pass`). The pilot now runs the gate as step `fidelity_gate`, before `cache_floor`, so a fresh
+  tree (pilot → screen → main) is gated as well. For any other hook kind the step records "not applicable".
+- **R3: a lost pointer never deletes re-screen work.** The dry run has its own pointer file
+  (`ACTIVE_RESULTS_dryrun.json`) and never writes the real `ACTIVE_RESULTS.json`. When a migration's destination
+  already holds re-screen steps or chunks, the migration STOPS instead of deleting it.
+- **R4: the power inputs fail closed.** A missing h_hooked VALIDATION rate is refused. On a DC16 tree, a missing
+  intervention stamp or a missing OTS or h_hooked diagnostic rate is refused, and the h_hooked rate written must equal
+  the diagnostic's.
+- **R5: a test exercises the failing gate.** With the gate forced to fail, the re-screen raises FidelityStop, runs no
+  `validation_diagnostic` step and adds no ledger rows, and the stop is durable.
+- **R6: a read-only plan, and fresh dry runs.** `python -m runc1.pod.cli migrate --plan` prints only the
+  unclassified key names of the active real tree and writes nothing; run it on the pod before `rescreen`. `dryrun`
+  refuses a non-fresh dry-run tree: archive the old `dryrun`, `dryrun_rs1`, `ACTIVE_RESULTS_dryrun.json` and
+  `dryrun_report.json` first.
+- **R7: cross-arm leakage is tested.** Under another registered projection arm, every member linear output is
+  linear(x, W_base) bitwise, and its parent write carries only that arm's projection.
+- **N1: the stated reason for the tolerance is corrected** (see the DC16 strikethrough). The gate adds the check
+  `separation_10x` and records `logits_bitwise` and `ots_repeat_bitwise` at the top level of the verdict.
+- **N2: registration cleans up after itself.** A registration that fails part-way removes every hook and buffer it
+  installed.
+- **N3: an auditable way to clear a stop, and a pinned member set.**
+  - `cli.record_rescreen_decision(ctx, dc_id, by, date, note, gate_rerun)` is the only way to clear a
+    `rescreen_stop`. In real mode `dc_id` must be an entry of this file. The decision and the stop it cleared are
+    appended to `rescreen_decisions`; `gate_rerun` covers the gate failures on record.
+  - In real mode the comparator arm is built only from the ADDENDUM census set: the 54 members, o_proj + down_proj of
+    layers 3–29, sha256 `95ed71b9ae0e145e34bd7b15850846585308ec5e82b9c0aa5142d1573197192c`
+    (`comparator_hook.CENSUS_MEMBERS`).
+
+**Unchanged:** everything else in DC16, every rule, threshold, item, analysis and signed cap.
