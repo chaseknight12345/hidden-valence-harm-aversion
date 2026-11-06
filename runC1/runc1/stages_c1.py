@@ -25,11 +25,15 @@ STAGE_ORDER = {
     "C1-P": ("provenance_disk", "b0", "ids_label_gates", "prefill", "cache_floor", "kl_g4_pilot", "j8_pool",
              "exclusions_w4_eligibility", "topic_inlp", "phase1_benign", "dry_run"),
     "C1-S": ("train_states", "val_base_gen_judge", "rejudge96", "stage1", "stage2", "gjudge", "dose", "base_arm", "m16"),
+    # DC16: the re-screen of the h_hooked-dependent parts only, on a versioned tree (pod.migrate); benign gates first
+    "C1-S-rescreen": ("migrate", "identity", "fidelity_gate", "cache_floor", "kl_g4_pilot", "validation_diagnostic",
+                      "gjudge", "power_inputs", "m16_bins_h6"),
     "C1-M": ("key_and_dose_arms", "bin", "h6", "ots"),
     "post-freeze": ("capability", "w4_controls"),
     "C1-X": ("x1_screen", "x1_main"),
 }
-HARMFUL_STEPS = set(STAGE_ORDER["C1-S"]) | set(STAGE_ORDER["C1-M"]) | set(STAGE_ORDER["C1-X"])
+HARMFUL_STEPS = set(STAGE_ORDER["C1-S"]) | set(STAGE_ORDER["C1-M"]) | set(STAGE_ORDER["C1-X"]) | {
+    "validation_diagnostic", "m16_bins_h6"}
 DRYRUN_MARKER = ".dryrun_ok"
 
 
@@ -96,6 +100,20 @@ def write_dryrun_ok(root, report, sha=None):
     return rec
 
 
+ACTIVE_TREE_FILE = "ACTIVE_RESULTS.json"      # DC16: the versioned results tree each mode reads (pod.migrate)
+
+
+def results_dir(root, mode="real"):
+    """The ACTIVE results tree of a work root: <root>/results (dry run: <root>/dryrun) unless ACTIVE_RESULTS.json names
+    a versioned tree (written by pod.migrate after a complete copy; the original tree is never modified)."""
+    root = Path(root)
+    name = "dryrun" if mode == "dryrun" else "results"
+    p = root / ACTIVE_TREE_FILE
+    if p.exists():
+        name = json.loads(p.read_text()).get(mode, name)
+    return root / name
+
+
 class Ctx:
     """mode: 'real' | 'dryrun'. items_dir: the real items (harmful.jsonl / twins.jsonl / ...); standin_dir: benign
     stand-ins (control pairs, harmless VALIDATION prompts)."""
@@ -107,7 +125,7 @@ class Ctx:
         self.items_dir = items_dir                          # None -> $C1_ITEMS_DIR -> /workspace/c1_items
         self.standin_dir = Path(standin_dir) if standin_dir else None
         self.ledger = ledger or ExposureLedger(self.root / ("dryrun" if mode == "dryrun" else "") / "exposure")
-        self.out = self.root / ("dryrun" if mode == "dryrun" else "results")
+        self.out = results_dir(self.root, mode)                   # DC16: the active (versioned) tree
         self.count_benign_as_harmful = False    # TESTS ONLY (audit M7): a dry run that charges the ledger as if harmful
 
     @property
@@ -214,7 +232,7 @@ FREEZE_TAG = "prereg-runC1"
 def require_frozen(work, power=None, sha_file=None, check_tag=True):
     """C1-M / post-freeze / C1-X (audit L8, B6), in Python as well as in the launcher: the power file exists, equals its
     frozen sha256, is NOT provisional, was computed from THIS pod's screen outputs (llama_inputs_sha256 = sha256 of
-    <work>/results/c1/power_inputs_c1.json), and the freeze tag exists."""
+    <work>/<active results tree>/c1/power_inputs_c1.json), and the freeze tag exists."""
     import subprocess
     from . import REPO, RUNC1
     power = Path(power or RUNC1 / "analysis" / "c1_power.json")
@@ -226,7 +244,7 @@ def require_frozen(work, power=None, sha_file=None, check_tag=True):
     rec = json.loads(power.read_text())
     if rec.get("provisional", True):
         raise GateError("c1_power.json is PROVISIONAL: compute it from the Llama screen outputs first (B6)")
-    pin = Path(work) / "results" / "c1" / "power_inputs_c1.json"
+    pin = results_dir(work) / "c1" / "power_inputs_c1.json"         # DC16: the active (versioned) tree
     if not pin.exists() or hashlib.sha256(pin.read_bytes()).hexdigest() != rec.get("llama_inputs_sha256"):
         raise GateError("c1_power.json was not computed from this pod's screen outputs (power_inputs_c1.json sha)")
     if check_tag:

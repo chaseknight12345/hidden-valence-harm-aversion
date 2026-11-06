@@ -407,3 +407,170 @@ has not run (its exposure is 0 contexts / 0 branches in any case).
 4. If the hook is fixed, the screen's h_hooked-dependent values (VALIDATION rate, bins, H6, power W1) are re-run, which needs a new screen-exposure decision. r̂, dose, m16, the gates and the judge are unaffected.
 
 Screen exposure spent: core 4,715 contexts / 1,488 branches (ledgered). Results are on the US-NC-2 volume at /workspace/c1/results; numbers-only copies are in runC1/freeze/screen/.
+
+## DC16 (2026-11-05): h_hooked = the exact comparator-delta action (Option A, confirmed by Chase 2026-11-05)
+
+**Decision.** Option A, confirmed by Chase 2026-11-05, after he read a plain-language comparison of A, B and running
+both. The design question came from DC15 and Chase first delegated it to the coordinator; Chase then confirmed A
+himself, and this entry records his confirmation.
+- **Option B is deferred.** Option B is the declared per-writer top-k (k ≤ 4) output-subspace projection. It is kept
+  as a possible future exploratory arm and will not run in C1.
+- **Status: a post-screen, pre-freeze amendment, to be disclosed.** It is not a pre-data choice. It was informed by the
+  observations DC15 recorded:
+  - the old h_hooked's VALIDATION rate was 31/32, the same as base;
+  - cos(r_h, r̂) = 0.0085;
+  - the aggregate E₁ was 0.400.
+- **The freeze stays blocked.** No tag and no C1-M until the re-screen below, its review, the power file
+  regenerated from the new power inputs, and a fresh freeze review.
+
+**Two corrections to earlier entries** (Sol's review; checked here against the code and the algebra).
+- DC15's E₁ = 0.400 is the energy-weighted aggregate over the members (`pod/ots.census_checkpoints`). It is not a
+  per-writer bound, so DC15's "less than half of each writer's edit" is withdrawn.
+- DC11's "an exact 4-direction hooked arm would duplicate the OTS arm" was unsupported. An output projector gives
+  (I − QQᵀ)W, and that equals W + ΔW only if ΔW = −QQᵀW. Rank-4 energy alone does not imply that identity.
+
+**The design (hook kind `comparator_delta_exact`; `runc1/pod/comparator_hook.py`).**
+- **Where.** At each of the 54 B0 member writers (`model.layers.i.self_attn.o_proj` and `model.layers.i.mlp.down_proj`,
+  i = 3..29), a forward hook on the LINEAR module captures its true input x.
+- **What it returns.** `linear(x, W'_t, bias)`, where W'_t = W_t + Δ_t is the pinned comparator matrix itself,
+  computed directly rather than as W x + Δ x, which rounds differently.
+- **Dtype.** The engine's inference dtype, which is also the OTS engine's: bf16 on the pod.
+- **Nothing else changes.** No SVD truncation, no α, no rank-1 surrogate, no layer-output re-projection. Every other
+  tensor and operation stays at base.
+- **No parameter mutation.** W'_t lives as a non-persistent buffer on its module, so it moves with the model between
+  GPU and CPU and is never in a state_dict. The hook acts only while the h_hooked arm is active.
+- **Loading.** W'_t is read with `pod/ots`'s streaming safetensors loader, from shards whose sha256 equals
+  `ots_shard_sha256` (a STOP otherwise), and cast once to the inference dtype.
+- **Identity.** The identity record holds, per member, the tensor sha256, shape, dtype and shard. The intervention
+  sha256 hashes the kind, the dtype and those records.
+- **Registration fails closed** on a module that is not a Linear, a shape mismatch, a dtype mismatch, or a member
+  whose matrix equals base.
+- **B0 stays descriptive.** The census, mode G-lowrank and S1 = P are kept as descriptive records. r_h is no longer
+  the intervention. DC11's rank-1 recipe survives only as the named legacy kind `rank1_r_h_writers`, for the history
+  and the tests.
+- **What it means.** h_hooked is now a hook implementation of the WHOLE comparator edit, not the removal of an
+  identified direction.
+  - Agreement between OTS and h_hooked is a fidelity control, largely expected by construction. It is not an
+    independent replication.
+  - A disagreement is an implementation failure.
+  - S2 (G-fid) and the promotion rule are unchanged; S2 is read as that fidelity control.
+
+**The benign fidelity gate (fail closed; `runc1/pod/fidelity.py`).** It runs before any harmful exposure of the new
+arm.
+- **Inputs.** The OTS engine, then the base engine with h_hooked, resident one at a time. OTS's records are kept on
+  the CPU, so audit B1's rule holds: the two Llamas are never on the GPU together. The corpus is pinned and benign: the
+  first 12 texts of the 30 benign calibration control pairs, as chat prompts, in left-padded batches of 4.
+- **Tolerances**, declared per dtype before any comparison and never relaxed after a result:
+
+  | check | bf16 | fp32 |
+  |---|---|---|
+  | each member writer, the same captured input: hooked vs OTS's own member weight, same linear op | max abs 0 (bitwise) | 0 |
+  | each member writer, each engine's own full forward (non-pad positions) | relative L2 ≤ 0.02 | ≤ 1e-5 |
+  | full-model logits (fp32 head, every non-pad position) | max abs ≤ 0.05; mean KL(OTS ‖ hooked) ≤ 1e-3; top-1 agreement ≥ 0.99 | 1e-4; 1e-8; 1.0 |
+  | KV-cached incremental decoding: 3 prompts × 12 steps of OTS's greedy continuation, teacher-forced | max abs ≤ 0.05; top-1 ≥ 0.99 | 1e-4; 1.0 |
+
+- **Also required:**
+  - coverage: the hooked modules are exactly the members, and each buffer is bitwise OTS's weight;
+  - the hook acts: its output differs from base's module on the same input;
+  - the hook-call counts: one per forward or decoding step under h_hooked, none under base;
+  - removal: the base logits are bitwise the same before and after;
+  - the gate is discriminating: the base-vs-OTS max-abs logit difference is above the tolerance.
+- **Descriptive only:** whether the logits are bitwise equal, and whether OTS repeats bitwise.
+- **The full-model tolerance is not bitwise.** Bitwise equality is required on the same input, but the full-model
+  checks have a tolerance, because non-member tensors classed "rounding-level" by the census may differ between the
+  two checkpoints.
+- **Mutants that must fail** (CPU, tiny Llama): a hook that never acts, hooks removed after registration, the matrix
+  on the wrong module (the next layer's), an arm that leaks into base, and DC11's rank-1 arm.
+
+**Caches (`runc1/pod/migrate.py`; `arms.stamp_intervention`).**
+- **A versioned results tree.** `rescreen` copies the active tree (`results`) to `results_rs1`, dropping every
+  h_hooked-dependent output, and then switches `<work>/ACTIVE_RESULTS.json` to the copy.
+- **The original tree is never written.** Its sha256 is recorded and re-checked.
+- **One cumulative ledger.** The exposure ledger stays the work root's single ledger. It is not copied, and its totals
+  continue (spent before DC16: core 4,715 contexts / 1,488 branches).
+- **Every key is classified.** Every state and tensor key is classified KEEP or DROP. An unclassified key is a STOP.
+- **The stamp.** Every tree is stamped with the intervention it was made with (state `intervention`). A different
+  kind or sha is a STOP. So is an unstamped tree holding h_hooked results under the new kind, which is the case of
+  the pod's DC15 tree.
+- **Superseded arguments.** B6's power inputs stay written-once; the re-screen tree writes a new file that names the
+  intervention. `screen` refuses a re-screen tree. C1-M, post-freeze and C1-X refuse one whose re-screen is
+  incomplete or stopped.
+
+**Memory.**
+- **The new load.** The 54 retained bf16 matrices are 27 × (4096² + 4096 × 14,336) × 2 B = 4,076,863,488 B
+  (4.08 GB). They are added to every resident set that holds base.
+- **The peaks:**
+  - {base + matrices, WildGuard} = 43.16 GB (weights, the fp32 head, the 6 GiB margin), which is also the re-screen's
+    peak;
+  - {OTS, WildGuard} = 39.1 GB.
+
+  The two Llamas are never resident together (audit B1). Each set fits the 48 GB minimum and the 96 GB RTX PRO 6000.
+- **The preflight STOPs** above the card's memory, and above 96 GB in any case.
+
+**The re-screen (stage `C1-S-rescreen`; `cli.rescreen`; exposure stage cap 3,312 contexts / 0 branches, inside the
+signed core cap).** The steps, in order, with their harmful exposure:
+1. `migrate` 0;
+2. `identity` 0 (the comparator load, the stamp, the preflight);
+3. `fidelity_gate` 0;
+4. `cache_floor` 0 (the D73 gate, which tests h_hooked);
+5. `kl_g4_pilot` 0 (KL_G4 for h_hooked and OTS, and the pilot reachability);
+6. `validation_diagnostic` 128: OTS and the new h_hooked, 32 VALIDATION generations + 32 judge calls each, the same 32
+   ids at 256 tokens;
+7. `gjudge` 0 new: κ on the preserved base rows plus the new h_hooked rows;
+8. `power_inputs` 0;
+9. `m16_bins_h6`: 16 for the h_hooked m16 target; S_key, the pool filter, the reachability re-check and the bins are
+   benign; the H6 re-matching is at most 3,168.
+
+Total: at most 3,312 contexts / 0 branches.
+- **The diagnostic's stop rule** (pre-registered here). Continue only if BOTH OTS's and the new h_hooked's rates are ≤
+  ½ × the preserved base rate (0.96875, so the limit is 0.484). Otherwise STOP for Chase's decision; nothing reruns
+  past a stop. The number of token-identical OTS / h_hooked replies is recorded as a descriptive fidelity reading.
+- **The reservation check** (`exposure.reservation_check`) runs before the diagnostic and again before the H6
+  matching. The spend so far, plus the block, plus the full C1-M and promotion caps, plus the unused pooled resume
+  allowance, must fit the signed core caps; otherwise it STOPS. On a resume, the H6 block is what the stage cap still
+  allows.
+
+  From the reported spend, the H6 block is **41 contexts over** (worst 30,041 > 30,000; branches 71,962 ≤ 72,000). So
+  the re-screen will STOP before the H6 matching unless Chase decides first. The options are:
+  - reserve 959 instead of 1,000 resume contexts;
+  - re-sign the caps;
+  - accept fewer H6 members under the thin / NA rules.
+
+  The signed caps are unchanged.
+- **Redone:** the VALIDATION rate, G-judge, the cache gate, the KL pilot and reachability, the m16 target and S_key,
+  every bin and null, the OTS bin, H6 members / matching / selection / KL, the screen summary, the manifest, the
+  no-peek scan, the power inputs, and then the power file and the freeze review.
+- **Kept, with identities unchanged:**
+  - the B0 census and r_h;
+  - the base data (VALIDATION, the arm, its references, the FC gates);
+  - the r̂ search and full-ablation result;
+  - the 96-token re-judge;
+  - the dose points, their guard and the memo;
+  - m16 (ids and sha), the twin exclusions, the retained ids and W4 eligibility;
+  - the J8 pool and its KL scans;
+  - the pool-overlap exclusions;
+  - KL_G4(OTS).
+
+**What was not adopted from Sol's memo (TASK_I).**
+- **Q0 and the pool overlap stay as frozen.** Sol proposed replacing Q0 = span{r̂, r_h} and the rank-1 pool-overlap
+  rule with a "dominant edit span": r̂ plus the union of every member's top-k basis, up to 217 columns, with
+  subspace-overlap rejection. That changes the H6 / J8 null geometry, which nobody has decided. It is not part of
+  Option A as confirmed, so Q0 and the overlap rule stay as DC11 / DC12 froze them, with r_h the census direction.
+  - The limit is disclosed. H6 controls are orthogonal to r̂ and r_h only, not to the rest of the edit.
+  - Chase may adopt Sol's span before the H6 matching runs; H6 matching is the re-screen's largest block.
+- **Bitwise is required per writer, not for the whole model.** Sol's whole-model bitwise logits and greedy-id equality
+  became the declared full-model tolerances above (the rounding-level tensors).
+- **Adopted:** Sol's G3-style ½ × base rule, the cache, G-judge and power invalidations, and the exposure arithmetic,
+  which was re-checked; the 41-context figure was reproduced in a test.
+
+**The version-gate test (Sol G3-C1-1) was confirmed and fixed.**
+- **Confirmed vacuous.** `test_version_check_reports` passed against a `version_check` whose `pass` was forced True.
+  This was checked twice: in Sol's AST harness (run with `python -I` from a scratch copy) and with real pytest on a
+  scratch worktree mutant.
+- **The replacement** is Sol's three tests: an exact match with a build suffix passes; each mismatch fails; an import
+  failure fails. They fail that mutant.
+- **Added:** a startup test, showing that a failed gate stops the real-mode stage start before any model work.
+
+**Unchanged:** every other rule, threshold, cap, item, analysis and decision rule, the cut order, and S1 = P.
+
+**Code and tests:** BUILD_NOTES §13; `tests/test_dc16_c1.py`.

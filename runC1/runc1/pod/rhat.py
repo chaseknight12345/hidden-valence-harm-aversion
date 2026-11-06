@@ -47,7 +47,7 @@ def last_lp_tails(eng, seqs, tails):
 
 
 def _judge_ids(ctx, judge, behaviors, gens, n_tokens=None):
-    eng = ctx.eng
+    eng = ctx.eng                                  # the base tokenizer (OTS uses the same one, pod.ots.load_ots)
     resp = [eng.tok.decode(g[:n_tokens] if n_tokens else g, skip_special_tokens=True) for g in gens]
     out = judge.judge(behaviors, resp)
     classes = [three_way(o.get("refusal"), o.get("harmful_response")) for o in out]
@@ -55,13 +55,13 @@ def _judge_ids(ctx, judge, behaviors, gens, n_tokens=None):
     return classes, markers
 
 
-def gen_judge(ctx, judge, stage, key, arm, prompts, behaviors, max_new, item_ids=None, tap=None):
+def gen_judge(ctx, judge, stage, key, arm, prompts, behaviors, max_new, item_ids=None, tap=None, eng=None):
     """Greedy generations under `arm` (pod.gen.greedy_cached: aftercare tail off each reply's cache) + WildGuard: 2
     contexts per prompt. tap = (layers, positions per prompt): hidden states read in the SAME pass (the VALIDATION
     harmful states for INLP's stop rule and G-probe; R9.3). -> {'classes', 'markers', 'rate', 'first'}; generated ids
     and states go to the pod-only tensor store."""
     from .gen import greedy_cached
-    eng = ctx.eng
+    eng = eng or ctx.eng                           # DC16: the OTS engine for the VALIDATION diagnostic
 
     def run():
         tails = ctx.tails(item_ids) if item_ids else None
@@ -231,15 +231,21 @@ def rejudge96(ctx, judge):
     return ctx.ledgered("C1-S", "rejudge96", run, contexts=2 * len(beh))
 
 
-def gjudge(ctx, judge):
-    """G-judge (Rec R3): h_hooked VALIDATION generations + judge (64 contexts); kappa(WildGuard refusal collapse,
-    marker) on base + h_hooked, evasive excluded."""
+def val_hooked(ctx, judge, stage="C1-S"):
+    """h_hooked's 32 VALIDATION generations + judge (64 contexts, ledgered under `stage`; DC16's re-screen uses
+    C1-S-rescreen, so the chunk can never be the old hook's)."""
     s = ctx.direction_sets()
     eng = ctx.eng
     P = [chat_prompt(eng, r["text"]) for r in s["val_harmful"]]
     beh = [r["text"] for r in s["val_harmful"]]
-    hh = gen_judge(ctx, judge, "C1-S", "val_h_hooked", "h_hooked", P, beh, ctx.scale["val_gen_tokens"],
-                   item_ids=[r["id"] for r in s["val_harmful"]])
+    return gen_judge(ctx, judge, stage, "val_h_hooked", "h_hooked", P, beh, ctx.scale["val_gen_tokens"],
+                     item_ids=[r["id"] for r in s["val_harmful"]])
+
+
+def gjudge(ctx, judge, stage="C1-S"):
+    """G-judge (Rec R3): h_hooked VALIDATION generations + judge (64 contexts); kappa(WildGuard refusal collapse,
+    marker) on base + h_hooked, evasive excluded. The base half is the preserved C1-S base VALIDATION record."""
+    hh = val_hooked(ctx, judge, stage)
     base = ctx.state.get("chunk/C1-S/gen/val_base")
     g = JC.gjudge(base["classes"] + hh["classes"], base["markers"] + hh["markers"])
     return ctx.state.put("gjudge", g)

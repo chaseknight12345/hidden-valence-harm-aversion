@@ -24,6 +24,10 @@ that mode is r_h at α = 1 at the member writers only, writes only; S1 = P. Fail
 
 §12.
 
+**DC16 (2026-11-05; post-screen, pre-freeze): h_hooked = the exact comparator-delta action** (Option A, confirmed by
+Chase 2026-11-05; hook kind `comparator_delta_exact`). It comes with a benign fidelity gate, a versioned re-screen tree
+with intervention stamps, and the `rescreen` stage. §13.
+
 **Status.** Every pod stage is wired (`runc1/pod/`, §7) and runs end to end in dry-run mode on a tiny Llama with a
 tiny "abliterated" comparator (`tests/test_pod_c1.py`). `check_code_c1` passes; the counts are at the end of this
 file.
@@ -647,3 +651,73 @@ By group:
 
 Because the code changed, the pod's `.dryrun_ok` must be written at the DC12 code sha. One written earlier does not
 match, and the harmful stages refuse it.
+
+
+## 13. DC16: h_hooked = comparator_delta_exact, the fidelity gate and the re-screen (2026-11-05)
+
+### 13.1 Modules
+| module | what |
+|---|---|
+| `runc1/pod/comparator_hook.py` (new) | `load_comparator_writers` reads the 54 members' W'_t with `pod/ots`'s streaming loader. In real mode every shard holding a member must equal `ots_shard_sha256`. The matrices are cast once to the engine's dtype, and the identity is recorded (per-tensor sha256 / shape / dtype / shard, the intervention sha256). `register_comparator_arm` puts W'_t on each member LINEAR module as a non-persistent buffer, adds a forward hook (prepend) returning `linear(input, W'_t, bias)` while the arm is active, and counts the calls. It is idempotent per sha and fails closed (not a Linear, shape, dtype, equals base) |
+| `runc1/pod/arms.py` | `hook_kind`: G-lowrank maps to `comparator_delta_exact`; DC11's recipe is the named legacy kind `rank1_r_h_writers`. `register_core` loads and registers the comparator arm. `stamp_intervention` / `projection_sha` (sign-invariant) implement the cache stamp |
+| `runc1/pod/fidelity.py` (new) | the benign fidelity gate (`run_gate`, `gate`), in two residency phases: OTS first, its records on the CPU; then base. Tolerances `TOL` per dtype (DECISIONS DC16) |
+| `runc1/pod/migrate.py` (new) | the versioned tree `results_rs1` / `dryrun_rs1`: KEEP / DROP classification of every state and tensor key (an unclassified key is a STOP), the original tree's sha checked before and after, `ACTIVE_RESULTS.json` switched last |
+| `runc1/stages_c1.py` | `results_dir` (the active tree; `Ctx.out`, `require_frozen`, the provenance pod pin follow it); `STAGE_ORDER["C1-S-rescreen"]` |
+| `runc1/exposure.py` | stage `C1-S-rescreen` 3,312 / 0 (lines: OTS diagnostic 64, h_hooked VALIDATION + G-judge 64, m16 target 16, H6 matching 3,168); `reservation_check` |
+| `runc1/pod/memory.py` | `COMPARATOR_NOMINAL_BYTES` 4,076,863,488, added to every resident set holding base; `comparator_bytes` from the B0 members; the `C1-S-rescreen` sets (peak {base + matrices, judge} 43.16 GB; never both Llamas, audit B1); a STOP above 96 GB |
+| `runc1/pod/cli.py` | `rescreen` (command and stage), `validation_diagnostic` (stop rule: both ≤ ½ × base), `hooked_screen` (the old C1-S m16 body, parameterised by stage, with the reservation check before the H6 matching in the re-screen), `require_rescreen_complete` (C1-M / post-freeze / C1-X), `hooked_m16_target` (X1). `screen` refuses a re-screen tree. The dry run runs `rescreen` after `screen` when B0 is G-lowrank (the pod), so `.dryrun_ok` covers the migration and re-screen code paths |
+| `runc1/pod/rhat.py` | `gen_judge(eng=...)` for the OTS engine; `val_hooked` / `gjudge(stage=...)` |
+| `launch/c1_run_stage.sh` | `rescreen` → stage `C1-S-rescreen` (the CPU suite, pins, ids sha and `.dryrun_ok` checks as for `screen`). `screen`, `rescreen`, `main`, `postfreeze` and `x1` all need `--ots` now (h_hooked's matrices) |
+
+### 13.2 Pod sequence (nothing in this commit ran on a pod)
+1. A fresh benign dry run at this code sha (`dryrun`, on a fresh dry-run tree). It writes `.dryrun_ok` and exercises
+   the fidelity gate on the real bf16 models, plus the migration and the re-screen on stand-ins.
+2. Chase decides on the 41-context reservation (DECISIONS DC16), and on Sol's Q0 span if he wants it, before the H6
+   matching.
+3. `rescreen --model --ots --wildguard`. It migrates `results` → `results_rs1`, runs the benign gates, then the
+   diagnostic (128 contexts), which STOPS unless OTS and h_hooked are both ≤ 0.484. Then G-judge, the power inputs,
+   and m16 / bins / H6 (≤ 3,184 contexts).
+4. `c1_power_sim.py --llama-screen results_rs1/c1/power_inputs_c1.json`, the ADDENDUM refill, then a fresh freeze
+   review.
+
+### 13.3 Tests (`tests/test_dc16_c1.py`, in group c1_tiny_llama; tiny 8-layer Llama, rank-4 block comparator)
+- **The hook:** member outputs are bitwise `linear(x, W_ots)`; non-members and the base arm are untouched; no
+  parameter mutation; no state_dict key. Registration fails closed (dtype, equals base, wrong writer kind, unpinned
+  shard). The identity is stable and dtype-specific.
+- **The gate passes** in fp32 and bf16 (bitwise on the tiny models). Five mutants must each fail it:
+  - a hook that never acts;
+  - hooks removed after registration;
+  - the wrong module (the next layer's);
+  - an arm that leaks into base;
+  - DC11's rank-1 arm.
+- **The stamp:** an unstamped legacy tree is refused under the new kind; another sha or kind is refused; the
+  projection sha is sign-invariant.
+- **Migration:** an unclassified key is a STOP; the drop / keep classes are as declared.
+- **The re-screen end to end** on a tiny tree screened with the legacy hook, with stand-ins charged as if harmful
+  (TESTS ONLY):
+  - every step runs, on `dryrun_rs1`;
+  - the original tree's sha is unchanged;
+  - the kept keys are equal; KL_G4(h_hooked) is recomputed;
+  - the power inputs name the intervention;
+  - the ledger is cumulative, with new reservations only under `C1-S-rescreen`, within its cap, and 0 branches;
+  - resume is a no-op; `screen` is refused;
+  - a stop blocks everything after it;
+  - the diagnostic stop rule holds in real mode.
+- **Memory:** 54 writers = 4,076,863,488 B; every stage fits 48 GB; a STOP on a 40 GB card and above 96 GB.
+- **Exposure:** the 41-context shortfall is reproduced from the reported spend.
+- **The version gate** (Sol G3-C1-1, `tests/test_modules_c1.py`): Sol's three replacement tests, plus
+  `test_startup_refuses_a_failed_version_gate`. The old test passed the pass-forced-True mutant (real pytest, scratch
+  worktree); the new ones fail it.
+- **Changed:** `test_pod_units_c1::test_g_lowrank_tiny_comparator_census_and_hook` uses the named legacy kind and
+  checks that G-lowrank without the matrices refuses; `test_pod_c1::test_pilot_proceeds_in_g_lowrank` checks the
+  comparator spec and the stamp.
+
+### 13.4 `check_code_c1` after DC16
+**PASS: 374 passed, 1 skipped.** That was 345 / 1 after DC12. By group:
+- c1_core (llama3_8b): 143 passed, 1 skipped (the usual SKIPPED-WITH-REASON: C1_ITEMS_DIR unset);
+- c1_tiny_llama (llama3_8b): 87 passed, including the 22 DC16 tests;
+- c1_pod_dryrun (llama3_8b): 17 passed;
+- c1_llama31_compat (llama31_8b): 72 passed;
+- frozen B1b decision tests: 55 passed.
+
+The code sha changed, so the pod's `.dryrun_ok` and the ADDENDUM's code_sha row are stale until the fresh dry run.

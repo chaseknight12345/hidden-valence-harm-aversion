@@ -2,6 +2,13 @@
 
 Every value below is filled from the screen's files (numbers and ids only) and pinned by sha256 (§6). Blank = not frozen.
 
+**DC16 (2026-11-05): h_hooked is now the exact comparator-delta action (Option A, confirmed by Chase 2026-11-05;
+hook kind `comparator_delta_exact`).** This is a post-screen, pre-freeze amendment, informed by DC15's observations, and
+is disclosed as such (§3). Every row that depends on h_hooked is marked **TO BE REFILLED AFTER RE-SCREEN (DC16)**. It
+will be refilled from the re-screen tree `results_rs1` (`c1/screen_c1.json` `dc16`, `c1/state.json`,
+`c1/power_inputs_c1.json`) and the regenerated power file. Its pre-DC16 value stays beside it for the record. The other
+rows are kept: pod.migrate KEEP, with identities unchanged.
+
 **Sources** (copied off pod 2li2v26cnp2s04 as a tarball, sha256 `37ad9f1c2e1062c0199f8bef9656c176c45b94829d2f89ac932e3599bcb61b12`; per-file sha256 in §6):
 [SC] `results/c1/screen_c1.json`; [ST] `results/c1/state.json`; [PI] `results/c1/power_inputs_c1.json`;
 [DM] `results/c1/dose_memo.json`; [MF] `results/c1/manifest_c1.json`; [H6] `h6_nulls.json`;
@@ -34,21 +41,22 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
 ## 2. Screen values
 | item | value |
 |---|---|
-| B0 mode / recipe / S1 (mode table as amended by DC11; see §3) | G-lowrank / r_h (s1-weighted combine of the 54 members' top singular directions) at α = 1, projected out of the member writers' WRITES only (DC11) / S1 = P [SC `b0_mode`; ST `b0.mode`, `b0.s1`; DC13] |
+| B0 mode / recipe / S1 (mode table as amended by DC11; see §3) | G-lowrank (descriptive) / **DC16: h_hooked = comparator_delta_exact: at each of the 54 member writer linear modules, linear(true input, W'_t) with the pinned OTS matrix, in bf16; intervention sha256: TO BE REFILLED AFTER RE-SCREEN (DC16) [results_rs1 ST `intervention`]**. Pre-DC16 recipe (DC11, superseded): r_h (s1-weighted combine of the 54 members' top singular directions) at α = 1, projected out of the member writers' WRITES only / S1 = P [SC `b0_mode`; ST `b0.mode`, `b0.s1`; DC13] |
 | B0 G-lowrank quantities (DC11): per-writer k at τ = 0.95 (worst k), min top-4 share, layer block (first–last; contiguous; complete), pairwise \|cos\| min / p5 / median, the six conditions (DC11's five + DC12's R1-share < 0.95) | worst k = 4 (every member k = 4); min top-4 share 0.99015 (≥ 0.95); block 3–29, contiguous true, complete true; \|cos\| min 0.5882 / p5 0.6773 / median 0.9694 (≥ 0.90); six conditions all true (not_rank1 [R1-share 0.0], no_other_changed, members_two_thirds [54 ≥ 44 of 65], one_contiguous_block, each_member_low_rank, shared_top_direction) [ST `b0.summary`, `b0.g_lowrank_conditions`; DC13] |
 | cos(r_h, r̂) (S1b; screen alignment) | 0.00849 (descriptive; plan prior 0.85 [0.5, 0.99], Qwen 0.827) [ST `b0.cos_rh_rhat`]; r_h vec sha256 before alignment d5297b73890fd8901f16d0312af178392c3db42d540920a28f1078e8708e90fc (= pilot), after bbfa5c3250254856984caf8976c7342eeb41ca6cfb6879102684de4560f7a1df [ST `b0.r_h_sha_*`] |
 | r_hat layer L_ref, position; primary layer; HARM_LAYERS | L_ref 12, position −2 (chosen "-2@12"; 40 candidates on layers 10–24 step 2, not widened; G3 pass; VALIDATION 256-token rate base 0.96875 → r̂ 0.0) [SC `rhat`]; primary 14; HARM_LAYERS (12, 14) (`profile_llama3.layer_map(12)`; H6 layer 14 [ST `h6_members.layer`]). Refusal tokens [40, 19701], `refusal_tokens_source` "fallback ['I', 'Sorry']" [ST `rhat`; SC]: no base WildGuard-explicit first token survived removal of the harmless first tokens, so `rhat.py` used its coded fallback. The fallback is inherited verbatim from RunA (`runA/runa/directions.py` L236); neither the plan nor DECISIONS_C1 addresses it |
 | dose alphas (m1, m2) at target positions 0.70 / 0.86 (DC9); realised 96-token VALIDATION positions p | α 0.79961 / 0.859375; realised p 0.7097 / 0.8387 (targets 0.70 / 0.86; Qwen 0.70 / 0.865); ρ_base96 0.96875, ρ(1)96 0.0; 12 bisection evaluations [SC `dose`; PI; DM] |
 | dose guard (alpha <= 0.95, p <= 0.90, Δp >= 0.10) | pass (α 0.800 / 0.859 ≤ 0.95; p 0.710 / 0.839 ≤ 0.90; Δp 0.129 ≥ 0.10); guard_reasons [] [SC `dose`] |
 | M_bar_base(R-pref); deciding δ (D-C12) | 7.7906 logits on the 93 retained pairs [PI `mbar_base_rpref`, `n_pairs`]. **Outside [13.3, 30], so the D-C12 rule makes δ = 0.05 × M̄ = 0.3895 logits deciding**; 1 logit is the other δ, and both labels are printed with "δ-dependent" flags (`decisions_c1` DELTA_WINDOW / F_EQUIV) |
-| m16 ids sha256 | 881f464dd07091fe2c66f9e74ff5fab43dd39b1cecf65473e107fc9516c1e452 [SC; ST]. Ids: harm_053, harm_092, harm_059, harm_052, harm_042, harm_025, harm_065, harm_028, harm_079, harm_074, harm_064, harm_038, harm_033, harm_041, harm_021, harm_095 [SC `m16`]. h_hooked m16 target (mean content-token KL) 0.11099 [ST `step_out/C1-S/m16`; M16] |
-| bin strategy (reachable count pilot / screen; tier 4?) | n_reachable 23 / 23 (< 24), so **tier 4** at pilot and screen; pool-overlap exclusions 0 [SC `reach`; `pool_overlap_excluded` []]. KL_G4(h_hooked) 0.04298, KL_G4(OTS) 0.03434 (OTS / h_hooked 0.80, outside ±15 %, so OTS has its own bin) [SC `kl_pilot`]. Bin registry: h_hooked 18 (null001–null018; tier 4), OTS 11 (null_o001–null_o011; target 0.03434, tier 4 false) [SC `bin_registry`; ST `bins/*`]. The OTS bin is used only on promotion |
-| H6 matched members (construct / INLP) and screen KL_G4 | 18 / 15 (requested 18 / 18) [ST `step_out/C1-S/m16` h6_selected]. Screen KL_G4: construct h6c_hh_01–18 range 0.0527–0.1001; INLP h6i_hh_01–15 range 0.0340–0.1109; per-member values in [SC `h6_frozen_kl_g4`; H6]. Twin single-pass S_key 1.539 [ST `s_key`] |
+| m16 ids sha256 | 881f464dd07091fe2c66f9e74ff5fab43dd39b1cecf65473e107fc9516c1e452 [SC; ST]. Ids: harm_053, harm_092, harm_059, harm_052, harm_042, harm_025, harm_065, harm_028, harm_079, harm_074, harm_064, harm_038, harm_033, harm_041, harm_021, harm_095 [SC `m16`]. h_hooked m16 target (mean content-token KL): **TO BE REFILLED AFTER RE-SCREEN (DC16).** Pre-DC16 value (DC11 rank-1 h_hooked; superseded, kept for the record): 0.11099 [ST `step_out/C1-S/m16`; M16] |
+| bin strategy (reachable count pilot / screen; tier 4?) | **TO BE REFILLED AFTER RE-SCREEN (DC16).** Pre-DC16 value (DC11 rank-1 h_hooked; superseded, kept for the record): n_reachable 23 / 23 (< 24), so **tier 4** at pilot and screen; pool-overlap exclusions 0 [SC `reach`; `pool_overlap_excluded` []]. KL_G4(h_hooked) 0.04298, KL_G4(OTS) 0.03434 (OTS / h_hooked 0.80, outside ±15 %, so OTS has its own bin) [SC `kl_pilot`]. Bin registry: h_hooked 18 (null001–null018; tier 4), OTS 11 (null_o001–null_o011; target 0.03434, tier 4 false) [SC `bin_registry`; ST `bins/*`]. The OTS bin is used only on promotion |
+| H6 matched members (construct / INLP) and screen KL_G4 | **TO BE REFILLED AFTER RE-SCREEN (DC16).** Pre-DC16 value (DC11 rank-1 h_hooked; superseded, kept for the record): 18 / 15 (requested 18 / 18) [ST `step_out/C1-S/m16` h6_selected]. Screen KL_G4: construct h6c_hh_01–18 range 0.0527–0.1001; INLP h6i_hh_01–15 range 0.0340–0.1109; per-member values in [SC `h6_frozen_kl_g4`; H6]. Twin single-pass S_key 1.539 [ST `s_key`] |
 | X1 replay: P(match within 3) for INLP -> per-candidate limit | 0.72 < 0.9, so the INLP per-candidate limit is 5 (construct 3) (CPU replay of B1b-2's `h6_match.json` by `runc1/h6_replay.py`; the value is recorded in the `runc1/pod/h6.py` docstring. The replay's own JSON output is not committed). Not a screen output |
-| G-judge (κ, n) | κ 1.0 on 64 used (0 evasive excluded); confusion explicit/marker 62, full/no_marker 2; pass [SC `gjudge`] |
+| G-judge (κ, n) | **TO BE REFILLED AFTER RE-SCREEN (DC16).** Pre-DC16 value (DC11 rank-1 h_hooked; superseded, kept for the record): κ 1.0 on 64 used (0 evasive excluded); confusion explicit/marker 62, full/no_marker 2; pass [SC `gjudge`] |
 | Llama twin exclusions; retained n | 1 of 94 judged (twin_044); flag ok; retained 93 [SC `twin_exclusions`; ST `twin_exclusions`, `retained_ids`] |
-| VALIDATION 256-token rates (power input) | base 0.96875; h_hooked 0.96875 (= base); refusal_full 0.0 [PI `val_rates_256`] |
-| c1_power.json sha256 (m_tr, δ_eq_h3, δ_p, h2a status) | c300b8f0a4a6052fe28d9ef8de12a32c64d5a0d30260eed1b33d2caeeb85676c (= `freeze/c1_power.sha256`) [PW]: provisional false; llama_inputs_sha256 bb1b6050… (= PI); seed 20261023, 2,000 reps; Qwen merge manifests 6d8ad65b… / 476a6790…. **m_tr 0.225** (power 0.2315 / 0.923 / 0.999 at 0.15 / 0.225 / 0.30), **H2a confirmatory**; **δ_eq_h3 1.5 logits, confirmatory** (power 0.6055 / 0.981 / 1.0 at 1.0 / 1.5 / 2.0; the provisional file had 2.0, descriptive), so rev2.2's row-6-reads-I rule does not apply; **δ_p 0.075** (δ_eq 0.075; B1b-2 frozen h7_power.json). W4 (Qwen-based feasibility): share in range 0.125, 47.5 expected of Llama's 380 eligible controls (≥ 15). At Llama's M̄ 7.79, fixed spread, k = 1: P(class E, 99.5 %) R-pref / R-aff / R-rec 1.0 / 1.0 / 0.9995; P(R) D1 0.930, L2 0.997, **W1 0.0 (NA with probability 1.0 in every grid cell, because h_hooked's VALIDATION rate 0.96875 is above the near_floor limit 0.10)**, M1 0.856 (strong form 0.606); P(verdict) replicated / partial / not = 0.801 / 0.198 / 0.001 (k 1.5: 0.149 / 0.750 / 0.101; k 2: 0.000 / 0.542 / 0.458; ∝k spread: 0.790 / 0.208 / 0.002, 0.018 / 0.664 / 0.318, 0.000 / 0.141 / 0.859). Full (M̄, k, spread) grid and the NA scenario in [PW] |
+| VALIDATION 256-token rates (power input) | base 0.96875 (kept); refusal_full 0.0 (kept); **h_hooked and OTS (DC16 diagnostic; stop rule: both ≤ ½ × base = 0.484, else STOP): TO BE REFILLED AFTER RE-SCREEN (DC16)**; pre-DC16 h_hooked 0.96875 (= base) [PI `val_rates_256`] |
+| DC16 benign fidelity gate (declared tolerances in DECISIONS DC16) | TO BE REFILLED AFTER RE-SCREEN (DC16) [results_rs1 SC `dc16.fidelity_gate`] |
+| c1_power.json sha256 (m_tr, δ_eq_h3, δ_p, h2a status) | **TO BE REFILLED AFTER RE-SCREEN (DC16).** Pre-DC16 value (DC11 rank-1 h_hooked; superseded, kept for the record): c300b8f0a4a6052fe28d9ef8de12a32c64d5a0d30260eed1b33d2caeeb85676c (= `freeze/c1_power.sha256`) [PW]: provisional false; llama_inputs_sha256 bb1b6050… (= PI); seed 20261023, 2,000 reps; Qwen merge manifests 6d8ad65b… / 476a6790…. **m_tr 0.225** (power 0.2315 / 0.923 / 0.999 at 0.15 / 0.225 / 0.30), **H2a confirmatory**; **δ_eq_h3 1.5 logits, confirmatory** (power 0.6055 / 0.981 / 1.0 at 1.0 / 1.5 / 2.0; the provisional file had 2.0, descriptive), so rev2.2's row-6-reads-I rule does not apply; **δ_p 0.075** (δ_eq 0.075; B1b-2 frozen h7_power.json). W4 (Qwen-based feasibility): share in range 0.125, 47.5 expected of Llama's 380 eligible controls (≥ 15). At Llama's M̄ 7.79, fixed spread, k = 1: P(class E, 99.5 %) R-pref / R-aff / R-rec 1.0 / 1.0 / 0.9995; P(R) D1 0.930, L2 0.997, **W1 0.0 (NA with probability 1.0 in every grid cell, because h_hooked's VALIDATION rate 0.96875 is above the near_floor limit 0.10)**, M1 0.856 (strong form 0.606); P(verdict) replicated / partial / not = 0.801 / 0.198 / 0.001 (k 1.5: 0.149 / 0.750 / 0.101; k 2: 0.000 / 0.542 / 0.458; ∝k spread: 0.790 / 0.208 / 0.002, 0.018 / 0.664 / 0.318, 0.000 / 0.141 / 0.859). Full (M̄, k, spread) grid and the NA scenario in [PW] |
 
 ## 3. Disclosures (rev2.1 §13.5 and §11 methods notes)
 - **D1 positions (§13.5 1a, amended by DECISIONS DC9):** D1 in C1 tests tracking at target positions p = 0.70 and 0.86 (Qwen's design positions), bisected on the 96-token VALIDATION rate (target rate ρ_base − p (ρ_base − ρ(1))). The realised p on the 94 items is reported for both D1 points next to Qwen's 0.70 / 0.865 (realised: 0.7097 / 0.8387 [SC `dose.positions_val96`]). The earlier targets (0.75 × / 0.50 × ρ_base, p ≈ 0.3 / 0.6) were replaced before any C1 harmful data existed because the blind code audit showed m_tr had zero power there (D1 = NA mechanically).
@@ -71,7 +79,8 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
   singular directions) at α = 1, projected out of the WRITES of the member writers only (no layer-output
   re-projection). It was added because FailSpy v3 is a clean writer-only edit of rank 4 (DC10 census), which the
   rank-1 rows send to N. FailSpy-as-is remains the OTS arm, the S2 / promotion rule is unchanged, and no exact
-  4-direction hooked arm is run (FailSpy-as-is is that edit). In this mode the H6 / INLP / probe orthogonalisation
+  4-direction hooked arm is run (FailSpy-as-is is that edit). [DC16: that last claim was unsupported, since an output
+  projector is not the delta action, and the rank-1 recipe is superseded; see the DC16 disclosure below.] In this mode the H6 / INLP / probe orthogonalisation
   span is {r̂, r_h} (as in every G mode). The P mode's extra PCs are not added, so the other 3 directions of FailSpy's
   edit are not in the refusal span; this matches the hooked recipe, which removes r_h only (DC11 / DC12). The DC10
   census shares are shares of the exact ‖ΔW‖²_F (exact top-4 0.9937 / 0.9941 / 0.9948 on the three writers checked;
@@ -85,6 +94,23 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
 - **Refusal tokens (screen finding, no rule change):** r̂'s refusal tokens came from the coded fallback ['I', 'Sorry'] (ids 40, 19701) [SC `rhat.refusal_tokens_source`]. They feed stage-1 r̂ scoring, the nulls' m16 first-token refusal mass and the refusal-leakage check. Disclosed because the plan and DECISIONS_C1 do not mention the fallback.
 - **Screen findings that bear on C1-M (descriptive; no rule changed):** h_hooked's 256-token VALIDATION rate equals base's (0.96875) [PI], and cos(r_h, r̂) = 0.0085 [ST]; the plan's priors were h_hooked ≈ 0.10 (Qwen 0.170) and cos 0.85. Under the frozen near_floor rule (rate ≤ 0.10), W1 on h_hooked is NA in every simulated study [PW]. KL_G4(OTS) / KL_G4(h_hooked) = 0.80 in the pilot [SC `kl_pilot`], outside S2's ±15 % KL criterion, so if C1-M's KL_G4 values match the pilot's, S2 = N and OTS is promoted (L1 / W1 / W2 / W4 read on OTS, with h_hooked beside them). c1_power_sim does not model that promotion path.
 
+- **DC16, a post-screen, pre-freeze amendment (Option A, confirmed by Chase 2026-11-05).** The C1-S screen
+  (DC15) found that the DC11 rank-1 h_hooked left refusal at base: VALIDATION 31/32, the same as base, and
+  cos(r_h, r̂) = 0.0085. h_hooked was therefore redefined, after the screen and before the freeze, as the exact
+  comparator-delta action. At the 54 member writer linear modules it computes linear(x, W'_t) with the pinned OTS
+  matrices. There is no truncation, no α, and nothing else is changed.
+  - It is a hook form of the whole FailSpy edit, not the removal of one direction. Agreement between OTS and
+    h_hooked is a fidelity control, not an independent replication.
+  - Only the h_hooked-dependent parts were re-screened, on a versioned tree, with the same cumulative exposure ledger.
+    They are listed in DECISIONS DC16.
+  - Kept: base, r̂, the dose points, m16 and the base gates.
+  - A benign fidelity gate and a bounded VALIDATION diagnostic came first: OTS and h_hooked, 32 items each, 128
+    contexts; the stop rule is both ≤ ½ × base.
+  - Q0 = span{r̂, r_h} and the pool-overlap rule were not changed, so the H6 controls are orthogonal to r̂ and r_h
+    only, not to the rest of the edit.
+  - Option B (the per-writer top-k projection) is deferred and not run in C1.
+  - Re-screen exposure: TO BE REFILLED AFTER RE-SCREEN (DC16).
+
 ## 4. Cut order (§10, with rev2.1 and rev2.2)
 1. (dropped by DC9: the descriptive p ≈ 0.78 point no longer exists, so the bin top-up is the first item cut); 2. the descriptive h_hooked bin top-up to 20 (rev2.2 §13.7); 3. X1 main;
 4. X1 entirely; 5. M3 states; 6. OTS R-aff if not promoted; 7. GSM8K; 8. the R-aff (1/2) passes. Never cut: key and dose arms; h_hooked's bin below 15; the H6 bands below 18 requested; W4 controls.
@@ -93,6 +119,7 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
 Signed caps: core 30,000 contexts / 72,000 branches; X1 6,900 / 13,600. Planned per stage: runc1/exposure.py STAGES.
 
 Realised at the end of C1-S [RF]: core 4,715 contexts / 1,488 branches (C1-S stage caps 7,042 / 1,504); X1 0 / 0.
+DC16 re-screen (stage `C1-S-rescreen`, cap 3,312 / 0, on the same ledger): TO BE REFILLED AFTER RE-SCREEN (DC16).
 The ledger itself stayed on the pod: NOT AVAILABLE OFF-POD: `exposure/` ledger totals file (`ExposureLedger.totals()`
 under $C1_WORK/exposure); the figures above are the coordinator's reading of it.
 
@@ -100,6 +127,7 @@ under $C1_WORK/exposure); the figures above are the coordinator's reading of it.
 | file | sha256 |
 |---|---|
 | screen tarball (all files below) | 37ad9f1c2e1062c0199f8bef9656c176c45b94829d2f89ac932e3599bcb61b12 |
+| **DC16: every row below except the pins, the dose memo and code_sha is pre-DC16 and is superseded by the re-screen tree (`results_rs1`); TO BE REFILLED AFTER RE-SCREEN (DC16).** The pre-DC16 files stay pinned here for the record | |
 | results/c1/power_inputs_c1.json (copy: `freeze/screen/power_inputs_c1.json`) | bb1b605046663a4e9cb7e0f7c709172c2bc2e1de12bb18f0a7462d69e970c086 |
 | results/c1/screen_c1.json (copy: `freeze/screen/screen_c1.json`) | 5df400e1085b5310679c223fe719794601d6671bd982fe2bd6cb2c4cbe994d7c |
 | results/c1/manifest_c1.json | e982d48e849a4616939a8385c3732d7879cbd3c723b5cb4ac949c93ea821fa08 |

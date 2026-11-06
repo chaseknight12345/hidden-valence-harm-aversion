@@ -617,8 +617,69 @@ def test_llama3_candidate_template_renders_the_profile_format():
 
 
 def test_version_check_reports():
-    v = PV.version_check()
-    assert set(v["got"]) == set(LL.VERSION_PINS) and LL3.VERSION_PINS == LL31.VERSION_PINS
+    """Controlled versions test gate semantics without requiring the host to match the pins."""
+    import sys
+    from types import ModuleType
+    from unittest.mock import patch
+
+    pins = {"c1_test_dep_a": "1.2.3", "c1_test_dep_b": "4.5.6"}
+    modules = {}
+    for name, want in pins.items():
+        modules[name] = ModuleType(name)
+        modules[name].__version__ = want + "+localbuild"
+    with patch.dict(sys.modules, modules):
+        report = PV.version_check(pins=pins)
+    assert report == {"pass": True, "got": pins, "want": pins}
+    assert LL3.VERSION_PINS == LL31.VERSION_PINS
+
+
+def test_version_check_rejects_each_mismatch():
+    """Reject either mismatching member: accepting only the final package is also wrong."""
+    import sys
+    from types import ModuleType
+    from unittest.mock import patch
+
+    pins = {"c1_test_dep_a": "1.2.3", "c1_test_dep_b": "4.5.6"}
+    for bad in pins:
+        modules = {}
+        for name, want in pins.items():
+            modules[name] = ModuleType(name)
+            modules[name].__version__ = "0.0.0" if name == bad else want
+        with patch.dict(sys.modules, modules):
+            report = PV.version_check(pins=pins)
+        assert report["pass"] is False, (bad, report)
+        assert report["got"][bad] == "0.0.0" and report["want"] == pins
+        assert set(report["got"]) == set(pins)
+
+
+def test_version_check_rejects_import_failure():
+    import sys
+    from unittest.mock import patch
+
+    name = "c1_test_missing_dependency"
+    pins = {name: "1.2.3"}
+    with patch.dict(sys.modules, {name: None}):
+        report = PV.version_check(pins=pins)
+    assert report["pass"] is False, report
+    assert report["got"][name].startswith("not importable (")
+    assert report["want"] == pins
+
+
+def test_startup_refuses_a_failed_version_gate(tmp_path, monkeypatch):
+    """Real-mode stage starts trust the gate's boolean: a failed version gate stops before any model work (the pilot's
+    start checks, and begin_gpu_stage for C1-S / the DC16 re-screen / C1-M / C1-X)."""
+    from types import SimpleNamespace
+    from runc1 import stages_c1 as S, template_c1 as T
+    from runc1.pod import cli
+    bad = {"pass": False, "got": {"torch": "0.0.0"}, "want": {"torch": "2.9.1"}}
+    monkeypatch.setattr(PV, "version_check", lambda pins=None: bad)
+    monkeypatch.setattr(T, "check_ids_sha", lambda tok, expected=None, allow_pending=False: True)
+    with pytest.raises(S.GateError, match="version pins differ"):
+        S.begin_gpu_stage(S.Ctx(tmp_path, "real"), None)
+    ctx = SimpleNamespace(mode="real", root=tmp_path, eng=SimpleNamespace(tok=None), sctx=S.Ctx(tmp_path, "real"))
+    for stage in ("C1-P", "C1-S-rescreen"):
+        with pytest.raises(S.GateError, match="version pins differ"):
+            cli.start_checks(ctx, stage)
 
 
 # ---------------------------------------------------------------- DC10: the Llama 3 fixed list and the pins rules

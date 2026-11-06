@@ -258,7 +258,7 @@ def pod_provenance(model_dir, ots_dir, work, tok, pins=None):
     official = pins.get("ids_sha256")
     if official and not str(official).startswith("PENDING") and official != sha:
         raise ProvenanceStop(f"ids sha {sha[:12]} != the official pin {official[:12]}")
-    p = Path(work) / "results" / POD_PIN
+    p = _results(work) / POD_PIN
     if p.exists():
         prev_rec = json.loads(p.read_text())
         _same_profile(prev_rec, p)
@@ -271,6 +271,11 @@ def pod_provenance(model_dir, ots_dir, work, tok, pins=None):
     return rep
 
 
+def _results(work):
+    from .stages_c1 import results_dir                     # DC16: the active (versioned) results tree
+    return results_dir(work)
+
+
 def expected_ids_sha(work, pins=None):
     """The ids sha every GPU stage after C1-P step 1 must reproduce: the official pin if it is set, else the pod pin
     (written by pod_provenance from the verified tokenizer). None -> not yet pinned. A pod pin written under another
@@ -279,7 +284,7 @@ def expected_ids_sha(work, pins=None):
     o = (pins or {}).get("ids_sha256")
     if o and not str(o).startswith("PENDING"):
         return o
-    p = Path(work) / "results" / POD_PIN
+    p = _results(work) / POD_PIN
     if not p.exists():
         return None
     rec = json.loads(p.read_text())

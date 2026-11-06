@@ -121,6 +121,9 @@ class PodCtx:
         from .memory import Residency
         dev = device or (str(eng.device) if eng is not None else "cpu")
         self.ots_dir, self.base_dir, self.wildguard = ots_dir, base_dir, wildguard
+        self.dtype = dtype
+        self.comparator_dir = ots_dir              # DC16: the pinned comparator matrices for h_hooked (pilot sets it)
+        self._cmp = None                           # [weights | None, identity] (pod.comparator_hook)
         objs = {k: v for k, v in (("base", eng), ("ots", ots_eng), ("judge", judge)) if v is not None}
         loaders = {"ots": (lambda: self._load_ots(dtype, dev, real_tokenizer)) if ots_dir else None,
                    "judge": (lambda: self._load_judge(dev)) if wildguard else None}
@@ -171,10 +174,52 @@ class PodCtx:
         from . import memory as MEM
         total = MEM.cuda_total_bytes()
         sizes = {"base": MEM.dir_bytes(self.base_dir), "ots": MEM.dir_bytes(self.ots_dir),
-                 "judge": MEM.dir_bytes(self.wildguard)}
+                 "judge": MEM.dir_bytes(self.wildguard), "comparator": MEM.comparator_bytes(self.state)}
         if total is None:
             return {"stage": stage, "cpu": True, "need_gb": round(MEM.plan(stage, sizes)[0] / 1e9, 2)}
         return MEM.preflight(stage, total, sizes)
+
+    # ---------------- the versioned results tree (DC16) ----------------
+    def reopen(self):
+        """Re-read the active results tree (after pod.migrate switched ACTIVE_RESULTS.json): out, state, tensors."""
+        self.sctx.out = S.results_dir(self.root, self.mode)
+        self.out = self.sctx.out
+        (self.out / "c1").mkdir(parents=True, exist_ok=True)
+        self.state = ResultStore(self.out / "c1" / "state.json")
+        self.profile = stamp_profile(self.state)
+        self.tensors = TensorStore(self.out / "c1" / "dirs.pt")
+        return self.out
+
+    # ---------------- DC16: the comparator matrices of h_hooked ----------------
+    def _load_comparator(self, eng):
+        from . import comparator_hook as CH
+        from .. import provenance as PV
+        if not self.comparator_dir:
+            raise CH.ComparatorStop("h_hooked (comparator_delta_exact, DC16) needs the pinned OTS checkpoint (--ots)")
+        members = (self.state.get("b0") or {}).get("members") or []
+        if not members:
+            raise CH.ComparatorStop("h_hooked (comparator_delta_exact): the B0 record has no members")
+        dt = next(eng.model.parameters()).dtype
+        real = self.mode == "real"
+        w, ident = CH.load_comparator_writers(self.comparator_dir, members, dt,
+                                              pins=PV.require_pinned() if real else None, verify=real)
+        if self._cmp is not None and self._cmp[1]["intervention_sha256"] != ident["intervention_sha256"]:
+            raise CH.ComparatorStop("the comparator matrices changed within one run")
+        self._cmp = [w, ident]
+        return self._cmp
+
+    def comparator_identity(self, eng):
+        return (self._cmp or self._load_comparator(eng))[1]
+
+    def comparator_writers(self, eng):
+        if self._cmp is None or self._cmp[0] is None:
+            self._load_comparator(eng)
+        return self._cmp[0], self._cmp[1]
+
+    def release_comparator_weights(self):
+        """The engine holds its own copies (non-persistent buffers); drop the CPU copies (~4.1 GB on Llama 3 8B)."""
+        if self._cmp is not None:
+            self._cmp[0] = None
 
     # ---------------- items ----------------
     def rows(self, name):

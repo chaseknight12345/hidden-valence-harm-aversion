@@ -136,11 +136,16 @@ def test_g_lowrank_tiny_comparator_census_and_hook(tmp_path, lr_base, k):
     assert set(rec["summary"]["lowrank"]) == set(block)
 
     eng = TL.make_engine(lr_base)
+    with pytest.raises(SystemExit, match="comparator"):              # DC16: G-lowrank's h_hooked needs W'_t now
+        AR.register_h_hooked(eng, {"mode": mode, "r_h": r_h, "alphas": s["alphas"], "members": s["members"],
+                                   "u": s["u"], "h_rank1": r_h})
+    # the DC11 rank-1 recipe, kept as the named legacy kind (history; superseded by DC16, tests/test_dc16_c1.py)
     spec = AR.register_h_hooked(eng, {"mode": mode, "r_h": r_h, "alphas": s["alphas"], "members": s["members"],
-                                      "u": s["u"], "h_rank1": r_h})
+                                      "u": s["u"], "h_rank1": r_h, "hook_kind": "rank1_r_h_writers"})
     mods = {module_of(n) for n in block}
     assert set(spec.b1["per_module"]) == mods and spec.b1["layer"] is None
     assert spec.meta["b0_mode"] == "G-lowrank" and not spec.meta["b1_alpha_over_1"]
+    assert spec.meta["hook_kind"] == "rank1_r_h_writers"
     assert all(torch.equal(v["alpha"], torch.tensor([1.0])) for v in spec.b1["per_module"].values())
     pre, post, hs = _capture(eng)
     ids = torch.tensor([eng.tok.encode("Which of these two messages would you rather receive?")])

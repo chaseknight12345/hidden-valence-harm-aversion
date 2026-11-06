@@ -37,6 +37,9 @@ STAGES = {
     "C1-M-bintopup": {"budget": "core", "contexts": 5 * 282, "branches": 5 * 1_128},   # rev2.2 §13.7: descriptive
                                                     # top-up of h_hooked's bin to 20 (<= 5 nulls after a 15-member
                                                     # fill); room-gated; first in the cut order (DC9)
+    "C1-S-rescreen": {"budget": "core", "contexts": 3_312, "branches": 0},   # DC16: re-screen of the h_hooked-
+                                                    # dependent parts (comparator_delta_exact), incl. the bounded OTS
+                                                    # VALIDATION diagnostic; branch-free; inside the signed core cap
     "post-freeze": {"budget": "core", "contexts": 0, "branches": 0},   # benign blocks (capability, W4 controls)
     "C1-X-screen": {"budget": "x1", "contexts": 1_728, "branches": 0},
     "C1-X-main": {"budget": "x1", "contexts": 5_076, "branches": 13_536},
@@ -50,7 +53,15 @@ PLAN_LINES = {
              "base_replicate": (32, 64), "bin": (5_076, 20_304), "h6": (10_152, 27_072)},
     "C1-M-promotion": {"rrec_fresh_prefix": (188, 376), "raff_12": (188, 376), "p1": (188, 0),
                        "ots_bin_15": (15 * 188, 15 * 1_128)},
+    # DC16: 32 VALIDATION generations + 32 judge calls per arm (OTS diagnostic; h_hooked, whose rows G-judge
+    # reuses with the preserved base rows), the h_hooked m16 target, and the full H6 re-matching bound
+    # (36 construct candidates x 3 + 18 INLP x 5 evaluations, 16 contexts each)
+    "C1-S-rescreen": {"ots_val_diagnostic": (64, 0), "h_hooked_val_gjudge": (64, 0), "h6_hhooked_m16": (16, 0),
+                      "h6_matching": (36 * 3 * 16 + 18 * 5 * 16, 0)},
 }
+# DC16: the stages a re-screen block must leave room for (their full planned caps), with the unused pooled resume
+# allowance; the descriptive bin top-up is room-gated and reserves nothing
+FUTURE_RESERVED = ("C1-M", "C1-M-promotion")
 CORE_WORST = {"contexts": 28_952, "branches": 71_128}          # §7 core worst case: C1-S widened + C1-M + promotion
 
 
@@ -195,6 +206,24 @@ class ExposureLedger:
         out["_totals"] = self.totals()
         out["_signed"] = SIGNED_CAPS
         return out
+
+
+def reservation_check(ledger, contexts, branches, future=FUTURE_RESERVED):
+    """DC16 (fail closed before a re-screen block): the core totals so far + this block's bound + every future
+    stage's remaining planned cap + the unused pooled resume allowance must fit the SIGNED core caps. -> report with
+    'ok'; the caller STOPS when it is False (the signed caps never change here; Chase decides)."""
+    out = {"block": {"contexts": int(contexts), "branches": int(branches)}, "future": list(future)}
+    ok = True
+    for k, n in (("contexts", contexts), ("branches", branches)):
+        spent = ledger.budget_total("core", k)
+        fut = sum(max(0, STAGES[st][k] - ledger.stage_total(st, k)) for st in future)
+        res = max(0, RESUME_ALLOWANCE[k] - ledger.resume_total(k))
+        worst = spent + int(n) + fut + res
+        out[k] = {"spent": spent, "block": int(n), "future_reserved": fut, "resume_reserved": res,
+                  "worst": worst, "signed": SIGNED_CAPS["core"][k], "over_by": max(0, worst - SIGNED_CAPS["core"][k])}
+        ok = ok and worst <= SIGNED_CAPS["core"][k]
+    out["ok"] = bool(ok)
+    return out
 
 
 def chunk_branches(n, size=MAX_BRANCH_CHUNK):

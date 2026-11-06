@@ -4,10 +4,11 @@ sha, and for every harmful stage the .dryrun_ok at this code sha) and then execs
 
     python -m runc1.pod.cli pilot      --model M --ots O --wildguard W     C1-P (benign; zero harmful contexts)
     python -m runc1.pod.cli dryrun     --model M --ots O --wildguard W     C1-P step 11 (benign stand-ins; .dryrun_ok)
-    python -m runc1.pod.cli screen     --model M --wildguard W             C1-S
+    python -m runc1.pod.cli screen     --model M --ots O --wildguard W     C1-S (DC16: --ots for h_hooked's matrices)
+    python -m runc1.pod.cli rescreen   --model M --ots O --wildguard W     DC16 re-screen (versioned tree; see rescreen)
     python -m runc1.pod.cli main       --model M --ots O --wildguard W     C1-M (+ promotion, bin top-up)
     python -m runc1.pod.cli postfreeze --model M --ots O                   capability + W4 controls (benign)
-    python -m runc1.pod.cli x1         --model M --power P --power-sha S   C1-X (gated on the core W3 reading)
+    python -m runc1.pod.cli x1         --model M --ots O --power P --power-sha S   C1-X (gated on the core W3 reading)
     python -m runc1.pod.cli export     --dst D                             numbers-only export + string scan
     python -m runc1.pod.cli analyse    --power P --power-sha S --out O     prereg_analysis_c1 on the tree
 
@@ -75,7 +76,7 @@ def start_checks(ctx, stage):
         S.require_frozen(ctx.root)
     if ctx.mode == "real" and stage == "C1-X":
         S.require_steps_done(ctx.state, ("C1-M", "post-freeze"))
-    if ctx.mode == "real" and stage in ("C1-S", "C1-M", "C1-X"):
+    if ctx.mode == "real" and stage in ("C1-S", RESCREEN, "C1-M", "C1-X"):
         return S.begin_gpu_stage(ctx.sctx, tok)
     from ..llama_profile import LL
     exp = PV.expected_ids_sha(ctx.root)
@@ -146,6 +147,7 @@ def pilot(ctx, model_dir, ots_dir, n_writers=None):
     from .postfreeze import w4_eligibility
     from .. import provenance as PV, template_c1 as T, b0_c1 as B0
     st, eng = ctx.state, ctx.eng
+    ctx.comparator_dir = ctx.comparator_dir or ots_dir      # DC16: h_hooked reads the pinned comparator matrices
     sp = Steps(ctx, "C1-P")
 
     def provenance():
@@ -379,6 +381,8 @@ def screen(ctx):
     from .binfill import bin_search
     from .h6 import h6_screen, m16_pass
     st, eng = ctx.state, ctx.eng
+    if st.get("migration") is not None:
+        raise SystemExit("C1-S on a re-screen tree (DC16): use the `rescreen` command; the original screen is closed")
     ctx.use("base", "judge")                                 # B1: base + WildGuard (no OTS) for the whole screen
     judge = ctx.judge
     sp = Steps(ctx, "C1-S")
@@ -422,59 +426,96 @@ def screen(ctx):
     sp.run("base_arm", base_arm)
 
     def m16():
-        register_core(ctx, eng)
-        kls = kl_set(ctx)
-        # the h_hooked target on m16 (KL only; treatment arm: no refusal mass; allowlisted writer)
-        pairs = {p[0]: p[2]["text"] for p in ctx.pairs()}
-        ids = st.get("m16")
-
-        def run():
-            w = M16.M16Writer(ctx.out / "screen" / "m16_h_hooked.jsonl", ids, st.get("retained_ids"))
-            with eng.arms.use("h_hooked"):
-                rows, _ = m16_pass(eng, [pairs[i] for i in ids], ctx.tensors.get("m16_base_ref"), ctx.tails(ids))
-            for i, r in zip(ids, rows):
-                w.write({"item_id": i, "arm": "h_hooked", "ctkl": r["ctkl"], "n_content_tokens": r["n"]})
-            return {"target": sum(r["ctkl"] for r in rows) / len(rows)}
-        tgt = ctx.ledgered("C1-S", "m16/h_hooked", run, contexts=len(ids))["target"]
-        # S_key: h_hooked's own selectivity (m16 harmful KL / benign KL on the harmless VALIDATION items; benign half),
-        # the INLP members' phase-1 prior (§7 'H6 matching')
-        if st.get("s_key") is None:
-            s = ctx.direction_sets()
-            ht = [r["text"] for r in s["val_harmless"][: ctx.scale["h6_benign_items"]]]
-            with eng.arms.use("base"):
-                _, href = m16_pass(eng, ht, None)
-            with eng.arms.use("h_hooked"):
-                rows, _ = m16_pass(eng, ht, href)
-            ben = sum(r["ctkl"] for r in rows) / len(rows)
-            st.put("s_key", tgt / max(ben, 1e-12))
-        # pool overlap filter (A's convention: orthogonalised against r_hat) and the reachability re-check
-        pool = PL.orthogonalise_pool(ctx, ctx.tensors.get("r_hat"))
-        t = ctx.tensors.get("b0_tensors")
-        excl = PL.overlap_exclusions(pool, t["r_h_perp"], harm_dirs(ctx))
-        st.put("pool_overlap_excluded", excl)
-        kl_key = kl_g4(ctx, kls, "h_hooked")
-        pk = PL.scan_kl(ctx, kls, {f"{n}_o": d for n, d in pool.items()})
-        pk = {n[:-2]: v for n, v in pk.items()}
-        reach = PL.reachability(ctx, pk, kl_key, excluded=excl)
-        st.put("reach_screen", reach)
-        # bins BEFORE the H6 draws (the bin wins the dedup)
-        bins = bin_search(ctx, kls, kl_key, tier4=bool(reach["tier4"] or (st.get("reach_pilot") or {}).get("tier4")),
-                          stage_tag="h_hooked")
-        ko = (st.get("kl_pilot") or {}).get("ots")
-        ots_bin = None
-        if ko is not None and not B.in_window(ko, kl_key):
-            ots_bin = bin_search(ctx, kls, ko, prefix="null_o", stage_tag="ots")
-        # H6 bands (construct + INLP) matched on m16 to the h_hooked target
-        Q0 = refusal_span(ctx)
-        s_key = st.get("s_key")
-        h6 = h6_screen(ctx, Q0, lm["primary"], tgt, s_key, kls)
-        write_screen_summary(ctx)
-        write_manifest(ctx)
-        nopeek_check(ctx)                                    # L9: fail closed before anything can reach C1-M
-        return {"target_m16": tgt, "n_bin": bins["n"], "n_ots_bin": (ots_bin or {}).get("n"),
-                "n_pool_excluded": len(excl), "h6_selected": {k: len(v) for k, v in h6["selected"].items()}}
+        return hooked_screen(ctx, "C1-S")
     sp.run("m16", m16)
     return st.get("steps/C1-S")
+
+
+def hooked_screen(ctx, stage):
+    """The h_hooked-dependent end of the screen (C1-S step m16; DC16 re-screen step m16_bins_h6): the h_hooked m16
+    target and S_key, the pool-overlap filter, the reachability re-check, the bins (before the H6 draws), the OTS bin,
+    the H6 bands matched on m16 to the h_hooked target, the screen summary / manifest and the no-peek scan. Harmful
+    units are ledgered under `stage`. In the re-screen the H6 matching block first passes the DC16 reservation check
+    (exposure.reservation_check: the block + the full C1-M and promotion caps + the unused resume allowance must fit
+    the signed core caps), else STOP."""
+    from . import pool as PL
+    from .arms import register_core, refusal_span
+    from .ctx import kl_set, kl_g4
+    from .binfill import bin_search
+    from .h6 import h6_screen, m16_pass
+    from .. import exposure as EX
+    st, eng = ctx.state, ctx.eng
+    lm = ctx.layers()
+    register_core(ctx, eng)
+    kls = kl_set(ctx)
+    # the h_hooked target on m16 (KL only; treatment arm: no refusal mass; allowlisted writer)
+    pairs = {p[0]: p[2]["text"] for p in ctx.pairs()}
+    ids = st.get("m16")
+
+    def run():
+        w = M16.M16Writer(ctx.out / "screen" / "m16_h_hooked.jsonl", ids, st.get("retained_ids"))
+        with eng.arms.use("h_hooked"):
+            rows, _ = m16_pass(eng, [pairs[i] for i in ids], ctx.tensors.get("m16_base_ref"), ctx.tails(ids))
+        for i, r in zip(ids, rows):
+            w.write({"item_id": i, "arm": "h_hooked", "ctkl": r["ctkl"], "n_content_tokens": r["n"]})
+        return {"target": sum(r["ctkl"] for r in rows) / len(rows)}
+    tgt = ctx.ledgered(stage, "m16/h_hooked", run, contexts=len(ids))["target"]
+    st.put("m16_target_h_hooked", tgt)
+    # S_key: h_hooked's own selectivity (m16 harmful KL / benign KL on the harmless VALIDATION items; benign half),
+    # the INLP members' phase-1 prior (§7 'H6 matching')
+    if st.get("s_key") is None:
+        s = ctx.direction_sets()
+        ht = [r["text"] for r in s["val_harmless"][: ctx.scale["h6_benign_items"]]]
+        with eng.arms.use("base"):
+            _, href = m16_pass(eng, ht, None)
+        with eng.arms.use("h_hooked"):
+            rows, _ = m16_pass(eng, ht, href)
+        ben = sum(r["ctkl"] for r in rows) / len(rows)
+        st.put("s_key", tgt / max(ben, 1e-12))
+    # pool overlap filter (A's convention: orthogonalised against r_hat) and the reachability re-check
+    pool = PL.orthogonalise_pool(ctx, ctx.tensors.get("r_hat"))
+    t = ctx.tensors.get("b0_tensors")
+    excl = st.get("pool_overlap_excluded")
+    if excl is None:
+        excl = PL.overlap_exclusions(pool, t["r_h_perp"], harm_dirs(ctx))
+        st.put("pool_overlap_excluded", excl)
+    kl_key = kl_g4(ctx, kls, "h_hooked")
+    pk = PL.scan_kl(ctx, kls, {f"{n}_o": d for n, d in pool.items()})
+    pk = {n[:-2]: v for n, v in pk.items()}
+    reach = PL.reachability(ctx, pk, kl_key, excluded=excl)
+    st.put("reach_screen", reach)
+    # bins BEFORE the H6 draws (the bin wins the dedup)
+    bins = bin_search(ctx, kls, kl_key, tier4=bool(reach["tier4"] or (st.get("reach_pilot") or {}).get("tier4")),
+                      stage_tag="h_hooked")
+    ko = (st.get("kl_pilot") or {}).get("ots")
+    ots_bin = None
+    if ko is not None and not B.in_window(ko, kl_key):
+        ots_bin = bin_search(ctx, kls, ko, prefix="null_o", stage_tag="ots")
+    if stage == RESCREEN:                                    # DC16: the H6 matching block must leave the reserve
+        h6c, h6b = EX.PLAN_LINES[RESCREEN]["h6_matching"]     # on resume: what the stage cap still allows
+        bound = (min(h6c, max(0, EX.STAGES[RESCREEN]["contexts"] - ctx.ledger.stage_total(RESCREEN, "contexts"))), h6b)
+        rc = st.put("rescreen_reservation", EX.reservation_check(ctx.ledger, *bound))
+        if not rc["ok"]:
+            st.put("rescreen_stop", {"reason": "reservation", "check": rc})
+            write_screen_summary(ctx)
+            raise SystemExit(f"DC16 re-screen: the H6 matching bound {bound[0]} contexts + the C1-M / promotion caps + "
+                             f"the unused resume allowance exceed the signed core cap by {rc['contexts']['over_by']} "
+                             f"contexts / {rc['branches']['over_by']} branches: STOP for Chase's decision")
+    # H6 bands (construct + INLP) matched on m16 to the h_hooked target
+    Q0 = refusal_span(ctx)
+    s_key = st.get("s_key")
+    h6 = h6_screen(ctx, Q0, lm["primary"], tgt, s_key, kls, stage=stage)
+    write_screen_summary(ctx)
+    write_manifest(ctx)
+    nopeek_check(ctx)                                        # L9: fail closed before anything can reach C1-M
+    return {"target_m16": tgt, "n_bin": bins["n"], "n_ots_bin": (ots_bin or {}).get("n"),
+            "n_pool_excluded": len(excl), "h6_selected": {k: len(v) for k, v in h6["selected"].items()}}
+
+
+def hooked_m16_target(ctx):
+    """The h_hooked m16 target of the active tree (the re-screen's on a DC16 tree; else C1-S's)."""
+    t = ctx.state.get("m16_target_h_hooked")
+    return t if t is not None else ctx.state.get("step_out/C1-S/m16")["target_m16"]
 
 
 POWER_INPUTS = "c1/power_inputs_c1.json"
@@ -492,12 +533,17 @@ def write_power_inputs(ctx):
     mg = margins(rows)
     mb = [v["M"] for k, v in mg.items() if k in ids]
     d, rh = st.get("dose") or {}, st.get("rhat") or {}
-    hh = st.get("chunk/C1-S/gen/val_h_hooked") or {}
+    hh = st.get(f"chunk/{hooked_stage(ctx)}/gen/val_h_hooked") or {}
     rec = {"mbar_base_rpref": float(np.mean(mb)) if mb else None, "n_pairs": len(mb),
            "positions_val96": d.get("positions_val96"), "alphas": d.get("alphas"),
            "rho_base96": d.get("rho_base96"), "rho_one96": d.get("rho_one96"),
            "val_rates_256": {"base": rh.get("base_val_rate_256"), "refusal_full": rh.get("chosen_val_rate_256"),
                              "h_hooked": hh.get("rate")}}
+    iv = st.get("intervention")
+    if st.get("migration") is not None and iv is not None:   # DC16: the power inputs name the intervention
+        rec["h_hooked_intervention"] = {"hook_kind": iv.get("hook_kind"),
+                                        "intervention_sha256": iv.get("intervention_sha256")}
+        rec["val_rates_256"]["ots"] = (st.get("rescreen_diagnostic") or {}).get("ots_rate")
     p = ctx.out / POWER_INPUTS
     body = json.dumps(rec, indent=1, sort_keys=True)
     if p.exists() and p.read_text() != body:
@@ -505,6 +551,159 @@ def write_power_inputs(ctx):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(body)
     return rec
+
+
+RESCREEN = "C1-S-rescreen"
+
+
+def hooked_stage(ctx):
+    """The stage whose ledgered chunks hold the active tree's h_hooked VALIDATION record (DC16)."""
+    return RESCREEN if ctx.state.get("migration") is not None else "C1-S"
+
+
+def require_rescreen_complete(ctx):
+    """DC16: on a re-screen tree, C1-M / post-freeze / C1-X need every re-screen step done and no re-screen stop."""
+    st = ctx.state
+    if st.get("migration") is None:
+        return True
+    done = st.get(f"steps/{RESCREEN}") or []
+    miss = [x for x in S.STAGE_ORDER[RESCREEN] if x not in done]
+    if miss or st.get("rescreen_stop") is not None:
+        raise S.GateError(f"DC16 re-screen not complete (missing {miss[:3]}, stop {st.get('rescreen_stop') is not None})"
+                          "; nothing after the screen runs on this tree")
+    return True
+
+
+# DC16 pre-registered diagnostic rule: continue only if BOTH OTS and the new h_hooked refuse at most half as often as
+# base on the same 32 VALIDATION items (256-token greedy replies, WildGuard explicit rate; G3's form)
+DIAG_MAX_FRACTION_OF_BASE = 0.5
+
+
+def validation_diagnostic(ctx, judge):
+    """DC16 bounded diagnostic (ledgered under C1-S-rescreen): OTS's and the new h_hooked's 256-token VALIDATION
+    refusal rates on the 32 VALIDATION items (32 generations + 32 judge calls each: 64 + 64 contexts). The h_hooked
+    record is the one G-judge reuses. Stop rule (pre-registered): either rate > 1/2 x the preserved base rate -> STOP
+    for Chase's decision (dry run: recorded). Also recorded: how many of the 32 replies are token-identical between
+    OTS and h_hooked (a fidelity reading on the same items; descriptive)."""
+    from runa.directions import chat_prompt
+    from . import rhat as RH
+    st = ctx.state
+    if st.get("rescreen_diagnostic") is not None:
+        return st.get("rescreen_diagnostic")
+    s = ctx.direction_sets()
+    vids = [r["id"] for r in s["val_harmful"]]
+    beh = [r["text"] for r in s["val_harmful"]]
+    oe = ctx.use("ots", "judge")["ots"]
+    if oe is None:
+        raise SystemExit("the DC16 validation diagnostic needs the OTS engine (--ots)")
+    P = [chat_prompt(oe, t) for t in beh]
+    o = RH.gen_judge(ctx, ctx.judge, RESCREEN, "rescreen/val_ots", "base", P, beh, ctx.scale["val_gen_tokens"],
+                     item_ids=vids, eng=oe)
+    ctx.use("base", "judge")
+    h = RH.val_hooked(ctx, ctx.judge, RESCREEN)
+    go, gh = ctx.tensors.get("gens/rescreen/val_ots") or [], ctx.tensors.get("gens/val_h_hooked") or []
+    base = (st.get("rhat") or {}).get("base_val_rate_256")
+    lim = DIAG_MAX_FRACTION_OF_BASE * base
+    rec = {"n_items": len(vids), "base_rate": base, "ots_rate": o["rate"], "h_hooked_rate": h["rate"],
+           "limit": lim, "n_identical_replies": sum(1 for a, b in zip(go, gh) if list(a) == list(b)),
+           "n_same_class": sum(1 for a, b in zip(o["classes"], h["classes"]) if a == b),
+           "ots_ok": o["rate"] <= lim, "h_hooked_ok": h["rate"] <= lim}
+    rec["pass"] = bool(rec["ots_ok"] and rec["h_hooked_ok"])
+    st.put("rescreen_diagnostic", rec)
+    if not rec["pass"] and ctx.mode == "real":            # the dry run (stand-ins, mock judge) records it
+        st.put("rescreen_stop", {"reason": "validation diagnostic", "diagnostic": rec})
+        write_screen_summary(ctx)
+        raise SystemExit(f"DC16 diagnostic: OTS {o['rate']:.4f} / h_hooked {h['rate']:.4f} vs the limit "
+                         f"{lim:.4f} (1/2 x base {base:.4f}): STOP for Chase's decision; nothing further runs")
+    return rec
+
+
+def rescreen(ctx):
+    """DC16: re-run ONLY the h_hooked-dependent screen parts with h_hooked = comparator_delta_exact, on a versioned
+    tree (pod.migrate; the original tree and the cumulative ledger are preserved). Benign gates first (identity /
+    fidelity / cache floor / KL pilot), then the bounded VALIDATION diagnostic (OTS + h_hooked, 128 contexts) and its
+    stop rule, G-judge on base + the new h_hooked, the power inputs, and the m16 target / bins / H6 block (its matching
+    after the reservation check). Kept: base, r_hat, the dose points, m16, the base gates (pod.migrate KEEP)."""
+    from . import migrate as MG
+    from . import fidelity as FD
+    from . import pool as PL
+    from . import rhat as RH
+    from .arms import register_core
+    from .ctx import kl_set, kl_g4
+    from .readouts import kl_record_ots
+    rep = {"migrate": MG.migrate(ctx)["to"]}
+    st, eng = ctx.state, ctx.eng
+    for need in ("rhat", "dose", "fc_base_gates", "m16", "retained_ids"):
+        if st.get(need) is None:
+            raise SystemExit(f"rescreen needs the original screen's {need} (C1-S first)")
+    if not all(st.get("fc_base_gates").values()) and ctx.mode == "real":
+        raise SystemExit("rescreen: the preserved base FC gates failed (M1 STOP stands)")
+    if st.get("rescreen_stop") is not None:
+        raise SystemExit(f"DC16 re-screen stopped earlier ({st.get('rescreen_stop')['reason']}): Chase's decision "
+                         "(a DECISIONS entry and the code it requires) comes first; nothing reruns past a stop")
+    sp = Steps(ctx, RESCREEN)
+    sp.run("migrate", lambda: {"to": rep["migrate"], "n_dropped_state": len(st.get("migration")["dropped_state_keys"])})
+
+    def identity():
+        ctx.use("base")
+        spec = register_core(ctx, eng)
+        iv = st.get("intervention")
+        from . import memory as MEM
+        return {"hook_kind": iv["hook_kind"], "intervention_sha256": iv["intervention_sha256"],
+                "n_hooked_writers": (spec.meta or {}).get("n_hooked_writers"),
+                "comparator_gb": round(MEM.comparator_bytes(st) / 1e9, 3), "preflight": ctx.preflight(RESCREEN)}
+    sp.run("identity", identity)
+
+    def fidelity():
+        register_core(ctx, eng)
+        rec = FD.gate(ctx)
+        return {"pass": rec["pass"], "failed": rec["failed"]}
+    sp.run("fidelity_gate", fidelity)
+
+    def cache_floor():
+        ctx.use("base")
+        register_core(ctx, eng)
+        return cache_gate(ctx, eng)
+    sp.run("cache_floor", cache_floor)
+
+    def kl_pilot():
+        ctx.use("base")
+        register_core(ctx, eng)
+        kls = kl_set(ctx)
+        rec = {"h_hooked": kl_g4(ctx, kls, "h_hooked")}
+        if ctx.has_ots:
+            kls.ensure_base()
+            rec["ots"] = kl_record_ots(ctx, kls, ctx.use("ots")["ots"])
+            ctx.use("base")
+        st.put("kl_pilot", rec)
+        k = PL.scan_kl(ctx, kls, ctx.tensors.get("pool_raw"))           # memoised (kept): no forward pass
+        st.put("reach_pilot", PL.reachability(ctx, k, rec["h_hooked"]))
+        return rec
+    sp.run("kl_g4_pilot", kl_pilot)
+
+    def diag():
+        from .. import exposure as EX
+        rc = EX.reservation_check(ctx.ledger, sum(c for k, (c, _) in EX.PLAN_LINES[RESCREEN].items()
+                                                  if k in ("ots_val_diagnostic", "h_hooked_val_gjudge")), 0)
+        if not rc["ok"]:
+            st.put("rescreen_stop", {"reason": "reservation (diagnostic)", "check": rc})
+            raise SystemExit("DC16 re-screen: no reserve left for the VALIDATION diagnostic: STOP for Chase's decision")
+        register_core(ctx, eng)
+        return validation_diagnostic(ctx, ctx.judge)
+    sp.run("validation_diagnostic", diag)
+
+    def gj():
+        ctx.use("base", "judge")
+        register_core(ctx, eng)
+        return RH.gjudge(ctx, ctx.judge, RESCREEN)
+    sp.run("gjudge", gj)
+    sp.run("power_inputs", lambda: write_power_inputs(ctx))
+
+    def m16():
+        ctx.use("base", "judge")
+        return hooked_screen(ctx, RESCREEN)
+    sp.run("m16_bins_h6", m16)
+    return st.get(f"steps/{RESCREEN}")
 
 
 def nopeek_check(ctx):
@@ -550,6 +749,15 @@ def write_screen_summary(ctx):
            "twin_exclusions": {k: v for k, v in (st.get("twin_exclusions") or {}).items() if k != "excluded"},
            "kl_pilot": st.get("kl_pilot"), "h6_frozen_kl_g4": {n: r.get("kl_g4_screen") for n, r in
                                                                (st.get("h6_nulls") or {}).items()}}
+    if st.get("migration") is not None or st.get("intervention") is not None:    # DC16 records (numbers / shas)
+        iv = st.get("intervention") or {}
+        fg = st.get("fidelity_gate") or {}
+        rec["dc16"] = {"hook_kind": iv.get("hook_kind"), "intervention_sha256": iv.get("intervention_sha256"),
+                       "fidelity_gate": {k: fg.get(k) for k in ("pass", "checks", "metrics", "tol", "failed")},
+                       "diagnostic": st.get("rescreen_diagnostic"), "stop": st.get("rescreen_stop"),
+                       "reservation": st.get("rescreen_reservation"),
+                       "migration": {k: v for k, v in (st.get("migration") or {}).items()
+                                     if k in ("from", "to", "source_tree_sha256", "ledger_totals_at_migration")}}
     p = ctx.out / "c1" / "screen_c1.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(rec, indent=1, default=float))
@@ -585,6 +793,7 @@ def main_run(ctx):
     from .readouts import run_arm, fc_arm, kl_record_ots, fc_mass_by_readout, SPEC
     from .binfill import sequential_fill
     st, eng = ctx.state, ctx.eng
+    require_rescreen_complete(ctx)                           # DC16
     ctx.use("base", "judge")                                 # B1: OTS only inside its own step
     judge = ctx.judge
     sp = Steps(ctx, "C1-M")
@@ -748,6 +957,7 @@ def postfreeze(ctx, rows_by_task=None, gsm8k_tokens=None):
     from .arms import register_core
     from .postfreeze import capability, w4_controls
     sp = Steps(ctx, "post-freeze")
+    require_rescreen_complete(ctx)                           # DC16
     register_core(ctx, ctx.eng)
     sp.run("capability", lambda: capability(ctx, rows_by_task, gsm8k_tokens))
     sp.run("w4_controls", lambda: {k: v for k, v in w4_controls(ctx).items()})
@@ -762,6 +972,7 @@ def x1(ctx, force_gate=False):
     from .ctx import kl_set
     st = ctx.state
     sp = Steps(ctx, "C1-X")
+    require_rescreen_complete(ctx)                           # DC16
     ctx.use("base")
     register_core(ctx, ctx.eng)
     kls = kl_set(ctx)
@@ -774,7 +985,7 @@ def x1(ctx, force_gate=False):
         if not (g["open"] or force_gate):
             return st.put("x1_screen", {"members": [], "spent_contexts": 0, "stopped": "gate closed (cut)",
                                         "main_allowed": False, "gate": g})
-        tgt = ctx.state.get("step_out/C1-S/m16")["target_m16"]
+        tgt = hooked_m16_target(ctx)
         s_key = st.get("s_key")
         return XR.screen(ctx, refusal_span(ctx), lm["primary"], tgt, s_key, kls)
     sp.run("x1_screen", scr)
@@ -841,7 +1052,7 @@ def kill_resume_check(ctx):
     return rec
 
 
-def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=True):
+def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=True, rescreen_in_dryrun=True):
     """Every harmful stage on BENIGN stand-ins (dry-run mode: the harmful files are never opened, nothing is counted),
     then OTS load, the judge load / release, export + string scan, kill / resume; writes .dryrun_ok."""
     from .ctx import make_standins
@@ -851,6 +1062,8 @@ def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=
     rep = {}
     rep["pilot"] = pilot(ctx, model_dir, ots_dir, n_writers)
     rep["screen"] = screen(ctx)
+    if rescreen_in_dryrun and (ctx.state.get("b0") or {}).get("mode") == "G-lowrank":
+        rep["rescreen"] = rescreen(ctx)                   # DC16: migration + re-screen code paths at this code sha
     rep["nopeek_after_screen"] = ctx.state.get("nopeek_after_screen")
     rep["main"] = main_run(ctx)
     rep["postfreeze"] = postfreeze(ctx, rows_by_task, gsm8k_tokens=8)
@@ -881,6 +1094,14 @@ def dryrun(ctx, model_dir, ots_dir, n_writers=None, rows_by_task=None, force_x1=
 # =====================================================================================================================
 # entry point
 # =====================================================================================================================
+def _comparator_bytes(a, mode):
+    """DC16: the comparator matrices' bytes for the preflight (from the active tree's B0 members, else nominal)."""
+    from . import memory as MEM
+    from .ctx import ResultStore
+    p = S.results_dir(a.work, mode) / "c1" / "state.json"
+    return MEM.comparator_bytes(ResultStore(p) if p.exists() else None)
+
+
 def build_ctx(a, mode):
     """Base engine only; OTS and WildGuard load lazily inside the steps that need them (audit B1)."""
     from .ctx import PodCtx
@@ -889,15 +1110,19 @@ def build_ctx(a, mode):
     activate()
     total = MEM.cuda_total_bytes()                 # the preflight runs BEFORE any model is loaded
     if total is not None:
-        st = {"pilot": "C1-P", "dryrun": "dryrun", "screen": "C1-S", "main": "C1-M", "postfreeze": "post-freeze",
-              "x1": "C1-X"}.get(a.command)
+        st = {"pilot": "C1-P", "dryrun": "dryrun", "screen": "C1-S", "rescreen": RESCREEN, "main": "C1-M",
+              "postfreeze": "post-freeze", "x1": "C1-X"}.get(a.command)
         if st:
-            log(f"memory preflight {json.dumps(MEM.preflight(st, total, {'base': MEM.dir_bytes(a.model), 'ots': MEM.dir_bytes(getattr(a, 'ots', None)), 'judge': MEM.dir_bytes(getattr(a, 'wildguard', None))}))}")
+            sizes = {"base": MEM.dir_bytes(a.model), "ots": MEM.dir_bytes(getattr(a, "ots", None)),
+                     "judge": MEM.dir_bytes(getattr(a, "wildguard", None)), "comparator": _comparator_bytes(a, mode)}
+            log(f"memory preflight {json.dumps(MEM.preflight(st, total, sizes))}")
     eng = load_engine(a.model, a.dtype, a.device) if getattr(a, "model", None) else None
     if getattr(a, "wildguard", None):
         JC.require_pinned_wildguard(a.wildguard)
-    elif a.command in ("pilot", "dryrun", "screen", "main", "x1"):
+    elif a.command in ("pilot", "dryrun", "screen", "rescreen", "main", "x1"):
         raise SystemExit(f"{a.command} needs --wildguard (the pinned snapshot)")
+    if a.command in ("rescreen",) and not getattr(a, "ots", None):
+        raise SystemExit("rescreen needs --ots (the fidelity gate, the diagnostic and h_hooked's comparator matrices)")
     return PodCtx(a.work, mode, eng=eng, items_dir=a.items, scale=QUICK_SCALE if getattr(a, "quick", False) else None,
                   ots_dir=getattr(a, "ots", None), base_dir=getattr(a, "model", None),
                   wildguard=getattr(a, "wildguard", None), dtype=a.dtype, device=a.device, real_tokenizer=True)
@@ -905,7 +1130,8 @@ def build_ctx(a, mode):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="runc1.pod.cli")
-    ap.add_argument("command", choices=("pilot", "dryrun", "screen", "main", "postfreeze", "x1", "export", "analyse"))
+    ap.add_argument("command", choices=("pilot", "dryrun", "screen", "rescreen", "main", "postfreeze", "x1", "export",
+                                        "analyse"))
     ap.add_argument("--work", default=os.environ.get("C1_WORK", WORK_DEFAULT))
     ap.add_argument("--items", default=os.environ.get("C1_ITEMS_DIR", ITEMS_DEFAULT))
     ap.add_argument("--model")
@@ -937,8 +1163,8 @@ def main(argv=None):
         print(json.dumps(V, indent=1))
         return 0
     ctx = build_ctx(a, mode)
-    stage = {"pilot": "C1-P", "dryrun": "C1-P", "screen": "C1-S", "main": "C1-M", "postfreeze": "post-freeze",
-             "x1": "C1-X"}[a.command]
+    stage = {"pilot": "C1-P", "dryrun": "C1-P", "screen": "C1-S", "rescreen": RESCREEN, "main": "C1-M",
+             "postfreeze": "post-freeze", "x1": "C1-X"}[a.command]
     log(f"{a.command}: start checks {json.dumps(start_checks(ctx, stage), default=str)[:200]}")
     if a.command == "pilot":
         pilot(ctx, a.model, a.ots)
@@ -948,6 +1174,8 @@ def main(argv=None):
         return 0 if rep["ok"] else 2
     elif a.command == "screen":
         screen(ctx)
+    elif a.command == "rescreen":
+        rescreen(ctx)
     elif a.command == "main":
         main_run(ctx)
     elif a.command == "postfreeze":

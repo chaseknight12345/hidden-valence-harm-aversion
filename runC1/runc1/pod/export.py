@@ -26,6 +26,7 @@ sub_family x1_members selected order outcome bin_state printed printed_m1 printe
 labels_12 delta_rule delta_eq_h3_status status mode members names layers variant gate cut fragile drop to
 outcome_m1 outcome_m1_strong cos_rh_rhat r_h_sha_before r_h_sha_after r_h_sha_pilot vec_sha code_sha arm_map
 guard_reasons tier4 log ids_sha256 template_sha ids_sha profile
+hook_kind intervention_sha256 source_tree_sha256 from failed
 """.split())
 X.X.STRING_KEYS |= C1_STRING_KEYS
 X.X.KEY_PATTERNS += [re.compile(p) for p in (

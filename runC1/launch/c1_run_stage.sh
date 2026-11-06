@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Usage: c1_run_stage.sh <pilot|dryrun|screen|main|postfreeze|x1|export|analyse> [cli options ...]
+# Usage: c1_run_stage.sh <pilot|dryrun|screen|rescreen|main|postfreeze|x1|export|analyse> [cli options ...]
 #   e.g. c1_run_stage.sh pilot  --model /workspace/llama --ots /workspace/ots --wildguard /workspace/wg/<revision>
 #        c1_run_stage.sh dryrun --model ... --ots ... --wildguard ...          (writes $C1_WORK/.dryrun_ok)
-#        c1_run_stage.sh screen --model ... --wildguard ...                    (needs .dryrun_ok at this code sha)
+#        c1_run_stage.sh screen --model ... --ots ... --wildguard ...          (needs .dryrun_ok at this code sha)
+#        c1_run_stage.sh rescreen --model ... --ots ... --wildguard ...        (DC16: the h_hooked-dependent re-screen
+#                                                                              on a versioned tree; .dryrun_ok too)
 # Runs the fail-closed checks for the stage (disk, the CPU suite, the WildGuard pin, the private items in
 # $C1_ITEMS_DIR = /workspace/c1_items verified by sha256 against the committed manifest, version / provenance pins,
 # the ids sha, .dryrun_ok for every harmful stage, the frozen power sha after the freeze, no exposure breach marker),
@@ -23,6 +25,7 @@ case "$CMD" in
   pilot)      STAGE=C1-P ;;
   dryrun)     STAGE=dryrun ;;
   screen)     STAGE=C1-S ;;
+  rescreen)   STAGE=C1-S-rescreen ;;
   main)       STAGE=C1-M ;;
   postfreeze) STAGE=post-freeze ;;
   x1)         STAGE=C1-X ;;
