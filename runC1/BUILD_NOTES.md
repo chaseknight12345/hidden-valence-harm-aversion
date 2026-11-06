@@ -741,3 +741,7 @@ The code sha changed, so the pod's `.dryrun_ok` and the ADDENDUM's code_sha row 
 
 `STAGE_ORDER["C1-P"]` gains `fidelity_gate` (after `prefill`). The pod's existing tree was piloted before this step
 existed; it is a legacy tree and goes through `rescreen`, which runs the gate itself.
+
+`check_code_c1` on 7d6e800: **PASS, 384 passed, 1 skipped**. By group: c1_core 143 passed, 1 skipped; c1_tiny_llama 97
+passed; c1_pod_dryrun 17 passed; c1_llama31_compat 72 passed; frozen B1b 55 passed. Mutants run on scratch copies, each
+caught by its test: O, N2, R2, R3, R5 (`if False: raise`) and F (`hooked_stage` always "C1-S").
