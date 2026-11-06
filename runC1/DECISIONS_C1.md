@@ -161,7 +161,8 @@ Signed by Chase on 2026-10-23, before any C1 harmful data existed. Amends plan r
   - `test_modules_c1::test_dose_targets_are_positions_070_086` checks two smooth monotone curves: targets
     = ρ_base − p (ρ_base − ρ_one), realised p_val96 within 0.02 of 0.70 / 0.86, p1 < p2, the guard passing.
   - Absence tests: `test_modules_c1::test_no_descriptive_dose_point`,
-    `test_stages_c1::test_stage_order`, `test_exposure::test_bintopup_room_gate_and_no_desc078_stage`,
+    `test_stages_c1::test_stage_order`, `test_exposure::test_bintopup_room_gate_and_no_desc078_stage` (superseded by
+    DC19: now `test_bintopup_cut_and_no_desc078_stage`),
     `test_safety_guards::test_manifest_has_no_descriptive_dose_point`,
     `test_pod_units_c1::test_pod_code_has_no_descriptive_dose_point`, and the dry run
     `test_pod_c1::test_dryrun_runs_no_descriptive_dose_point`.
@@ -668,9 +669,8 @@ with `SHA256SUMS`; ADDENDUM §§2, 3, 5 and 6 are refilled from them.
 - branches: 1,488 + 51,952 + 17,672 + 850 = 71,962 (38 spare).
 
 ~~The descriptive bin top-up does not fit the headroom left after the reserve, so it is cut first (cut order item 2). Its
-gate, `room_for`, refuses it mechanically.~~ **Corrected (freeze review, DC19):** `room_for` checks the top-up's own
-stage cap and the signed budget after reserving the unused resume allowance. With C1-M and promotion not yet spent, it
-would not have refused the top-up mechanically. The top-up is now **cut by DC19**, and its stage cap is 0 / 0.
+gate, `room_for`, refuses it mechanically.~~ **Corrected (freeze review, DC19):** `room_for` does not hold back
+exposure for later stages; after C1-M it would have admitted the top-up unless promotion ran an OTS bin. The top-up is now **cut by DC19**, and its stage cap is 0 / 0.
 Expected final core exposure without it, at the planned C1-M upper bound, before any resume repeats:
 - not promoted: **24,393 contexts / 53,440 branches**;
 - promoted, with OTS sharing h_hooked's bin: 24,957 / 54,192;
@@ -683,8 +683,8 @@ is deterministic: on the pre-DC16 inputs it reproduces c300b8f0… bitwise.
   L2 0.997, M1 0.856 (strong form 0.606), and P(class E).
 - **W1 P(R): 0.0 → 0.726.** h_hooked's rate is 0.094, just under the near_floor limit of 0.10, so W1 is NA in 27 % of
   simulated studies. **Caveat (freeze review):** that is understated. The simulator draws the rate with Qwen's spread
-  (sd ≈ 0.011). Binomial noise at 3 / 32 on the 93–94 C1-M items gives P(rate > 0.10) ≈ 0.37 (rate fixed) to ≈ 0.47
-  (rate uncertain, Jeffreys Beta(3.5, 29.5)). So W1 P(R) ≈ 0.53–0.63, and P(replicated) is somewhat below 0.936: ≈
+  (sd ≈ 0.011). Binomial noise at 3 / 32 gives P(rate > 0.10) = 0.374 with the rate fixed and 0.464 with it uncertain
+  (Jeffreys Beta(3.5, 29.5)), at n = 93 retained items (n = 94: 0.387 / 0.471); the ranges are unions over n = 93 / 94. So W1 P(R) ≈ 0.53–0.63, and P(replicated) is somewhat below 0.936: ≈
   0.90–0.92 by rough linear interpolation, not by simulation. The simulator is in code_sha and is not changed.
 - **P(verdict) replicated / partial / not**, at Llama's M̄ with fixed spread and k = 1: **0.801 / 0.198 / 0.001 →
   0.936 / 0.063 / 0.001.** The other cells are in the ADDENDUM.
@@ -728,7 +728,7 @@ is deterministic: on the pre-DC16 inputs it reproduces c300b8f0… bitwise.
 experiment then cut it." The descriptive top-up of h_hooked's KL_G4 bin to 20 members (rev2.2 §13.7; DC3; first in the
 cut order since DC9) is **cut for C1**.
 - **Why it adds little.** It was descriptive only. The frozen label uses the frozen fill: the screen registered 18
-  members, the main run fills 15 to 18, and the fill is not LOO-fragile.
+  members; the frozen label uses the frozen fill (15–18 of the 18 screened members); `loo_bins` still checks it, and a LOO-fragile label will have no top-up comparison.
 - **Status.** This is a post-screen, pre-freeze rule change, and it is disclosed as one. No primary or confirmatory
   cell changes: D1, L1, L2, W1–W4 and M1 do not read the top-up.
 - **Exposure saved.** Up to 5 × 282 contexts / 5 × 1,128 branches. The signed caps are unchanged.
@@ -743,8 +743,9 @@ cut order since DC9) is **cut for C1**.
     the stand-ins charged as if harmful, and no `tnull_` member exists.
   - `test_pod_c1::test_analysis_runs_on_the_dry_tree` checks the cell.
   - `test_exposure::test_bintopup_cut_and_no_desc078_stage` checks the 0 / 0 cap and the breach.
-- **code_sha changes** (pod/cli.py, exposure.py and the analysis are in its scope). **A fresh benign dry run on the pod,
-  at the new code_sha, is required before C1-M**; the `.dryrun_ok` at ccb888c2… no longer matches. The new code_sha is
+- **code_sha changes** (pod/cli.py, exposure.py and the analysis are in its scope), so a fresh benign dry run at the
+  new code_sha was run on the pod before C1-M (done; see the DC19 addendum); the `.dryrun_ok` at ccb888c2… no longer
+  matches. The new code_sha is
   in BUILD_NOTES §16 and ADDENDUM §6.
 
 **Freeze-review fixes** (documentation; no rule changes):
@@ -754,7 +755,7 @@ cut order since DC9) is **cut for C1**.
   superseded;
 - the W1-NA caveat is added (DC18; ADDENDUM power row and §3);
 - §6 has placeholder rows for the pod-only re-screen values: state.json, h6_nulls.json and m16_h_hooked.jsonl sha256s,
-  the m16 target and S_key. They are to be filled from the pod before the tag;
+  the m16 target and S_key. They are to be filled from the pod before the tag (filled; see the DC19 addendum);
 - the work-root move and the GPU / numerics note are added (DC18);
 - the tarball row is relabelled, the stale hooked-recipe line is annotated as pre-DC16, and the dry-run facts are
   tagged [RF].
@@ -771,4 +772,4 @@ deviation 5.
 | m16_target_h_hooked | 0.10949 |
 | s_key | 2.128 |
 
-The fresh dry run at code_sha 78b4d132… is pending on the pod.
+**The fresh dry run at code_sha 78b4d132…** [RF] (coordinator-read on the pod): ok = true at 2026-11-06T20:05:07Z, code_sha 78b4d13233cc16ab996a0bde57284d25c506f97dbb4be2660a4264b42c875da1 (repo 5d6a243), on the account-2 H100 pod; `.dryrun_ok` sha256 556ff5f280fbc2c9…; exposure counted 0 / 0; kill / resume ok (24 / 24 rows); bisection 8 iterations; fidelity gate pass with logits bitwise in the dry-run trees; `bin_topup` recorded as "cut by DC19 (Chase 2026-11-06, 3Rs)", final. Run with pytest 9.1.1 and thread caps 8; the old dry-run trees were archived to `archive_dc17_dryrun/` first.

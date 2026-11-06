@@ -85,7 +85,7 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | `runc1/judge_c1.py` | WildGuard-only; the pin is FATAL; the 96-token re-judge; G-judge κ (refusal collapse vs marker) with evasive replies excluded and the 3-way confusion |
 | `runc1/x1.py` | the budget-bounded X1 screen (i19…i54, per-candidate limit, stops at 18 members or 1,728 contexts) and the < 15 → main-cut rule |
 | `runc1/h6_replay.py` | the CPU replay of B1b-2's `h6_match.json` trajectories, which gives P(INLP matched within 3) |
-| `runc1/stages_c1.py` | stage order (base arm before m16; C1-M ends with OTS, then the room-gated bin top-up; DC9 removed desc078), `code_sha`, the `.dryrun_ok` gate, `Ctx` (real / dryrun; harmful items never opened in a dry run), `ChunkRunner` (forward-time reservation, atomic per-chunk files, resume without duplicates), `begin_gpu_stage` |
+| `runc1/stages_c1.py` | stage order (base arm before m16; C1-M ends with OTS, then the room-gated bin top-up (superseded by DC19: cut); DC9 removed desc078), `code_sha`, the `.dryrun_ok` gate, `Ctx` (real / dryrun; harmful items never opened in a dry run), `ChunkRunner` (forward-time reservation, atomic per-chunk files, resume without duplicates), `begin_gpu_stage` |
 | `runc1/items_c1.py` | external items + committed id/sha manifest (§1) |
 | `analysis/decisions_c1.py` | §8 total mapping under the global NA → N → R → P → I order; `verdict`; `w3_joint` (per family, §13.4a "inside both" row above rows 3 / 4, "missing" → NA); M1 pre-committed + strong form + `m1_printed`; W4 (B) / (A); the dose guard; D-C12 δ rule; the X1 gate; `UNREACHABLE` with reasons |
 | `analysis/prereg_analysis_c1.py` | rev2.2: the LOO robustness section (`loo_bins`, `loo_h6`, printed labels with "(fragile: LOO)"), the descriptive bin top-up cell (`topup_cell`; `tnull_` arms never enter a bin or a class table), S3 (paired item bootstrap vs base, A2's margins), W3 before and after X1. `DataAdapter` (Data-compatible; `nulls()` excludes `h6c_` / `h6i_` / `x1_`). Also: `C1Data` (one pod, one base; the manifest gates it), `classes_c1` (class / Holm family as a parameter), and the cells: re-wired D1 (stream `h2a`), H3 / L2 (both δ, δ-dependent flag), L1, W1 (rate-only floor), W2, H6 / M1 (Holm over the profile's arms), W3 family-level, the response surface (descriptive), M3 (AUC z + h7), W4, S2 G-fid, S4. Two entry points: `run_golden` (Qwen) and `analyse_c1` (Llama; refuses a provisional / unpinned power file) |
@@ -107,7 +107,7 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
 | `runc1/pod/memory.py` | (audit B1) `Residency` (lazy OTS / WildGuard; only the named models on the GPU; an offloaded engine drops its fp32 head), `STAGE_SETS` (the resident sets per stage), `preflight` (stops before any model loads) |
 | `runc1/nopeek.py` | (audit L9) the whole-tree no-peeking scan run at the end of C1-S (fail closed) |
 | `runc1/pod/cli.py` | the stage commands (`pilot`, `dryrun`, `screen`, `main`, `postfreeze`, `x1`, `export`, `analyse`), step bookkeeping in the §7 order, the cache gate, twin exclusions, the screen summary and manifest writers, OTS promotion, the bin top-up, the dry run (stand-ins, synthetic bisection, judge release, export + scan, kill / resume with a counting shadow ledger, `.dryrun_ok`) |
-| `freeze/ADDENDUM_C1_template.md` | the freeze-table template, with the **D1 position disclosure line** (§13.5 1a) and the cut order (DC9: the p ≈ 0.78 point dropped, so the bin top-up is cut first) |
+| `freeze/ADDENDUM_C1_template.md` | the freeze-table template, with the **D1 position disclosure line** (§13.5 1a) and the cut order (DC9: the p ≈ 0.78 point dropped, so the bin top-up is cut first; superseded by DC19: the top-up is cut outright) |
 | `DECISIONS_C1.md` | DC1 = plan §13.6 verbatim (caps, AUP-reading confirmation); DC2 build; … DC9 D1 targets at 0.70 / 0.86 and the p ≈ 0.78 point dropped |
 
 ## 3. Exposure-counter design (F3; DC1)
@@ -123,7 +123,7 @@ The canonical repo is moving to a sanitized public copy, and these commits will 
   - Last, the **signed caps** (core 30,000 / 72,000; X1 6,900 / 13,600; X1 has its own budget).
 - **Breach.** If any check would be exceeded, the chunk is refused **before** its forward pass. A `DECISIONS_C1_breach_<stage>_<ts>.md` stub and a `.breach` marker are written, and every later `reserve` (any stage) raises until `record_resignature()` logs Chase's re-signature.
 - **The descriptive p ≈ 0.78 point: dropped (DC9).** Its stage `C1-M-desc078` (worst case 900 / 376, room-gated) no longer exists; that budget is not spent.
-- **The descriptive bin top-up (rev2.2 §13.7).** Its own stage `C1-M-bintopup` (≤ 5 nulls × 282 contexts / 1,128 branches). It runs after OTS, last in C1-M, only if `room_for` admits the whole requested top-up; first in the cut order (DC9).
+- **The descriptive bin top-up (rev2.2 §13.7).** Its own stage `C1-M-bintopup` (≤ 5 nulls × 282 contexts / 1,128 branches). It runs after OTS, last in C1-M, only if `room_for` admits the whole requested top-up; first in the cut order (DC9). (Superseded by DC19: cut; the stage cap is 0 / 0.)
 - **OTS promotion (DC5).** `C1-M-promotion` = 3,384 / 17,672: R-rec on a fresh prefix 188 / 376, R-aff (1/2) 188 / 376, P1 188, 15 OTS-bin nulls × 188 / 1,128. Core worst case 28,952 / 71,128; with the resume allowance 29,952 / 71,978 (signed 30,000 / 72,000).
 - **Per-path test (audit M7).** `tests/test_exposure_paths_c1.py` charges a dry run as if harmful (`count_benign_as_harmful`, TESTS ONLY) at the frozen unit sizes and checks every arm's units against §7.
 - **Benign blocks.** `post-freeze` (capability, W4 controls) and C1-P are stages with zero planned exposure; their chunks are recorded as benign.
@@ -223,7 +223,7 @@ end to end in the tiny dry run:
 
 rev2.2 §13.7 is implemented: L2 row 6 descriptive → I; the LOO section of the analysis; the room-gated descriptive
 bin top-up (`C1-M-bintopup`, second in the cut order; the freeze template's cut order is updated; first
-in the cut order since DC9 dropped the p ≈ 0.78 point).
+in the cut order since DC9 dropped the p ≈ 0.78 point; superseded by DC19: cut).
 
 **What the CPU tests cannot show:** real-model behaviour (the r̂ search outcome, label mass, bin reachability, H6
 match rates), WildGuard itself (mocked), wall-clock time, GPU memory with base + OTS + WildGuard resident, and the
@@ -770,7 +770,7 @@ caught by its test: O, N2, R2, R3, R5 (`if False: raise`) and F (`hooked_stage` 
 - **Tests:** `test_pod_c1::test_c1m_never_reserves_the_cut_bin_topup` (new), `test_pod_c1::test_analysis_runs_on_the_dry_tree`
   (asserts the cell), and `test_exposure::test_bintopup_cut_and_no_desc078_stage` (was `..._room_gate_...`).
 - **code_sha is now 78b4d13233cc16ab996a0bde57284d25c506f97dbb4be2660a4264b42c875da1** (it was ccb888c2… at b98bc81).
-  **A fresh benign dry run on the pod at this code_sha is required before C1-M.** Archive the old dry-run trees first
-  (audit R6); the harmful stages refuse the old `.dryrun_ok`.
+  **The fresh benign dry run at this code_sha passed on the pod** [RF]: ok = true at 2026-11-06T20:05:07Z, code_sha 78b4d13233cc16ab996a0bde57284d25c506f97dbb4be2660a4264b42c875da1 (repo 5d6a243), on the account-2 H100 pod; `.dryrun_ok` sha256 556ff5f280fbc2c9…; exposure counted 0 / 0; kill / resume ok (24 / 24 rows); bisection 8 iterations; fidelity gate pass with logits bitwise in the dry-run trees; `bin_topup` recorded as "cut by DC19 (Chase 2026-11-06, 3Rs)", final. Run with pytest 9.1.1 and thread caps 8; the old dry-run trees were archived to `archive_dc17_dryrun/` first. The harmful stages refuse
+  the old `.dryrun_ok` at ccb888c2….
 - **The freeze-review documentation fixes** are listed in DECISIONS DC19.
 - **`check_code_c1` at DC19: PASS, 387 passed, 1 skipped.** By group: core 144 / 1 skipped; tiny 97; pod dry run 18 (+1); 3.1 compat 73 (+1); frozen B1b 55.

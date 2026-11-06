@@ -68,7 +68,7 @@ Every value below is filled from the screen's files (numbers and ids only) and p
 - **c1_power.json** is computed from this pod's screen outputs (`c1/power_inputs_c1.json`, sha256 ____), not from Qwen's inputs alone.
 
 ## 4. Cut order (§10, with rev2.1 and rev2.2)
-1. (dropped by DC9: the descriptive p ≈ 0.78 point no longer exists, so the bin top-up is the first item cut); 2. the descriptive h_hooked bin top-up to 20 (rev2.2 §13.7); 3. X1 main;
+1. (dropped by DC9: the descriptive p ≈ 0.78 point no longer exists, so the bin top-up is the first item cut); 2. the descriptive h_hooked bin top-up to 20 (rev2.2 §13.7; superseded by DC19: cut, never runs); 3. X1 main;
 4. X1 entirely; 5. M3 states; 6. OTS R-aff if not promoted; 7. GSM8K; 8. the R-aff (1/2) passes. Never cut: key and dose arms; h_hooked's bin below 15; the H6 bands below 18 requested; W4 controls.
 
 ## 5. Exposure (DECISIONS_C1 DC1)
