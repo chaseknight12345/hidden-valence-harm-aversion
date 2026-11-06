@@ -238,6 +238,26 @@ def test_bins_and_h6_never_share_names(dry):
     assert all(m["name"].startswith("tnull_") for m in top)
 
 
+def test_c1m_never_reserves_the_cut_bin_topup(dry):
+    """DC19: C1-M records the cut top-up and reserves nothing under C1-M-bintopup (the dry run's ledger and the
+    stand-in-charged shadow use the real stage names); no tnull_ member exists anywhere; the analysis reports
+    'not run (DC19)'."""
+    from runc1.pod import cli
+    ctx = dry["ctx"]
+    st = ctx.state
+    assert st.get("bin_topup") == {"reason": "cut by DC19 (Chase 2026-11-06, 3Rs)", "final": True}
+    assert not any(r.get("stage") == "C1-M-bintopup" for r in ctx.ledger.rows)
+    assert not [k for k in st.d if "tnull_" in k] and not list(ctx.out.rglob("*tnull_*"))
+    n = len(ctx.ledger.rows)
+    ctx.sctx.count_benign_as_harmful = True                     # TESTS ONLY: a reservation would now be recorded
+    try:
+        st.d.pop("bin_topup")
+        rec = cli.bin_topup(ctx, None, ctx.layers(), ctx.pairs())
+    finally:
+        ctx.sctx.count_benign_as_harmful = False
+    assert rec["final"] and rec["reason"].startswith("cut by DC19") and len(ctx.ledger.rows) == n
+
+
 def test_capability_and_controls_written(dry):
     out = dry["ctx"].out
     for arm in ("base", "refusal_full", "h_hooked", "ots"):
@@ -350,6 +370,8 @@ def test_analysis_runs_on_the_dry_tree(dry, tmp_path, monkeypatch):
               "h6_78", "leakage", "h6_kl_flag", "common_subset", "m3"):
         assert k in A, k
     assert A["leakage"].get("status") != "missing"            # M4: base / h_hooked first-token mass recorded
+    assert A["bin_topup"] == {"ran": False, "status": "not run (DC19)",
+                              "reason": "cut by DC19 (Chase 2026-11-06, 3Rs)", "members": []}
     assert A["determinism"]["n"] == 16 and A["d3"]["n_arms"] == 6
     assert A["h6_78"]["n"] == len(A["manifest"] and dry["ctx"].state.get("retained_ids")) - 16
     assert "printed" in V and "fragile_loo" in V

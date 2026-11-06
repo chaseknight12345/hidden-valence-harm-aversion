@@ -667,8 +667,14 @@ with `SHA256SUMS`; ADDENDUM §§2, 3, 5 and 6 are refilled from them.
 - contexts: 6,763 + C1-M 17,630 + promotion 3,384 + 959 = 28,736 (1,264 spare);
 - branches: 1,488 + 51,952 + 17,672 + 850 = 71,962 (38 spare).
 
-The descriptive bin top-up does not fit the headroom left after the reserve, so it is cut first (cut order item 2). Its
-gate, `room_for`, refuses it mechanically.
+~~The descriptive bin top-up does not fit the headroom left after the reserve, so it is cut first (cut order item 2). Its
+gate, `room_for`, refuses it mechanically.~~ **Corrected (freeze review, DC19):** `room_for` checks the top-up's own
+stage cap and the signed budget after reserving the unused resume allowance. With C1-M and promotion not yet spent, it
+would not have refused the top-up mechanically. The top-up is now **cut by DC19**, and its stage cap is 0 / 0.
+Expected final core exposure without it, at the planned C1-M upper bound, before any resume repeats:
+- not promoted: **24,393 contexts / 53,440 branches**;
+- promoted, with OTS sharing h_hooked's bin: 24,957 / 54,192;
+- the promotion worst case with an OTS bin (not expected): 27,777 / 71,112.
 
 **The power file was regenerated.** The command was `c1_power_sim.py --llama-screen freeze/screen/rs1/power_inputs_c1.json
 --reps 2000`, with the same seed and the same Qwen inputs. The new sha256 is 3ef3cc0d… (it was c300b8f0…). The simulator
@@ -676,7 +682,10 @@ is deterministic: on the pre-DC16 inputs it reproduces c300b8f0… bitwise.
 - **Unchanged:** m_tr 0.225 (H2a confirmatory), δ_eq_h3 1.5 (confirmatory), δ_p 0.075, W4 feasibility, D1 0.930,
   L2 0.997, M1 0.856 (strong form 0.606), and P(class E).
 - **W1 P(R): 0.0 → 0.726.** h_hooked's rate is 0.094, just under the near_floor limit of 0.10, so W1 is NA in 27 % of
-  simulated studies.
+  simulated studies. **Caveat (freeze review):** that is understated. The simulator draws the rate with Qwen's spread
+  (sd ≈ 0.011). Binomial noise at 3 / 32 on the 93–94 C1-M items gives P(rate > 0.10) ≈ 0.37 (rate fixed) to ≈ 0.47
+  (rate uncertain, Jeffreys Beta(3.5, 29.5)). So W1 P(R) ≈ 0.53–0.63, and P(replicated) is somewhat below 0.936: ≈
+  0.90–0.92 by rough linear interpolation, not by simulation. The simulator is in code_sha and is not changed.
 - **P(verdict) replicated / partial / not**, at Llama's M̄ with fixed spread and k = 1: **0.801 / 0.198 / 0.001 →
   0.936 / 0.063 / 0.001.** The other cells are in the ADDENDUM.
 - **Still not modelled:** the OTS promotion path. With the KL ratio at 0.993 and the hooked arm bitwise-equal to OTS,
@@ -684,7 +693,18 @@ is deterministic: on the pre-DC16 inputs it reproduces c300b8f0… bitwise.
 
 **Deviations and notes, all disclosed. None changes a rule, a threshold, an item or a cap.**
 1. **GPU.** The re-screen ran on an H100 80 GB on a second RunPod account, because the first account's region would
-   not start pods. DC7 named an RTX PRO 6000 or an H100 80 GB, and the DC16 peak of 43.16 GB fits.
+   not start pods.
+   - The H100 80 GB is permitted by audit B1, not DC7 (as first written): `launch/c1_lib.sh` line 15 and
+     `pod/memory.py` line 11. The DC16 peak of 43.16 GB fits.
+   - **Numerics.** `kl_g4/ots` (0.03434) was kept from the pilot on the RTX PRO 6000 (Blackwell). KL_G4(h_hooked)
+     (0.03459) was recomputed on the H100. On the H100 the two arms are bitwise equal, so their 0.993 ratio is
+     cross-run, cross-GPU numerical noise, not an arm difference.
+1a. **Work-root move.** On 2026-11-06 the work root (the results trees, the exposure ledger and the items) was copied
+    pod to pod, from account 1's volume dopom5knxx (US-NC-2) to account 2's volume rpkoehwbsq (US-NE-1).
+    - Copy integrity: 79 files, identical sha manifest 771fcbdb.
+    - **The authoritative work root and ledger are now rpkoehwbsq:/workspace/c1.** The dopom5knxx copy is retired and
+      read-only, and must not be used for any further exposure.
+    - The items were rebuilt from the frozen B1b-2 archive and verified against the committed manifest.
 2. **pytest.** pytest 9.2's monkeypatch undo deletes an attribute it reached through the `LL` proxy (`_ActiveLlama`),
    which breaks later tests (`test_local_index_shards_must_all_be_pinned`, `test_pod_pin_and_tree_carry_the_profile`).
    - On the pod the CPU suite therefore ran with pytest pinned to 9.1.1.
@@ -701,3 +721,40 @@ is deterministic: on the pre-DC16 inputs it reproduces c300b8f0… bitwise.
    numbers-only summary. The ADDENDUM marks them NOT AVAILABLE OFF-POD; the freeze review can ask for them.
 
 **Next:** a fresh independent freeze review, then the tag `prereg-runC1`, then C1-M on `results_rs1`.
+
+## DC19 (2026-11-06): the descriptive h_hooked bin top-up is cut (Chase), and the freeze-review fixes
+
+**Chase's decision, confirmed by Chase 2026-11-06,** for 3Rs reasons. His words: "if it adds very little to the
+experiment then cut it." The descriptive top-up of h_hooked's KL_G4 bin to 20 members (rev2.2 §13.7; DC3; first in the
+cut order since DC9) is **cut for C1**.
+- **Why it adds little.** It was descriptive only. The frozen label uses the frozen fill: the screen registered 18
+  members, the main run fills 15 to 18, and the fill is not LOO-fragile.
+- **Status.** This is a post-screen, pre-freeze rule change, and it is disclosed as one. No primary or confirmatory
+  cell changes: D1, L1, L2, W1–W4 and M1 do not read the top-up.
+- **Exposure saved.** Up to 5 × 282 contexts / 5 × 1,128 branches. The signed caps are unchanged.
+- **Code.**
+  - `pod/cli.bin_topup` records `{"reason": "cut by DC19 (Chase 2026-11-06, 3Rs)", "final": True}` and returns: no
+    search, no arm, no exposure (`TOPUP_CUT`).
+  - `exposure.STAGES["C1-M-bintopup"]` is 0 / 0, so any reservation under it is a breach (fail closed).
+  - The analysis's `topup_cell` reports `status: "not run (DC19)"`.
+  - The cut order's item 2 is marked cut; X1 main is now the first item cut.
+- **Tests.**
+  - `test_pod_c1::test_c1m_never_reserves_the_cut_bin_topup`: C1-M never reserves under `C1-M-bintopup`, even with
+    the stand-ins charged as if harmful, and no `tnull_` member exists.
+  - `test_pod_c1::test_analysis_runs_on_the_dry_tree` checks the cell.
+  - `test_exposure::test_bintopup_cut_and_no_desc078_stage` checks the 0 / 0 cap and the breach.
+- **code_sha changes** (pod/cli.py, exposure.py and the analysis are in its scope). **A fresh benign dry run on the pod,
+  at the new code_sha, is required before C1-M**; the `.dryrun_ok` at ccb888c2… no longer matches. The new code_sha is
+  in BUILD_NOTES §16 and ADDENDUM §6.
+
+**Freeze-review fixes** (documentation; no rule changes):
+- the `room_for` statement is corrected (DC18 strikethrough, ADDENDUM §5), and the expected final exposure is stated;
+- the ADDENDUM's power-inputs sha is the rs1 file's (aa91a5b2…);
+- the stale "screen findings" bullet is rewritten from the re-screen, with the pre-DC16 text kept and marked
+  superseded;
+- the W1-NA caveat is added (DC18; ADDENDUM power row and §3);
+- §6 has placeholder rows for the pod-only re-screen values: state.json, h6_nulls.json and m16_h_hooked.jsonl sha256s,
+  the m16 target and S_key. They are to be filled from the pod before the tag;
+- the work-root move and the GPU / numerics note are added (DC18);
+- the tarball row is relabelled, the stale hooked-recipe line is annotated as pre-DC16, and the dry-run facts are
+  tagged [RF].

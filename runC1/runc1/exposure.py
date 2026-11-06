@@ -36,7 +36,9 @@ STAGES = {
     "C1-M": {"budget": "core", "contexts": 17_630, "branches": 51_952},
     "C1-M-promotion": {"budget": "core", "contexts": 3_384, "branches": 17_672},   # OTS promotion contingency;
                                                     # DC5: R-rec needs a fresh harmful prefix (+188 over the plan)
-    "C1-M-bintopup": {"budget": "core", "contexts": 5 * 282, "branches": 5 * 1_128},   # rev2.2 §13.7: descriptive
+    "C1-M-bintopup": {"budget": "core", "contexts": 0, "branches": 0},   # DC19: CUT (was 5 x 282 / 5 x 1,128,
+                                                    # rev2.2 §13.7); a cap of 0 makes any reservation a breach. History:
+                                                    # rev2.2 §13.7: descriptive
                                                     # top-up of h_hooked's bin to 20 (<= 5 nulls after a 15-member
                                                     # fill); room-gated; first in the cut order (DC9)
     "C1-S-rescreen": {"budget": "core", "contexts": 3_312, "branches": 0},   # DC16: re-screen of the h_hooked-

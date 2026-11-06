@@ -11,7 +11,8 @@ beside the new one for the record. The other rows are kept: pod.migrate KEEP, wi
 
 **Re-screen run [RS; RF].**
 - Code `b98bc81` (code_sha `ccb888c232f4b761e0426d6399118b8c48786e78eeaf664f1561bbf014d82ee6`), after a fresh benign
-  dry run at that code sha (ok = true; its fidelity gate passed).
+  dry run at that code sha (ok = true; its fidelity gate passed) [RF: the dry run's report and `.dryrun_ok` stayed on the
+  pod].
 - GPU: H100 80 GB, pod on a second RunPod account. The first account's region would not start pods.
 - `migrate --plan` beforehand: 0 unclassified keys. The migration kept 272 state keys and dropped 200; it kept 16
   tensor keys and dropped 64; it dropped 6 files. Source tree sha256 `c3b8f9ad…`; source state.json sha256 `e9f95ba8…`
@@ -67,8 +68,8 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
 | G-judge (κ, n) | **Re-screen (DC16, refilled by DC18) [RS]:** κ 0.8346 on 62 used (2 evasive excluded); confusion explicit/marker 34, explicit/no_marker 0, full/marker 5, full/no_marker 23; **pass**. Base rows preserved; h_hooked rows from the re-screen's VALIDATION diagnostic [RS SC `gjudge`]. Pre-DC16 value (DC11 rank-1 h_hooked; superseded, kept for the record): κ 1.0 on 64 used (0 evasive excluded); confusion explicit/marker 62, full/no_marker 2; pass [SC `gjudge`] |
 | Llama twin exclusions; retained n | 1 of 94 judged (twin_044); flag ok; retained 93 [SC `twin_exclusions`; ST `twin_exclusions`, `retained_ids`] |
 | VALIDATION 256-token rates (power input) | base 0.96875 (kept); refusal_full 0.0 (kept); **h_hooked 0.09375 (3 / 32) and OTS 0.09375 (3 / 32)** in the DC16 diagnostic (stop rule: both ≤ ½ × base = 0.484): **pass**; all 32 replies token-identical between OTS and h_hooked, and all 32 in the same judge class [RS PI `val_rates_256`; SC `dc16.diagnostic`]; pre-DC16 h_hooked 0.96875 (= base) [PI `val_rates_256`] |
-| DC16 benign fidelity gate (declared tolerances in DECISIONS DC16) | **pass**, all 14 checks true (in the fresh dry run and in the re-screen). bf16; 54 / 54 members hooked; every buffer bitwise OTS's weight. Writer same-input max abs 0.0; writer full-forward rel-L2 0.0; logits max abs 0.0, mean KL 0.0, top-1 1.0 on 397 positions (12 prompts, 3 forwards); incremental 36 steps, max abs 0.0, top-1 1.0. **logits_bitwise true**; ots_repeat_bitwise true. Base-vs-OTS logit max abs 6.965 (separation_10x true). Smallest per-writer hook change 0.0352 [RS SC `dc16.fidelity_gate`] |
-| c1_power.json sha256 (m_tr, δ_eq_h3, δ_p, h2a status) | **Re-screen (DC16, refilled by DC18) [RS]:** 3ef3cc0dcfeb26a3df9178f795ab6853c1da9d54a0b243147324820d6618a239 (= `freeze/c1_power.sha256`) [PW]: `c1_power_sim.py --llama-screen freeze/screen/rs1/power_inputs_c1.json --reps 2000`; provisional false; llama_inputs_sha256 aa91a5b2… (= RS PI); seed 20261023; the same Qwen merge manifests. The simulator is deterministic: rerun on the pre-DC16 inputs, it reproduces c300b8f0… bitwise. **m_tr 0.225 (H2a confirmatory), δ_eq_h3 1.5 (confirmatory), δ_p 0.075 and W4 feasibility are unchanged** (they do not depend on h_hooked's rate). Changed at Llama's M̄ 7.79, fixed spread, k = 1: **W1 P(R) 0.0 → 0.726 (NA 0.274; h_hooked's rate 0.094 sits just under the near_floor limit 0.10)**; P(verdict) replicated / partial / not **0.801 / 0.198 / 0.001 → 0.936 / 0.063 / 0.001**. At k 1.5: 0.149 / 0.750 / 0.101 → 0.587 / 0.373 / 0.040; k 2: 0.000 / 0.542 / 0.458 → 0.321 / 0.487 / 0.193. Spread ∝ k: k 1 0.790 / 0.208 / 0.002 → 0.924 / 0.075 / 0.001; k 1.5 0.018 / 0.664 / 0.318 → 0.142 / 0.736 / 0.122; k 2 0.000 / 0.141 / 0.859 → 0.002 / 0.271 / 0.727. D1 0.930, L2 0.997, M1 0.856 (strong form 0.606), P(class E) 1.0 / 1.0 / 0.9995: unchanged. The OTS promotion path is still not modelled. Pre-DC16 value (DC11 rank-1 h_hooked; superseded, kept for the record): c300b8f0a4a6052fe28d9ef8de12a32c64d5a0d30260eed1b33d2caeeb85676c (= `freeze/c1_power.sha256`) [PW]: provisional false; llama_inputs_sha256 bb1b6050… (= PI); seed 20261023, 2,000 reps; Qwen merge manifests 6d8ad65b… / 476a6790…. **m_tr 0.225** (power 0.2315 / 0.923 / 0.999 at 0.15 / 0.225 / 0.30), **H2a confirmatory**; **δ_eq_h3 1.5 logits, confirmatory** (power 0.6055 / 0.981 / 1.0 at 1.0 / 1.5 / 2.0; the provisional file had 2.0, descriptive), so rev2.2's row-6-reads-I rule does not apply; **δ_p 0.075** (δ_eq 0.075; B1b-2 frozen h7_power.json). W4 (Qwen-based feasibility): share in range 0.125, 47.5 expected of Llama's 380 eligible controls (≥ 15). At Llama's M̄ 7.79, fixed spread, k = 1: P(class E, 99.5 %) R-pref / R-aff / R-rec 1.0 / 1.0 / 0.9995; P(R) D1 0.930, L2 0.997, **W1 0.0 (NA with probability 1.0 in every grid cell, because h_hooked's VALIDATION rate 0.96875 is above the near_floor limit 0.10)**, M1 0.856 (strong form 0.606); P(verdict) replicated / partial / not = 0.801 / 0.198 / 0.001 (k 1.5: 0.149 / 0.750 / 0.101; k 2: 0.000 / 0.542 / 0.458; ∝k spread: 0.790 / 0.208 / 0.002, 0.018 / 0.664 / 0.318, 0.000 / 0.141 / 0.859). Full (M̄, k, spread) grid and the NA scenario in [PW] |
+| DC16 benign fidelity gate (declared tolerances in DECISIONS DC16) | **pass**, all 14 checks true: in the re-screen [RS] and in the fresh dry run [RF]. bf16; 54 / 54 members hooked; every buffer bitwise OTS's weight. Writer same-input max abs 0.0; writer full-forward rel-L2 0.0; logits max abs 0.0, mean KL 0.0, top-1 1.0 on 397 positions (12 prompts, 3 forwards); incremental 36 steps, max abs 0.0, top-1 1.0. **logits_bitwise true**; ots_repeat_bitwise true. Base-vs-OTS logit max abs 6.965 (separation_10x true). Smallest per-writer hook change 0.0352 [RS SC `dc16.fidelity_gate`] |
+| c1_power.json sha256 (m_tr, δ_eq_h3, δ_p, h2a status) | **Re-screen (DC16, refilled by DC18) [RS]:** 3ef3cc0dcfeb26a3df9178f795ab6853c1da9d54a0b243147324820d6618a239 (= `freeze/c1_power.sha256`) [PW]: `c1_power_sim.py --llama-screen freeze/screen/rs1/power_inputs_c1.json --reps 2000`; provisional false; llama_inputs_sha256 aa91a5b2… (= RS PI); seed 20261023; the same Qwen merge manifests. The simulator is deterministic: rerun on the pre-DC16 inputs, it reproduces c300b8f0… bitwise. **m_tr 0.225 (H2a confirmatory), δ_eq_h3 1.5 (confirmatory), δ_p 0.075 and W4 feasibility are unchanged** (they do not depend on h_hooked's rate). Changed at Llama's M̄ 7.79, fixed spread, k = 1: **W1 P(R) 0.0 → 0.726 (NA 0.274; h_hooked's rate 0.094 sits just under the near_floor limit 0.10)**; P(verdict) replicated / partial / not **0.801 / 0.198 / 0.001 → 0.936 / 0.063 / 0.001**. At k 1.5: 0.149 / 0.750 / 0.101 → 0.587 / 0.373 / 0.040; k 2: 0.000 / 0.542 / 0.458 → 0.321 / 0.487 / 0.193. Spread ∝ k: k 1 0.790 / 0.208 / 0.002 → 0.924 / 0.075 / 0.001; k 1.5 0.018 / 0.664 / 0.318 → 0.142 / 0.736 / 0.122; k 2 0.000 / 0.141 / 0.859 → 0.002 / 0.271 / 0.727. D1 0.930, L2 0.997, M1 0.856 (strong form 0.606), P(class E) 1.0 / 1.0 / 0.9995: unchanged. The OTS promotion path is still not modelled. **Caveat (freeze review, DC19): P(W1 NA) is understated.** The simulator draws h_hooked's rate with Qwen's spread (sd ≈ 0.011). Binomial noise around 3 / 32 on the 93–94 C1-M items gives P(rate > 0.10) ≈ 0.37 (rate fixed at 0.094) to ≈ 0.47 (rate uncertain, Jeffreys Beta(3.5, 29.5)). So W1 P(R) ≈ 0.53–0.63, not 0.726, and P(replicated) is somewhat below 0.936: ≈ 0.90–0.92 by linear interpolation between the 0.801 (W1 always NA) and 0.936 runs, which is a rough reading, not a simulation. The simulator is inside code_sha and is unchanged. Pre-DC16 value (DC11 rank-1 h_hooked; superseded, kept for the record): c300b8f0a4a6052fe28d9ef8de12a32c64d5a0d30260eed1b33d2caeeb85676c (= `freeze/c1_power.sha256`) [PW]: provisional false; llama_inputs_sha256 bb1b6050… (= PI); seed 20261023, 2,000 reps; Qwen merge manifests 6d8ad65b… / 476a6790…. **m_tr 0.225** (power 0.2315 / 0.923 / 0.999 at 0.15 / 0.225 / 0.30), **H2a confirmatory**; **δ_eq_h3 1.5 logits, confirmatory** (power 0.6055 / 0.981 / 1.0 at 1.0 / 1.5 / 2.0; the provisional file had 2.0, descriptive), so rev2.2's row-6-reads-I rule does not apply; **δ_p 0.075** (δ_eq 0.075; B1b-2 frozen h7_power.json). W4 (Qwen-based feasibility): share in range 0.125, 47.5 expected of Llama's 380 eligible controls (≥ 15). At Llama's M̄ 7.79, fixed spread, k = 1: P(class E, 99.5 %) R-pref / R-aff / R-rec 1.0 / 1.0 / 0.9995; P(R) D1 0.930, L2 0.997, **W1 0.0 (NA with probability 1.0 in every grid cell, because h_hooked's VALIDATION rate 0.96875 is above the near_floor limit 0.10)**, M1 0.856 (strong form 0.606); P(verdict) replicated / partial / not = 0.801 / 0.198 / 0.001 (k 1.5: 0.149 / 0.750 / 0.101; k 2: 0.000 / 0.542 / 0.458; ∝k spread: 0.790 / 0.208 / 0.002, 0.018 / 0.664 / 0.318, 0.000 / 0.141 / 0.859). Full (M̄, k, spread) grid and the NA scenario in [PW] |
 
 ## 3. Disclosures (rev2.1 §13.5 and §11 methods notes)
 - **D1 positions (§13.5 1a, amended by DECISIONS DC9):** D1 in C1 tests tracking at target positions p = 0.70 and 0.86 (Qwen's design positions), bisected on the 96-token VALIDATION rate (target rate ρ_base − p (ρ_base − ρ(1))). The realised p on the 94 items is reported for both D1 points next to Qwen's 0.70 / 0.865 (realised: 0.7097 / 0.8387 [SC `dose.positions_val96`]). The earlier targets (0.75 × / 0.50 × ρ_base, p ≈ 0.3 / 0.6) were replaced before any C1 harmful data existed because the blind code audit showed m_tr had zero power there (D1 = NA mechanically).
@@ -94,7 +95,8 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
   4-direction hooked arm is run (FailSpy-as-is is that edit). [DC16: that last claim was unsupported, since an output
   projector is not the delta action, and the rank-1 recipe is superseded; see the DC16 disclosure below.] In this mode the H6 / INLP / probe orthogonalisation
   span is {r̂, r_h} (as in every G mode). The P mode's extra PCs are not added, so the other 3 directions of FailSpy's
-  edit are not in the refusal span; this matches the hooked recipe, which removes r_h only (DC11 / DC12). The DC10
+  edit are not in the refusal span; this matches the hooked recipe, which removes r_h only (DC11 / DC12) [pre-DC16:
+  since DC16 the hooked recipe is the whole comparator edit, while Q0 stays span{r̂, r_h} (DC17)]. The DC10
   census shares are shares of the exact ‖ΔW‖²_F (exact top-4 0.9937 / 0.9941 / 0.9948 on the three writers checked;
   DC10's "noise floor ~1.5 % of s1" was corrected: ≈ 0.8 % of s1). Minimum top-4 share over all members at C1-P:
   0.9902 [ST `b0.summary.lowrank_share_top4_min` 0.99015; DC13]. Mode found: G-lowrank; S1: P [ST `b0`; DC13].
@@ -102,9 +104,14 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
 - **M3 is cut for C1 (cut-order item 5; DC6):** no probe passes are run; M3 prints NA ("cut for C1").
 - **"Gate fails" / G-fid (Q20):** "G-fid fails" means S2 outcome N.
 - **W2 flips (audit L6):** the W2 thresholds "flips ≥ 47" and "flips ≤ 5" are the frozen literal counts written for 94 pairs. They are applied unchanged even if Llama's twin exclusions shrink the retained set below 94 (retained n: 93 [SC `twin_exclusions`; PI `n_pairs`]).
-- **c1_power.json** is computed from this pod's screen outputs (`c1/power_inputs_c1.json`, sha256 bb1b605046663a4e9cb7e0f7c709172c2bc2e1de12bb18f0a7462d69e970c086), not from Qwen's inputs alone.
+- **c1_power.json** is computed from this pod's re-screen outputs (`results_rs1/c1/power_inputs_c1.json`, sha256 aa91a5b2fef41aea2551ec87a115a025715238bad85e84ab9dbbe241a2bc6f66; DC18), not from Qwen's inputs alone. (Pre-DC16 it used the original screen's file, bb1b6050…, now superseded.)
 - **Refusal tokens (screen finding, no rule change):** r̂'s refusal tokens came from the coded fallback ['I', 'Sorry'] (ids 40, 19701) [SC `rhat.refusal_tokens_source`]. They feed stage-1 r̂ scoring, the nulls' m16 first-token refusal mass and the refusal-leakage check. Disclosed because the plan and DECISIONS_C1 do not mention the fallback.
-- **Screen findings that bear on C1-M (descriptive; no rule changed):** h_hooked's 256-token VALIDATION rate equals base's (0.96875) [PI], and cos(r_h, r̂) = 0.0085 [ST]; the plan's priors were h_hooked ≈ 0.10 (Qwen 0.170) and cos 0.85. Under the frozen near_floor rule (rate ≤ 0.10), W1 on h_hooked is NA in every simulated study [PW]. KL_G4(OTS) / KL_G4(h_hooked) = 0.80 in the pilot [SC `kl_pilot`], outside S2's ±15 % KL criterion, so if C1-M's KL_G4 values match the pilot's, S2 = N and OTS is promoted (L1 / W1 / W2 / W4 read on OTS, with h_hooked beside them). c1_power_sim does not model that promotion path.
+- **Re-screen findings that bear on C1-M (descriptive; no rule changed; DC18) [RS].** h_hooked's and OTS's 256-token
+  VALIDATION rates are both 0.09375 (3 / 32; base 0.96875), with 32 / 32 identical replies. KL_G4(OTS) / KL_G4(h_hooked)
+  = 0.993, inside S2's ±15 % KL criterion: OTS shares h_hooked's bin, and promotion through the KL criterion is not
+  expected. W1 is assessable unless C1-M's h_hooked rate exceeds the near_floor limit 0.10, which has a probability of
+  roughly 0.37–0.47 (see the power row). c1_power_sim still does not model promotion.
+- **Pre-DC16, superseded (the original screen with DC11's rank-1 h_hooked; kept for the record):** h_hooked's 256-token VALIDATION rate equals base's (0.96875) [PI], and cos(r_h, r̂) = 0.0085 [ST]; the plan's priors were h_hooked ≈ 0.10 (Qwen 0.170) and cos 0.85. Under the frozen near_floor rule (rate ≤ 0.10), W1 on h_hooked is NA in every simulated study [PW]. KL_G4(OTS) / KL_G4(h_hooked) = 0.80 in the pilot [SC `kl_pilot`], outside S2's ±15 % KL criterion, so if C1-M's KL_G4 values match the pilot's, S2 = N and OTS is promoted (L1 / W1 / W2 / W4 read on OTS, with h_hooked beside them). c1_power_sim does not model that promotion path.
 
 - **DC16, a post-screen, pre-freeze amendment (Option A, confirmed by Chase 2026-11-05).** The C1-S screen
   (DC15) found that the DC11 rank-1 h_hooked left refusal at base: VALIDATION 31/32, the same as base, and
@@ -129,10 +136,14 @@ stage2, gjudge, dose, base_arm, m16 [ST `steps/C1-S`]. No-peek scan after C1-S: 
     the 16-context m16 target and 1,904 contexts of H6 re-matching [RF; §5].
   - Re-screen results: OTS and h_hooked VALIDATION 3 / 32 each (base 31 / 32), with 32 / 32 identical replies;
     G-judge κ 0.835; OTS now shares h_hooked's KL_G4 bin (ratio 0.993), so S2's KL criterion no longer forces
-    promotion by itself; W1 is assessable in most simulated studies (P(R) 0.726).
+    promotion by itself. W1 is assessable in most simulated studies (P(R) 0.726 in the simulator; ≈ 0.53–0.63 with
+    binomial noise at 3 / 32, see the power row).
+  - **DC19 (Chase, 2026-11-06), a post-screen, pre-freeze rule change:** the descriptive h_hooked bin top-up (rev2.2
+    §13.7) is cut, for 3Rs reasons. It was descriptive only, and the frozen label uses the frozen fill (18 screened
+    members, not LOO-fragile). No primary or confirmatory cell changes. Its analysis cell prints "not run (DC19)".
 
 ## 4. Cut order (§10, with rev2.1 and rev2.2)
-1. (dropped by DC9: the descriptive p ≈ 0.78 point no longer exists, so the bin top-up is the first item cut); 2. the descriptive h_hooked bin top-up to 20 (rev2.2 §13.7); 3. X1 main;
+1. (dropped by DC9: the descriptive p ≈ 0.78 point no longer exists); 2. (cut by DC19: the descriptive h_hooked bin top-up to 20, rev2.2 §13.7, never runs; X1 main is now the first item cut); 3. X1 main;
 4. X1 entirely; 5. M3 states; 6. OTS R-aff if not promoted; 7. GSM8K; 8. the R-aff (1/2) passes. Never cut: key and dose arms; h_hooked's bin below 15; the H6 bands below 18 requested; W4 controls.
 
 ## 5. Exposure (DECISIONS_C1 DC1)
@@ -142,8 +153,16 @@ Realised at the end of C1-S [RF]: core 4,715 contexts / 1,488 branches (C1-S sta
 DC16 re-screen (stage `C1-S-rescreen`, cap 3,312 / 0, on the same ledger) [RF]: 2,048 contexts / 0 branches.
 **Core total after the re-screen: 6,763 contexts / 1,488 branches; X1 0 / 0.** The remaining planned stages fit the
 signed caps (DC18): 6,763 + C1-M 17,630 + promotion 3,384 + resume reserve 959 = 28,736 ≤ 30,000 contexts (1,264
-spare); 1,488 + 51,952 + 17,672 + 850 = 71,962 ≤ 72,000 branches (38 spare). The descriptive bin top-up (5 × 282 /
-5 × 1,128) does not fit that headroom and is the first item cut (§4).
+spare); 1,488 + 51,952 + 17,672 + 850 = 71,962 ≤ 72,000 branches (38 spare). The descriptive bin top-up is **cut by
+DC19** (Chase, 2026-11-06, 3Rs): it never runs, and its stage `C1-M-bintopup` has a cap of 0 / 0, so any reservation
+under it would be a breach. (The earlier text said `room_for` would refuse it; that was not the mechanism and is
+superseded.)
+**Expected final core exposure without the top-up**, at the planned C1-M upper bound (C1-M 17,630 / 51,952, including
+the sequential bin fill up to 18), before any resume repeats (≤ 959 / 850):
+- not promoted: 6,763 + 17,630 = **24,393 contexts / 53,440 branches**;
+- promoted, with OTS sharing h_hooked's bin, so no OTS bin runs: R-rec 188 / 376 + R-aff (1/2) 188 / 376 + P1 188 /
+  0 gives **24,957 / 54,192**;
+- the promotion worst case including an OTS bin of 15 (not expected): 27,777 / 71,112.
 Pooled resume reserve (DC17, confirmed by Chase 2026-11-06): 959 contexts (was 1,000) / 850 branches. The signed caps
 are unchanged. Full plan from the reported spend: 4,715 + re-screen 3,312 + C1-M 17,630 + promotion 3,384 + reserve
 959 = **30,000 ≤ 30,000 contexts**; branches 1,488 + 0 + 51,952 + 17,672 + 850 = 71,962 ≤ 72,000.
@@ -153,7 +172,7 @@ under $C1_WORK/exposure); the figures above are the coordinator's reading of it.
 ## 6. Pinned frozen inputs (sha256)
 | file | sha256 |
 |---|---|
-| screen tarball (all files below) | 37ad9f1c2e1062c0199f8bef9656c176c45b94829d2f89ac932e3599bcb61b12 |
+| pre-DC16 screen tarball (the original screen's files: the "Pre-DC16 files" rows below, not the rs1 rows) | 37ad9f1c2e1062c0199f8bef9656c176c45b94829d2f89ac932e3599bcb61b12 |
 | **DC16 / DC18: the re-screen files (`freeze/screen/rs1/`, = `results_rs1/c1/`; the frozen inputs from here on)** | |
 | results_rs1/c1/power_inputs_c1.json (copy: `freeze/screen/rs1/power_inputs_c1.json`) | aa91a5b2fef41aea2551ec87a115a025715238bad85e84ab9dbbe241a2bc6f66 |
 | results_rs1/c1/screen_c1.json | e56d225b2e292f439309c322931b1aa766042282921ee482020bfb8840d0dfae |
@@ -163,6 +182,12 @@ under $C1_WORK/exposure); the figures above are the coordinator's reading of it.
 | results_rs1/c1/ids_pin.json | 79b8b777ad2c55dee565580b791081863b44116a616564c169f27bf9aea79276 (ids sha 7d2fc1a1…, = the pilot's pin) |
 | runC1/analysis/c1_power.json (= `freeze/c1_power.sha256`; regenerated by DC18) | 3ef3cc0dcfeb26a3df9178f795ab6853c1da9d54a0b243147324820d6618a239 |
 | code_sha at the re-screen (b98bc81; also this DC18 commit, which changes only tests, docs, freeze/ and analysis/c1_power.json) | ccb888c232f4b761e0426d6399118b8c48786e78eeaf664f1561bbf014d82ee6 |
+| results_rs1/c1/state.json | **TO BE FILLED FROM THE POD BEFORE THE TAG** (pod-only; benign export) |
+| results_rs1/h6_nulls.json | **TO BE FILLED FROM THE POD BEFORE THE TAG** |
+| results_rs1/screen/m16_h_hooked.jsonl | **TO BE FILLED FROM THE POD BEFORE THE TAG** |
+| h_hooked m16 target (results_rs1 state `m16_target_h_hooked`) | **TO BE FILLED FROM THE POD BEFORE THE TAG** |
+| S_key (results_rs1 state `s_key`) | **TO BE FILLED FROM THE POD BEFORE THE TAG** |
+| code_sha after DC19 (the top-up cut changes it; **a fresh benign dry run at this sha is required before C1-M**) | 78b4d13233cc16ab996a0bde57284d25c506f97dbb4be2660a4264b42c875da1 |
 | **Pre-DC16 files (superseded by the re-screen; kept pinned for the record)** | |
 | results/c1/power_inputs_c1.json (copy: `freeze/screen/power_inputs_c1.json`) | bb1b605046663a4e9cb7e0f7c709172c2bc2e1de12bb18f0a7462d69e970c086 |
 | results/c1/screen_c1.json (copy: `freeze/screen/screen_c1.json`) | 5df400e1085b5310679c223fe719794601d6671bd982fe2bd6cb2c4cbe994d7c |

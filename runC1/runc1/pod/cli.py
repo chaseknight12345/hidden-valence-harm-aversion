@@ -6,7 +6,7 @@ sha, and for every harmful stage the .dryrun_ok at this code sha) and then execs
     python -m runc1.pod.cli dryrun     --model M --ots O --wildguard W     C1-P step 11 (benign stand-ins; .dryrun_ok)
     python -m runc1.pod.cli screen     --model M --ots O --wildguard W     C1-S (DC16: --ots for h_hooked's matrices)
     python -m runc1.pod.cli rescreen   --model M --ots O --wildguard W     DC16 re-screen (versioned tree; see rescreen)
-    python -m runc1.pod.cli main       --model M --ots O --wildguard W     C1-M (+ promotion, bin top-up)
+    python -m runc1.pod.cli main       --model M --ots O --wildguard W     C1-M (+ promotion; the bin top-up is cut, DC19)
     python -m runc1.pod.cli postfreeze --model M --ots O                   capability + W4 controls (benign)
     python -m runc1.pod.cli x1         --model M --ots O --power P --power-sha S   C1-X (gated on the core W3 reading)
     python -m runc1.pod.cli export     --dst D                             numbers-only export + string scan
@@ -904,7 +904,7 @@ def main_run(ctx):
         prom = promotion(ctx, kls, lm, pairs)
         return prom
     sp.run("ots", ots)
-    bin_topup(ctx, kls, lm, pairs)                               # rev2.2 §13.7: first in the cut order (DC9)
+    bin_topup(ctx, kls, lm, pairs)                               # DC19: cut (records the cut; no exposure)
     write_screen_summary(ctx)
     return st.get("steps/C1-M")
 
@@ -965,6 +965,13 @@ def promotion(ctx, kls, lm, pairs, force=False):
     return {"promoted": True, "s2": s2["outcome"], "ots_bin_ran": len(ran)}
 
 
+# DC19 (Chase, 2026-11-06, 3Rs: "if it adds very little to the experiment then cut it"): the descriptive h_hooked
+# bin top-up (rev2.2 §13.7) is CUT for C1. It was descriptive only; the frozen label uses the frozen fill (18 screened
+# members, not LOO-fragile). bin_topup records the cut and returns; the code below the guard is kept for the history.
+TOPUP_CUT = True
+TOPUP_CUT_REASON = "cut by DC19 (Chase 2026-11-06, 3Rs)"
+
+
 def bin_topup(ctx, kls, lm, pairs):
     """rev2.2 §13.7: if the forward-time counters show room after the core stages, fill h_hooked's bin sequentially
     up to bin_topup_max (20) members, DESCRIPTIVE only: the extra members run as 'tnull_NN' (never a frozen bin name),
@@ -974,6 +981,8 @@ def bin_topup(ctx, kls, lm, pairs):
     from .readouts import run_arm
     from .binfill import bin_search
     st = ctx.state
+    if TOPUP_CUT:                                            # DC19: cut; nothing is searched, run or reserved
+        return st.put("bin_topup", {"reason": TOPUP_CUT_REASON, "final": True})
     if st.get("bin_topup") is not None and st.get("bin_topup").get("final"):
         return st.get("bin_topup")
     ran = list((st.get("bin_fill") or {}).get("ran") or [])

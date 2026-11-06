@@ -1126,10 +1126,12 @@ class TopupView(LOOView):
 def topup_cell(D, ids, class_arms, C99, C995, arm, results):
     """Descriptive only: the arm's classes with the frozen fill + the top-up members (bin up to 20). Never feeds §8."""
     top = sorted({a for (_, a) in D.fc if a.startswith(TOPUP_PREFIX)})
+    st = read_json(Path(results) / "c1" / "state.json", None) or {}
+    reason = (st.get("bin_topup") or {}).get("reason", "no top-up members")
+    if str(reason).startswith("cut by DC19"):                # DC19: cut; reported cleanly, never feeds §8
+        return {"ran": False, "status": "not run (DC19)", "reason": reason, "members": []}
     if not top:
-        st = read_json(Path(results) / "c1" / "state.json", None) or {}
-        return {"ran": False, "reason": (st.get("bin_topup") or {}).get("reason", "no top-up members"),
-                "status": "descriptive"}
+        return {"ran": False, "reason": reason, "status": "descriptive"}
     V = TopupView(D, top)
     c99 = reclass_bins(V, C99, ids, class_arms, 0.99)
     c995 = reclass_bins(V, C995, ids, class_arms, 0.995)

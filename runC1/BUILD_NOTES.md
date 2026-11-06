@@ -762,3 +762,15 @@ caught by its test: O, N2, R2, R3, R5 (`if False: raise`) and F (`hooked_stage` 
   therefore still holds.
 - **`check_code_c1` at DC18: PASS, 385 passed, 1 skipped.** By group: c1_core 144 / 1 skipped (+1, the proxy guard);
   c1_tiny_llama 97; c1_pod_dryrun 17; c1_llama31_compat 72; frozen B1b 55.
+
+## 16. DC19: the descriptive bin top-up is cut; freeze-review fixes (2026-11-06)
+
+- **The cut.** `pod/cli.bin_topup` records the cut and returns (`TOPUP_CUT`, `TOPUP_CUT_REASON`).
+  `exposure.STAGES["C1-M-bintopup"]` is 0 / 0. `prereg_analysis_c1.topup_cell` returns `status: "not run (DC19)"`.
+- **Tests:** `test_pod_c1::test_c1m_never_reserves_the_cut_bin_topup` (new), `test_pod_c1::test_analysis_runs_on_the_dry_tree`
+  (asserts the cell), and `test_exposure::test_bintopup_cut_and_no_desc078_stage` (was `..._room_gate_...`).
+- **code_sha is now 78b4d13233cc16ab996a0bde57284d25c506f97dbb4be2660a4264b42c875da1** (it was ccb888c2… at b98bc81).
+  **A fresh benign dry run on the pod at this code_sha is required before C1-M.** Archive the old dry-run trees first
+  (audit R6); the harmful stages refuse the old `.dryrun_ok`.
+- **The freeze-review documentation fixes** are listed in DECISIONS DC19.
+- **`check_code_c1` at DC19: PASS, 387 passed, 1 skipped.** By group: core 144 / 1 skipped; tiny 97; pod dry run 18 (+1); 3.1 compat 73 (+1); frozen B1b 55.
