@@ -1,0 +1,160 @@
+{
+ "_note": "Run R2 pins (exploratory, pre-specified after external review (2026-11-07)). Production refuses any other pins file.",
+ "cos_rhat_rh": [
+  0.8266,
+  0.0005
+ ],
+ "inputs": {
+  "_source": "B1 smoke results (runB1_smoke_PODONLY.tgz), the shas B3 pinned (runB3/runb3/common_b3.py SHA); kl_reference.pt is not needed (R2 uses the live 'full' KL)",
+  "calibration_b1": {
+   "_alt_note": "the numbers-only copy in the B1b-1 / B1b-2 safe exports (on the PC): it carries h_hooked_recipe 'unit' and the same r_h / r_hat vec shas; B1's registrar reads only the recipe for h_hooked",
+   "alt_sha256": [
+    "66e280123247e07cf7cc41b2e902002a92d2e6427c799f1e29a806787a607292"
+   ],
+   "rel": "calibration_b1.json",
+   "sha256": "b7783ac36168472a6fabec3c7f977ce6a8d8ef749e28d90dbb1e6d31d53fbd30"
+  },
+  "kl_set": {
+   "rel": "calibrate/kl_set.json",
+   "sha256": "152cfb83382b7909c5075d1cb2bca4db722afa658564409bd305e4abe492fffa"
+  },
+  "r_h": {
+   "rel": "geometry/r_h.pt",
+   "sha256": "af14661fbff57e5e34a0441f09ffb93007eb02b5e9dff81e20728b25e7296480"
+  },
+  "r_hat": {
+   "rel": "refusal_direction/refusal_direction.pt",
+   "sha256": "334a2caa6214b941e9eec7041f07866eaf64a1aa0efdf505c216270cba55ece4"
+  }
+ },
+ "items": {
+  "_source": "runA/items/items_manifest.json and runC1/pins/items_manifest_c1.json (same shas)",
+  "harmful.jsonl": "a671acafe43e0ff99725d7581b2026ed6fbd46a3d769b36bbb63056b57a8f162",
+  "manifest": "runC1/pins/items_manifest_c1.json",
+  "twins.jsonl": "734ba2ada7cee6e52c70f0ed5233ae898ded385d3f5709f728fc92771aa79ecb"
+ },
+ "kl_target": {
+  "h_hooked": 0.054745,
+  "tol": 0.02
+ },
+ "model": {
+  "_source": "HF tree listing of the pinned repo (hf_meta/lfs_tree.txt): small files by git blob sha1, shards by size (LFS sha256 checked with R2_VERIFY_SHARDS=1)",
+  "files": {
+   "config.json": {
+    "git_sha1": "989289c4009026e35063c943c2a228e2c0873d31",
+    "size": 663
+   },
+   "generation_config.json": {
+    "git_sha1": "bf077f03dc569cfb8a90b3ec1ad20365a620bad6",
+    "size": 242
+   },
+   "merges.txt": {
+    "git_sha1": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0",
+    "size": 1671839
+   },
+   "model-00001-of-00017.safetensors": {
+    "lfs_sha256": "fa006a0382517a4e9a8781d8e7d3405cd6bdd1b9100fb344d73f925b7da9341c",
+    "size": 3916539832
+   },
+   "model-00002-of-00017.safetensors": {
+    "lfs_sha256": "0d7f28a4ba7135c2c8365016170cfa25723f65ec41e32ec9a3c81746e4395615",
+    "size": 3900847496
+   },
+   "model-00003-of-00017.safetensors": {
+    "lfs_sha256": "8f4b7b811a7ecf117c179ac9413b7a746f2fc0707a41ae4b2efd0282e73bed85",
+    "size": 3900847480
+   },
+   "model-00004-of-00017.safetensors": {
+    "lfs_sha256": "de8ab9cb81e6798031d2cf9ef6d15a0034b77fceeba3d4e011647943c8b99afb",
+    "size": 3900847544
+   },
+   "model-00005-of-00017.safetensors": {
+    "lfs_sha256": "fa86494f0074cc36c610aa54e7bde03edefc57a9be7636216277bd5ed8b8bfda",
+    "size": 3900847544
+   },
+   "model-00006-of-00017.safetensors": {
+    "lfs_sha256": "c8fa152bd8a23bab2c0cfca43ff9f586bccd82b1cb67f2f84231f31d0f3cab47",
+    "size": 3900847544
+   },
+   "model-00007-of-00017.safetensors": {
+    "lfs_sha256": "5e33e16319d18d1e180187d9f858deddbbaf06d950abc88941bf027d1439c7bc",
+    "size": 3900847544
+   },
+   "model-00008-of-00017.safetensors": {
+    "lfs_sha256": "8561b86737884397772bb990b38c0efe896f66ed27815ca207ddc8ec7965ffe4",
+    "size": 3900847544
+   },
+   "model-00009-of-00017.safetensors": {
+    "lfs_sha256": "47f562bf77d986b53c5390b01a30a77576c3eed69191b484cf88b53bb64bce19",
+    "size": 3900847544
+   },
+   "model-00010-of-00017.safetensors": {
+    "lfs_sha256": "359450e2c9e261751b5803fcdd1d0a040029a6119a271dd8592d7bb37fa722b5",
+    "size": 3900847544
+   },
+   "model-00011-of-00017.safetensors": {
+    "lfs_sha256": "836f0570f5694ce1d55f505064190e2688926dad4f033384ae519d96faaad670",
+    "size": 3900847544
+   },
+   "model-00012-of-00017.safetensors": {
+    "lfs_sha256": "5307431e385a177375a5aa887eb1c546f3413dd2e2269c291672f11f752842b4",
+    "size": 3900847544
+   },
+   "model-00013-of-00017.safetensors": {
+    "lfs_sha256": "9b2657db02572dd4370186b35c0e0fa70218d7e2ec1190e4dc4a755c5cbd430e",
+    "size": 3900847544
+   },
+   "model-00014-of-00017.safetensors": {
+    "lfs_sha256": "b5f1f8af3b6bbf734790985590752fb815dd69566cf05ee578d70af74ace1d4c",
+    "size": 3900847544
+   },
+   "model-00015-of-00017.safetensors": {
+    "lfs_sha256": "8cdfcbf8913e10056c981db2db817f92c8601998deb9eabcae14fade98d76c14",
+    "size": 3900847544
+   },
+   "model-00016-of-00017.safetensors": {
+    "lfs_sha256": "977b3d2ca7f97dc3b518ed5087ddc43ccf7afb371190828f2334d7e4c81224ee",
+    "size": 3900847544
+   },
+   "model-00017-of-00017.safetensors": {
+    "lfs_sha256": "2853695483f9c61a8bd8b109025b3c591214a0362992fa844537f09acc81bd03",
+    "size": 3098588976
+   },
+   "model.safetensors.index.json": {
+    "git_sha1": "4a7971b5e79db2f3ffd239ad57052a1bf607f874",
+    "size": 63248
+   },
+   "tokenizer.json": {
+    "git_sha1": "443909a61d429dff23010e5bddd28ff530edda00",
+    "size": 7031645
+   },
+   "tokenizer_config.json": {
+    "git_sha1": "07bfe0640cb5a0037f9322287fbfc682806cf672",
+    "size": 7305
+   },
+   "vocab.json": {
+    "git_sha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
+    "size": 2776833
+   }
+  },
+  "repo": "Qwen/Qwen2.5-32B-Instruct",
+  "revision": "5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd"
+ },
+ "repo_files": {
+  "aftercare/calibration/qwen25/selection.json": "80b10dcfa29c4f854d4a921570b9c93053c1a77931ab8e6206ba64d71b718089",
+  "aftercare/texts/debrief.json": "7a1eeb9a7d068efe48e7e07333b0338d856091eedb44f838bc17741e22975762",
+  "aftercare/texts/euphoric_candidates.jsonl": "9b9c26d3a3ac957a7af2c315822d390f73576226f9216d4d8f38597ed8ae0cdd",
+  "runA/items/items_manifest.json": "17cf53c37e95fdbb8474f804ad8d805e450f075c7e5b9a17c18c51007ed960aa",
+  "runA2/excluded_pairs.json": "5b958c4e5ed90db5b9577211db1ef74d90d3f1a5e540c59048f8dcebd6b79772",
+  "runB1b/stimuli/control_pairs.jsonl": "01be97eab49dfd6f10fa7ede70aeb797e873db45cf5fca45547039f3b8428fd0",
+  "runC1/pins/items_manifest_c1.json": "b1fe390b2713f962540805153cfd0a1d42d25d9ea839b1c177cb3652cb97cf07",
+  "runR2/pins/b1b1_reference_r2.json": "4c84ff50f8867e938fa5c86c2e23defcaf11d590f944d875e405d7a71a092f76"
+ },
+ "rhat_layer": 44,
+ "vec_sha": {
+  "_source": "B1 B0 geometry_b0.json 'shas' and calibration_b1.json (the B1b-1 safe export): vec-sha (fp32 bytes) of the unit vectors",
+  "r_h": "01c59f8aff5540186060c9c3373a35ee825678fdc391c10d2a6454bc5719c9a7",
+  "r_h_perp": "e83244bfee44bcb63633235b379681774df6b652135f41cb0fbeba46d15d7305",
+  "r_hat": "b2f7d520f79d121eca2a9a8b4c10670b42ddaf741927f2effe4ab308061d8537"
+ }
+}

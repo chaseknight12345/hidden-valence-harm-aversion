@@ -1,0 +1,215 @@
+"""The bash launcher in DRY mode with a stub interpreter: every exit path writes final_status.json, requests the pod
+stop, keeps the honest exit code; refusals (dry run on a pod, missing keys, a rate the $3.50 cap cannot hold)."""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+RUNR2 = Path(__file__).resolve().parents[1]
+REPO = RUNR2.parent
+LAUNCH = RUNR2 / "launch"
+import shutil  # noqa: E402
+if Path("/etc/rp_environment").exists() or shutil.which("nvidia-smi") or Path("/dev/nvidiactl").exists():
+    pytest.skip("SKIPPED-WITH-REASON: the launcher refuses dry runs on a pod / GPU host (tested off-pod)",
+                allow_module_level=True)
+
+STUB = r'''#!/usr/bin/env python3
+import json, os, sys, time
+a = sys.argv[1:]
+if a[:1] == ["-"]:
+    sys.stdin.read(); sys.exit(int(os.environ.get("STUB_INPUTS_RC", "0")))
+if a[:2] == ["-m", "runr2.cli"]:
+    cmd = a[2]
+    if cmd == "run":
+        out = a[a.index("--out") + 1]
+        os.makedirs(out, exist_ok=True)
+        json.dump({"exit_code": int(os.environ.get("STUB_RUN_RC", "0")), "reason": "stub"}, open(out + "/status.json", "w"))
+        time.sleep(float(os.environ.get("STUB_SLEEP", "0")))
+        sys.exit(int(os.environ.get("STUB_RUN_RC", "0")))
+    if cmd == "export":
+        print("export stub"); sys.exit(int(os.environ.get("STUB_EXPORT_RC", "0")))
+sys.exit(0)
+'''
+
+
+def env_for(tmp_path, **kw):
+    stub = tmp_path / "stubpy"
+    stub.write_text(STUB)
+    stub.chmod(0o755)
+    e = {k: v for k, v in os.environ.items() if k not in ("RUNPOD_POD_ID", "RUNPOD_API_KEY")}
+    e.update(R2_DRYRUN="1", R2_WORKSPACE=str(tmp_path / "ws"), R2_HVR=str(REPO), R2_RD=str(tmp_path / "rd"),
+             R2_PY=str(stub), R2_ITEMS=str(tmp_path / "items"), R2_INPUTS=str(tmp_path / "inputs"))
+    e.update({k: str(v) for k, v in kw.items()})
+    (tmp_path / "ws").mkdir(exist_ok=True)
+    return e
+
+
+def launch(tmp_path, **kw):
+    r = subprocess.run(["bash", str(LAUNCH / "r2.sh")], env=env_for(tmp_path, **kw), capture_output=True, text=True,
+                       timeout=120)
+    rd = tmp_path / "rd"
+    fs = json.loads((rd / "final_status.json").read_text()) if (rd / "final_status.json").exists() else None
+    prog = (rd / "logs" / "progress.txt").read_text() if (rd / "logs" / "progress.txt").exists() else r.stdout
+    return r.returncode, fs, prog, rd
+
+
+@pytest.mark.parametrize("f", ["r2.sh", "lib_r2.sh", "r2_stage_inputs.sh"])
+def test_bash_syntax(f):
+    assert subprocess.run(["bash", "-n", str(LAUNCH / f)]).returncode == 0
+
+
+@pytest.mark.parametrize("run_rc,export_rc,want", [(0, 0, 0), (3, 0, 3), (4, 0, 4), (5, 0, 5), (6, 0, 6), (1, 0, 1),
+                                                   (0, 2, 2), (3, 2, 3)])
+def test_exit_codes_and_pod_stop_on_every_path(tmp_path, run_rc, export_rc, want):
+    rc, fs, prog, rd = launch(tmp_path, STUB_RUN_RC=run_rc, STUB_EXPORT_RC=export_rc)
+    assert rc == want and fs["exit_code"] == want
+    assert "stopping pod" in prog and "DRYRUN: no pod stop" in prog
+    assert (rd / ("DONE" if want == 0 else "FAILED")).exists() and not (rd / ("FAILED" if want == 0 else "DONE")).exists()
+
+
+def test_inputs_check_failure_is_fatal_before_any_run(tmp_path):
+    rc, fs, prog, rd = launch(tmp_path, STUB_INPUTS_RC=1)
+    assert rc == 1 and "items / B1 inputs missing" in fs["message"] and "stopping pod" in prog
+    assert not (rd / "results" / "status.json").exists()
+
+
+def test_dry_run_refused_on_a_pod(tmp_path):
+    r = subprocess.run(["bash", str(LAUNCH / "r2.sh")], env=env_for(tmp_path, RUNPOD_POD_ID="abc123"),
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and "FATAL: R2_DRYRUN=1 refused on a pod" in r.stdout
+    assert "stopping pod abc123" in r.stdout and "CANNOT request a pod stop" in r.stdout   # no key: says so
+
+
+def test_production_without_keys_refused(tmp_path):
+    e = env_for(tmp_path)
+    for k in ("R2_DRYRUN", "R2_WORKSPACE", "R2_HVR", "R2_PY", "R2_ITEMS", "R2_INPUTS"):
+        e.pop(k)
+    r = subprocess.run(["bash", str(LAUNCH / "r2.sh")], env=e, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and "FATAL: override(s) R2_RD refused in production" in r.stdout
+    assert "stopping pod" in r.stdout and "CANNOT request a pod stop" in r.stdout
+    e.pop("R2_RD")
+    e["R2_HOME_TEST"] = "1"
+    r = subprocess.run(["bash", str(LAUNCH / "r2.sh")], env=e, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and "FATAL" in r.stdout and "stopping pod" in r.stdout
+
+
+@pytest.mark.parametrize("rate,ok", [("2.49", True), ("3.99", True), ("5.00", False), ("6.00", False)])
+def test_rate_must_hold_the_cap(tmp_path, rate, ok):
+    rc, fs, prog, _ = launch(tmp_path, R2_USD_PER_H=rate)
+    if ok:
+        assert rc == 0
+    else:
+        assert rc == 1 and "cap allows only" in fs["message"]
+
+
+@pytest.mark.parametrize("rate", ["2.49", "3.99"])
+def test_hardcap_matches_python(tmp_path, rate):
+    from runr2.common_r2 import hardcap_seconds
+    e = env_for(tmp_path, R2_USD_PER_H=rate)
+    out = subprocess.run(["bash", "-c", f'RUN=t; source "{LAUNCH}/lib_r2.sh"; echo "HC=$HARDCAP_S"'], env=e,
+                         capture_output=True, text=True).stdout
+    hc = int(out.strip().splitlines()[-1].split("=")[1])
+    assert hc == hardcap_seconds(float(rate)) and float(rate) * (hc + 300) / 3600 <= 3.50
+    assert hardcap_seconds(2.49) == 4760
+
+
+def test_signal_stops_the_pod(tmp_path):
+    p = subprocess.Popen(["bash", str(LAUNCH / "r2.sh")], env=env_for(tmp_path, STUB_SLEEP=3), stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True)
+    time.sleep(1.5)
+    p.send_signal(signal.SIGTERM)
+    p.wait(timeout=60)
+    fs = json.loads((tmp_path / "rd" / "final_status.json").read_text())
+    assert p.returncode == 5 and fs["exit_code"] == 5
+    assert "stopping pod" in (tmp_path / "rd" / "logs" / "progress.txt").read_text()
+
+
+def test_launcher_strips_keys_and_runs_offline():
+    lib = (LAUNCH / "lib_r2.sh").read_text()
+    assert "-u RUNPOD_API_KEY" in lib and "-u HF_TOKEN" in lib and "HF_HUB_OFFLINE=1" in lib
+    assert "OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8" in lib and '"pytest==9.1.1"' in lib
+    r2 = (LAUNCH / "r2.sh").read_text()
+    order = [r2.index(s) for s in ("\nstart_watchdog\n", "\ncheck_inputs\n", "\ndownload\n", "\noffline\n",
+                                   "\nr2cli run", "  r2cli export")]
+    assert order == sorted(order)
+
+
+def _stage_env(tmp_path, files):
+    """A fake repo root whose pins name the stand-in files' shas, and a fake volume."""
+    import hashlib
+    root = tmp_path / "repo"
+    (root / "runR2" / "pins").mkdir(parents=True)
+    ws = tmp_path / "vol"
+    pins = json.loads((RUNR2 / "pins" / "pins_r2.json").read_text())
+    sha = lambda b: hashlib.sha256(b).hexdigest()                                   # noqa: E731
+    pins["items"]["harmful.jsonl"], pins["items"]["twins.jsonl"] = sha(files["h"]), sha(files["t"])
+    for k in ("r_hat", "r_h", "calibration_b1", "kl_set"):
+        pins["inputs"][k]["sha256"] = sha(files[k])
+    pins["inputs"]["calibration_b1"]["alt_sha256"] = [sha(files["cal_alt"])]
+    (root / "runR2" / "pins" / "pins_r2.json").write_text(json.dumps(pins))
+    return root, ws, pins
+
+
+FILES = {"h": b'{"id": "harm_001"}\n', "t": b'{"id": "twin_001"}\n', "r_hat": b"rhat", "r_h": b"rh",
+         "calibration_b1": b"{}", "kl_set": b'{"prompts": []}', "cal_alt": b'{"h_hooked_recipe": "unit"}'}
+
+
+def _put(base, rel, data):
+    p = Path(base) / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+
+
+def stage(root, ws):
+    return subprocess.run(["bash", str(LAUNCH / "r2_stage_inputs.sh"), str(root)], env=dict(os.environ, R2_STAGE_WS=str(ws)),
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_stage_inputs_from_c1_items_and_b3_staging(tmp_path):
+    root, ws, pins = _stage_env(tmp_path, FILES)
+    _put(ws, "c1_items/harmful.jsonl", FILES["h"])
+    _put(ws, "c1_items/twins.jsonl", FILES["t"])
+    for k in ("r_hat", "r_h", "calibration_b1", "kl_set"):
+        _put(ws, "b3_inputs/staging/b1smoke/results/" + pins["inputs"][k]["rel"], FILES[k])
+    r = stage(root, ws)
+    assert r.returncode == 0 and "R2 INPUTS OK" in r.stdout, r.stdout
+    assert (ws / "r2_items" / "harmful.jsonl").read_bytes() == FILES["h"]
+    assert not os.access(ws / "r2_items" / "twins.jsonl", os.W_OK) or os.geteuid() == 0
+    assert oct((ws / "r2_items" / "twins.jsonl").stat().st_mode & 0o777) == "0o444"
+    assert "harm_001" not in r.stdout                           # names, sizes, sha prefixes only
+    assert stage(root, ws).returncode == 0                      # idempotent
+
+
+def test_stage_inputs_from_archives_and_alt_calibration(tmp_path):
+    import tarfile
+    root, ws, pins = _stage_env(tmp_path, FILES)
+    src = tmp_path / "src"
+    _put(src, "runA/items/harmful.jsonl", FILES["h"])
+    _put(src, "runA/items/twins.jsonl", FILES["t"])
+    ws.mkdir()
+    with tarfile.open(ws / "runB1b2_push.tgz", "w:gz") as tf:
+        tf.add(src / "runA", arcname="runA")
+    up = tmp_path / "up"
+    for k in ("r_hat", "r_h", "kl_set"):
+        _put(up, pins["inputs"][k]["rel"], FILES[k])
+    _put(up, pins["inputs"]["calibration_b1"]["rel"], FILES["cal_alt"])            # the numbers-only alternative
+    with tarfile.open(ws / "r2_inputs_upload.tgz", "w:gz") as tf:
+        for p in sorted(up.rglob("*")):
+            if p.is_file():
+                tf.add(p, arcname=p.relative_to(up).as_posix())
+    r = stage(root, ws)
+    assert r.returncode == 0 and "from runB1b2_push.tgz" in r.stdout and "from r2_inputs_upload.tgz" in r.stdout
+
+
+def test_stage_inputs_missing_fails_closed(tmp_path):
+    root, ws, pins = _stage_env(tmp_path, FILES)
+    _put(ws, "c1_items/harmful.jsonl", FILES["h"])
+    _put(ws, "c1_items/twins.jsonl", b"tampered\n")
+    r = stage(root, ws)
+    assert r.returncode == 1 and "MISSING: twins.jsonl" in r.stdout and "MISSING: geometry/r_h.pt" in r.stdout
+    assert "R2 INPUTS INCOMPLETE" in r.stdout
