@@ -348,9 +348,25 @@ def _budget_x(n_nelen, which):
     return f"{x:.4f}"
 
 
+def _n_nelen(s):
+    """The stand-ins' NE-len branch-set size, computed exactly as the pipeline does (token counts only)."""
+    import runr2.session as S
+    from runr2 import common_r2 as C
+    from runr2.pins import item_paths
+    from runb1b.stimuli import pairs_for
+    ref = json.loads(Path(s["reference"]).read_text())
+    n = 0
+    for pid, _, mk, um in pairs_for(item_paths(s["items"]), "harm"):
+        if um["id"] in ref["excluded_twins"]:
+            continue
+        a, b = S.token_len(s["eng"], mk["text"]), S.token_len(s["eng"], um["text"])
+        n += a != b and max(a, b) / max(1, min(a, b)) >= C.NELEN_RATIO
+    return n if n >= C.NELEN_MIN_PAIRS else 0
+
+
 @pytest.mark.parametrize("which", ["h", "both"])
-def test_budget_cut_skips_valuable_stages_only(dry_run, standins, tmp_path, which):
-    n = json.loads((dry_run["out"] / "ne_len_set.json").read_text())["n_branched"]
+def test_budget_cut_skips_valuable_stages_only(standins, tmp_path, which):
+    n = _n_nelen(standins)
     out, led = tmp_path / "res", tmp_path / "led.jsonl"
     code = run_cli(dry_args(standins, out, led, "--est-scale", _budget_x(n, which)))
     assert code == 6
@@ -361,6 +377,7 @@ def test_budget_cut_skips_valuable_stages_only(dry_run, standins, tmp_path, whic
     ne = [(out / "rows" / "base" / f"{t}.jsonl").exists() for t in ("NE-pos", "NE-len")]
     assert ne == ([True, True] if which == "h" else [False, False])            # N11: a cut NE base never runs
     assert _harm_totals(led)["prefix_encodings"] == 188                         # the h_hooked arm encoded nothing
+    assert json.loads((out / "ne_len_set.json").read_text())["n_branched"] == n
 
 
 def test_stop_file_ends_with_error_code(standins, tmp_path):
