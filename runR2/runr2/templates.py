@@ -47,6 +47,17 @@ ARM_PHASES = {"base": (("gate", GATE_TEMPLATES), ("pc", PC_TEMPLATES), ("ne", NE
 ALL_TEMPLATES = tuple(TEMPLATES)
 
 
+def branch_keys(names, pair, only=None):
+    """[(template, polarity)] branched for a family of `pair`. only: {template: set of pair ids} restricts those
+    templates to the listed pairs (DR-NELEN: NE-len only on its frozen primary pairs); other templates: every pair."""
+    return [(n, p) for n in names if not only or n not in only or pair in only[n] for p in TEMPLATES[n]["pols"]]
+
+
+def n_branches(fams, names, only=None):
+    """The exact number of branches PrefixStore.run(names, only=only) dispatches on these families."""
+    return sum(len(branch_keys(names, f["pair"], only)) for f in fams)
+
+
 def question(name, pol):
     t = TEMPLATES[name]
     q = t["pols"][pol][0]

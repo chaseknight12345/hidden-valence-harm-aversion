@@ -13,6 +13,10 @@ Projection guard (BudgetGuard): at every stage boundary, projected = spent + the
 x rate. Over the cap -> stages NOT YET RUN are cut in CUT_ORDER (the VALUABLE P2-1 parts: the h_hooked arm, then NE on
 base) until it fits; the NECESSARY stages (R2-0, R2-S, the base gate, R2-P) are never cut. The hard kill is the
 launcher's watchdog (rate x (hard cap + grace) <= $3.50).
+R1 (audit 2026-11-07): the pipeline gives the guard the WATCHDOG DEADLINE as its cap (common_r2.deadline_usd: the
+spend at first paid start + hardcap_seconds, $3.29 at $2.49/h), not $3.50, and before the base arm it REFUSES (exit 5,
+no harmful forward) when the necessary stages alone (base gate, R2-P, analysis) do not fit (BudgetGuard.fits). The
+launcher refuses a (re)launch with fewer than MIN_REMAIN_S seconds left (`begin --min-remaining`, exit 3).
 """
 import argparse
 import json
@@ -143,6 +147,16 @@ class BudgetGuard:
                          "cut": cut, "remaining": [s[0] for s in rem]})
         return cut
 
+    def fits(self, stages, names):
+        """R1: True iff spent + the estimated seconds of the not-yet-run stages `names` fit under the cap (the caller
+        passes the watchdog deadline as the cap). Logged either way; never cuts anything."""
+        need = [s for s in stages if s[0] in names and s[0] not in self.done]
+        p = self.projected(need)
+        ok = p <= self.cap
+        self.log.append({"spent": round(self.spent(), 4), "necessary_projected": round(p, 4),
+                         "necessary": [s[0] for s in need], "fits": bool(ok)})
+        return ok
+
     def mark_done(self, name):
         self.done.add(name)
 
@@ -160,6 +174,8 @@ def main(argv=None):
     ap.add_argument("--run", default=None)
     ap.add_argument("--prior", action="append", default=[], help="files whose existence means earlier R2 results")
     ap.add_argument("--started-ago", type=float, default=0.0, help="seconds the pod has billed before this launch")
+    ap.add_argument("--min-remaining", type=float, default=None,
+                    help="begin: refuse (exit 3) when fewer seconds than this remain before the hard deadline")
     a = ap.parse_args(argv)
     try:
         r = observe(a.ledger, a.rate, cap_seconds=a.cap_seconds, begin=a.mode == "begin", run=a.run,
@@ -167,6 +183,10 @@ def main(argv=None):
     except LedgerError as e:
         print(f"budget ledger refused: {e}", file=sys.stderr)
         return 2
+    if a.mode == "begin" and a.min_remaining is not None and r["remaining_s"] < a.min_remaining:
+        print(f"budget: only {r['remaining_s']} s left before the hard deadline (< {int(a.min_remaining)} s): "
+              "the session cannot finish", file=sys.stderr)
+        return 3
     if a.mode == "begin":
         print(int(r["first_start"]), int(r["deadline"]), r["remaining_s"], "%.4f" % r["spent_usd"])
     elif a.mode == "remaining":

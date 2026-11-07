@@ -41,6 +41,7 @@ RATE=${R2_USD_PER_H:-2.49}
 CAP_USD=3.50
 GRACE=300
 MIN_HARDCAP=2400
+MIN_REMAIN=1800      # R1: a (re)launch needs at least this many seconds before the all-attempt hard deadline
 P=$RD/logs/progress.txt
 mkdir -p "$RD/logs" "$RD/results" 2>/dev/null || REFUSE=${REFUSE:-"cannot create $RD"}
 rm -f "$RD/DONE" "$RD/FAILED" "$RD/final_status.json" "$RD/HARDCAP"
@@ -130,15 +131,36 @@ PY
   say "exposure ledger: no harmful reservation yet"
 }
 
+gpu_ok () {   # R4: B1b-1 / B1b-2's GPU type (runr2.common_r2.GPU_TYPE_PREFIX); DEV-1's floor was measured there only
+  case "$1" in "NVIDIA RTX PRO 6000 Blackwell"*) return 0 ;; *) return 1 ;; esac
+}
+
+check_gpu () {   # before the watchdog: every visible GPU must be that type, else the launch is refused (pod stopped)
+  if [ -n "$DRY" ]; then say "DRYRUN: no GPU type check"; return 0; fi
+  local names g n=0
+  names=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null)
+  while IFS= read -r g; do
+    g=$(echo "$g" | sed 's/[[:space:]]*$//'); [ -z "$g" ] && continue; n=$((n + 1))
+    gpu_ok "$g" || finish "FATAL: GPU '$g' is not an NVIDIA RTX PRO 6000 Blackwell, the type B1b-1 / B1b-2 ran on: DEV-1's reproduction floor is calibrated there only (R4). Start an RTX PRO 6000 pod" 1
+  done <<< "$names"
+  [ "$n" -ge 1 ] || finish "FATAL: no GPU visible to nvidia-smi" 1
+  say "GPU type ok: $(echo "$names" | head -1) (x$n)"
+}
+
 start_watchdog () {   # the hard cap counts from the FIRST paid launch's pod start (all-attempt ledger on the volume)
   if [ -n "$DRY" ]; then START_TS=$(date +%s); DEADLINE=$((START_TS + HARDCAP_S)); say "DRYRUN: no watchdog"; return 0; fi
-  local t remain spent0 ago
+  local t remain spent0 ago brc
   ago=$(ps -o etimes= -p 1 2>/dev/null | tr -dc '0-9'); ago=${ago:-0}   # the pod has billed since its PID 1 started
   t=$(python3 -I "$R2/runr2/budget.py" begin --ledger "$LEDGER" --rate "$RATE" --cap-seconds "$HARDCAP_S" \
-        --run "$RUN" --prior "$EXPOSURE" --started-ago "$ago" 2>>"$P") \
-    || finish "FATAL: the all-attempt spend ledger ($LEDGER) refused this launch; reconcile the spend first" 1
+        --run "$RUN" --prior "$EXPOSURE" --started-ago "$ago" --min-remaining "$MIN_REMAIN" 2>>"$P")
+  brc=$?
+  case "$brc" in
+    0) ;;
+    3) finish "FATAL: less than ${MIN_REMAIN}s left before the all-attempt hard deadline: the session cannot finish (R1)" 1 ;;
+    *) finish "FATAL: the all-attempt spend ledger ($LEDGER) refused this launch; reconcile the spend first" 1 ;;
+  esac
   read -r START_TS DEADLINE remain spent0 <<< "$t"
-  [ "${remain:-0}" -gt 0 ] || finish "FATAL: the all-attempt hard deadline has passed (\$$spent0 spent)" 1
+  [ "${remain:-0}" -ge "$MIN_REMAIN" ] || finish "FATAL: the all-attempt hard deadline is too close (${remain:-0}s left, \$$spent0 spent)" 1
   ( sleep "$remain"; echo "$(date -u +%FT%TZ) HARD CAP ${HARDCAP_S}s (all attempts)" >> "$P"; touch "$RD/HARDCAP"
     pkill -f 'runr2.cl[i]'; sleep "$GRACE"; stop_pod ) &
   WATCHDOG_PID=$!

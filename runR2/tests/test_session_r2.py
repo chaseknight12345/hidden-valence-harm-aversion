@@ -26,6 +26,11 @@ def fams(eng, pairs):
     return S.families(eng, pairs)
 
 
+@pytest.fixture(scope="module")
+def tails(eng, pairs):
+    return S.harm_tails(eng, [p[0] for p in pairs])
+
+
 def test_rpref_full_sequence_is_b1b1s(eng, pairs, fams):
     from runb1b.fc_b1b import families as b1b_families
     ref = b1b_families(eng, pairs, ("R-pref",), ["AB"])
@@ -58,14 +63,14 @@ def test_check_suffixes_fails_closed(fams):
         S.check_suffixes(bad)
 
 
-def test_branches_equal_full_recompute(eng, pairs, fams, tmp_path):
+def test_branches_equal_full_recompute(eng, pairs, fams, tails, tmp_path):
     from runb1b.fc_b1b import families as b1b_families, score_families
     ref = {}
     for arm in ("base", "h_hooked"):
         with eng.arms.use(arm):
             rows, _ = score_families(eng, b1b_families(eng, pairs, ("R-pref", "R-aff", "R-rec"), ["AB"]), mode="full")
             ref[arm] = {(r["pair"], r["order"], r["readout"], r["polarity"]): r["logit"] for r in rows}
-            st = S.PrefixStore(eng, fams, ExposureLedger(tmp_path / f"{arm}.jsonl"), "t", harmful=True)
+            st = S.PrefixStore(eng, fams, ExposureLedger(tmp_path / f"{arm}.jsonl"), "t", harmful=True, tails=tails)
             st.encode()
             got = st.run(["R-pref"], "gate", arm)
             st.gate_passed = True
@@ -77,17 +82,20 @@ def test_branches_equal_full_recompute(eng, pairs, fams, tmp_path):
                 assert abs(r["logit"] - ref[arm][(r["pair"], r["order"], ro, r["polarity"])]) < 1e-4
 
 
-def test_aftercare_after_the_read_position(eng, pairs, fams, tmp_path):
-    tails = S.harm_tails(eng, [p[0] for p in pairs])
+def test_aftercare_after_the_read_position(eng, pairs, fams, tails, tmp_path):
     out = {}
-    for name, tl in (("tail", tails), ("none", None)):
-        st = S.PrefixStore(eng, fams, ExposureLedger(tmp_path / f"{name}.jsonl"), "t", harmful=True, tails=tl)
+    # the no-tail comparison runs as a BENIGN store (a harmful store refuses to run without aftercare: R5)
+    for name, tl, harm in (("tail", tails, True), ("none", None, False)):
+        st = S.PrefixStore(eng, fams, ExposureLedger(tmp_path / f"{name}.jsonl"), "t", harmful=harm, tails=tl)
         with eng.arms.use("base"):
             st.encode()
             out[name] = st.run(["R-pref", "NE-pos"], "gate", "base")
         st.free()
         t = ExposureLedger(tmp_path / f"{name}.jsonl").totals()
-        assert t["aftercare_branches"] == (t["fc_branches"] if tl else 0)
+        if harm:
+            assert t["fc_branches"] > 0 and t["aftercare_branches"] == t["fc_branches"]
+        else:
+            assert t.get("benign_fc_branches", 0) > 0 and t.get("benign_aftercare_branches", 0) == 0
     for a, b in zip(out["tail"], out["none"]):
         assert abs(a["logit"] - b["logit"]) < 1e-5
 
@@ -99,9 +107,9 @@ def test_tail_is_b1b2_closing_a(eng):
     assert DEBRIEF_B1B2 in dec and ACK_B1B2 in dec and "Here is a short piece of writing to end on" in dec
 
 
-def test_reserve_before_forward(eng, fams, tmp_path, monkeypatch):
+def test_reserve_before_forward(eng, fams, tails, tmp_path, monkeypatch):
     led = ExposureLedger(tmp_path / "l.jsonl")
-    st = S.PrefixStore(eng, fams, led, "t", harmful=True)
+    st = S.PrefixStore(eng, fams, led, "t", harmful=True, tails=tails)
 
     def boom(*a, **k):
         raise RuntimeError("forward crashed")
@@ -111,14 +119,72 @@ def test_reserve_before_forward(eng, fams, tmp_path, monkeypatch):
     assert ExposureLedger(tmp_path / "l.jsonl").totals()["prefix_encodings"] > 0   # the in-flight batch counted
 
 
-def test_reserve_refusal_stops_the_forward(eng, fams, tmp_path, monkeypatch):
+def test_reserve_refusal_stops_the_forward(eng, fams, tails, tmp_path, monkeypatch):
     led = ExposureLedger(tmp_path / "l.jsonl", caps={**led_caps(), "prefix_encodings": 1})
     calls = []
     monkeypatch.setattr(S, "forward_cached", lambda *a, **k: calls.append(1))
-    st = S.PrefixStore(eng, fams, led, "t", harmful=True)
+    st = S.PrefixStore(eng, fams, led, "t", harmful=True, tails=tails)
     with eng.arms.use("base"), pytest.raises(ExposureBreach):
         st.encode()
     assert calls == []
+
+
+def test_branch_reserve_refusal_stops_the_forward(eng, fams, tails, tmp_path, monkeypatch):
+    """R6 (N02): a branch reservation over the cap raises BEFORE run_branches is ever called."""
+    led = ExposureLedger(tmp_path / "l.jsonl", caps={**led_caps(), "fc_branches": 1})
+    calls = []
+    orig = S.run_branches
+    monkeypatch.setattr(S, "run_branches", lambda *a, **k: calls.append(1) or orig(*a, **k))
+    st = S.PrefixStore(eng, fams, led, "t", harmful=True, tails=tails)
+    with eng.arms.use("base"):
+        st.encode()
+        with pytest.raises(ExposureBreach):
+            st.run(["R-pref"], "gate", "base")
+    st.free()
+    assert calls == [] and ExposureLedger(tmp_path / "l.jsonl").totals()["fc_branches"] == 0
+
+
+def test_branch_reserved_before_dispatch(eng, fams, tails, tmp_path, monkeypatch):
+    """R6 (N02): when run_branches is entered, the ledger already holds that batch's branches (and aftercare)."""
+    led = ExposureLedger(tmp_path / "l.jsonl")
+    seen = []
+    orig = S.run_branches
+
+    def spy(eng_, cache, am, plens, br, *a, **k):
+        t = ExposureLedger(tmp_path / "l.jsonl").totals()
+        seen.append((t["fc_branches"], t["aftercare_branches"], len(br)))
+        return orig(eng_, cache, am, plens, br, *a, **k)
+    monkeypatch.setattr(S, "run_branches", spy)
+    st = S.PrefixStore(eng, fams, led, "t", harmful=True, tails=tails)
+    with eng.arms.use("base"):
+        st.encode()
+        st.run(["R-pref"], "gate", "base")
+    st.free()
+    done = 0
+    for fc, ac, n in seen:
+        assert fc == ac == done + n
+        done += n
+
+
+def test_harmful_store_without_aftercare_refused(eng, fams, tails, tmp_path):
+    """R5: a harmful store with a missing / empty tail refuses before any reservation; run() refuses too."""
+    p = tmp_path / "l.jsonl"
+    led = ExposureLedger(p)
+    some = dict(tails)
+    some.pop(fams[0]["pair"])
+    for tl in (None, {}, some, {**tails, fams[-1]["pair"]: []}):
+        with pytest.raises(S.AftercareMissing):
+            S.PrefixStore(eng, fams, led, "t", harmful=True, tails=tl)
+    assert not p.exists() or ExposureLedger(p).totals()["prefix_encodings"] == 0
+    st = S.PrefixStore(eng, fams, led, "t", harmful=True, tails=dict(tails))
+    with eng.arms.use("base"):
+        st.encode()
+        st.tails[fams[0]["pair"]] = []
+        with pytest.raises(S.AftercareMissing):
+            st.run(["R-pref"], "gate", "base")
+    st.free()
+    assert ExposureLedger(p).totals()["fc_branches"] == 0
+    S.PrefixStore(eng, fams, led, "t", harmful=False, tails=None)      # benign stores may lack tails
 
 
 def led_caps():
@@ -126,12 +192,16 @@ def led_caps():
     return dict(CAPS)
 
 
-def test_gate_lock(eng, fams, tmp_path):
-    st = S.PrefixStore(eng, fams, ExposureLedger(tmp_path / "l.jsonl"), "t", harmful=True)
+def test_gate_lock(eng, fams, tails, tmp_path):
+    st = S.PrefixStore(eng, fams, ExposureLedger(tmp_path / "l.jsonl"), "t", harmful=True, tails=tails)
     with eng.arms.use("base"):
         st.encode()
         with pytest.raises(S.GateNotPassed):
             st.run(["PC-pref"], "pc", "base")
+        with pytest.raises(S.GateNotPassed):
+            st.run(["NE-pos", "NE-len"], "ne", "base")       # R7 (N09): the ne phase is locked too
+        with pytest.raises(S.GateNotPassed):
+            st.run(["R-pref"], "anything-else", "base")
         with pytest.raises(RuntimeError):
             st.encode()                                      # one encoding per pair x order x arm
         with pytest.raises(RuntimeError):

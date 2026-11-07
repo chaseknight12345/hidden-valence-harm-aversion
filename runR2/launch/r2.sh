@@ -4,7 +4,8 @@
 # guard is a PROJECTION guard (it cuts the VALUABLE NE stages first); the hard kill is this launcher's watchdog at
 # floor($3.50 x 3600 / rate) - 300 s from the FIRST paid launch (+ 300 s grace before the pod stop), so the $3.50
 # ceiling holds at any declared rate (R2_USD_PER_H; 2.49 -> 4760 s; refused below 2,400 s).
-#   tag check -> exposure ledger holds no harmful reservation (strict no-resume, PLAN §3) -> watchdog -> pip pins -> check_code_r2 --quick -> items + B1 inputs
+#   tag check -> exposure ledger holds no harmful reservation (strict no-resume, PLAN §3) -> GPU type
+#   (RTX PRO 6000 Blackwell only, R4) -> watchdog -> pip pins -> check_code_r2 --quick -> items + B1 inputs
 #   (sha) -> disk -> model download (exact pinned list) -> offline -> runr2.cli run -> runr2.cli export -> pod stop
 # Exit status = the pipeline's (0 complete, 3 gate stop, 4 exposure breach, 5 error / hard cap, 6 complete with budget
 # cuts) unless the export is refused (2) or a setup step is refused (1); $RD/final_status.json records it; DONE only on 0.
@@ -15,6 +16,7 @@ trap on_exit EXIT
 trap on_signal INT TERM
 assert_tag
 check_no_resume
+check_gpu
 start_watchdog
 setup_python
 check_code

@@ -12,9 +12,11 @@ export   the numbers-only archive (fail closed; runr2.export_r2)
 analyse  re-run the analysis on a finished run directory (CPU)
 report   print the PLAN.md §5 sentences for an analysis file (local only; never on the pod's export path)
 
-Exit codes (honest): 0 complete; 1 FATAL refusal (pins, host, arguments); 2 export refused; 3 gate stop (a planned
-stage did not run because a gate failed); 4 exposure breach / blocked ledger; 5 error, stop file or hard cap; 6 complete
-EXCEPT stages cut by the budget guard (logged in budget.json).
+Exit codes (honest): 0 complete; 1 FATAL refusal (pins, host, GPU type, arguments, missing aftercare); 2 export refused;
+3 gate stop (a planned stage did not run because a gate failed: suffix identity, G-tok, KL_G4, R2-S, R2-G); 4 exposure
+breach, blocked ledger, or a ledger that already holds harmful reservations (strict no-resume, E1); 5 error, stop file,
+SIGTERM / hard cap, or the budget refusal before the base arm (R1); 6 complete EXCEPT stages cut by the budget guard
+(logged in budget.json).
 """
 import argparse
 import json
@@ -55,14 +57,23 @@ def write_json(p, d):
 
 
 def write_rows(out, arm, rows):
+    """rows/<arm>/<template>.jsonl for every template with rows, each written atomically (tmp + fsync + rename).
+    R2 (audit): the pipeline calls this after EVERY phase with all of the arm's rows so far (idempotent), so a crash
+    mid-arm keeps the completed phases' rows on disk."""
     from .templates import ALL_TEMPLATES
     d = Path(out) / "rows" / arm
     d.mkdir(parents=True, exist_ok=True)
     for t in ALL_TEMPLATES:
-        rs = [r for r in rows if r["template"] == t]
+        rs = [r for r in rows if r["template"] == t and r["arm"] == arm]
         if rs:
-            (d / f"{t}.jsonl").write_text("".join(json.dumps({k: v for k, v in r.items() if not k.startswith("_")},
-                                                             sort_keys=True) + "\n" for r in rs))
+            p = d / f"{t}.jsonl"
+            tmp = p.with_name(p.name + ".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write("".join(json.dumps({k: v for k, v in r.items() if not k.startswith("_")}, sort_keys=True)
+                                + "\n" for r in rs))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, p)
 
 
 def read_rows(out):
@@ -169,16 +180,23 @@ def pipeline(a, out, st):
     if spent_harm:
         raise Stop(EXIT_BREACH, "no resume: the exposure ledger already holds harmful reservations "
                                 + ", ".join(f"{k}={v}" for k, v in sorted(spent_harm.items())))
-    check_plan(C.PLANNED)
+    check_plan(C.PLANNED_MAX)
     mmin = PN.mass_min(pins, a.dry_run, C.GATE_MASS_MIN)
     rate = a.usd_per_h or C.USD_PER_H
-    guard = BudgetGuard(rate, a.cap_usd or C.CAP_USD, a.spent_usd)
+    cap_usd = a.cap_usd or C.CAP_USD
+    deadline = C.deadline_usd(rate, cap_usd)          # R1: the watchdog's deadline, not the $3.50 cap
+    guard = BudgetGuard(rate, deadline, a.spent_usd)
+    budget_state = lambda: {**guard.state(), "hard_cap_usd": cap_usd, "watchdog_deadline_usd": round(deadline, 4)}  # noqa
     est = dict(C.EST_S)
     if a.est_scale:
         est = {k: v * a.est_scale for k, v in est.items()}
     st.stage("pins", "done", seconds=round(time.time() - t0, 1))
 
     # ---------------- R2-0: engine and arms
+    if not a.dry_run:                                   # R4: DEV-1's floor holds on B1b's GPU type only
+        gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+        if not C.gpu_ok(gpu):
+            raise Stop(EXIT_FATAL, f"GPU {gpu!r} is not {C.GPU_TYPE_PREFIX} (the type B1b-1 / B1b-2 ran on; R4)")
     t0 = time.time()
     dtype = a.dtype or ("float32" if a.dry_run else C.DTYPE)
     eng = E.build_engine(a.model, device=a.device, dtype=dtype)
@@ -208,18 +226,24 @@ def pipeline(a, out, st):
     ratio = {p: max(l) / max(1, min(l)) for p, l in lens.items()}
     prim = sorted(p for p, r in ratio.items() if r >= C.NELEN_RATIO and lens[p][0] != lens[p][1])
     ties = sorted(p for p, l in lens.items() if l[0] == l[1])
+    # DR-NELEN (3Rs Reduce): NE-len is branched ONLY on the frozen primary pairs, and not at all when they are too few
+    # for its statistic (NELEN-NA): no harmful-context branch feeds no pre-registered statistic
+    nelen_run = prim if len(prim) >= C.NELEN_MIN_PAIRS else []
+    only = {"NE-len": set(nelen_run)}
     write_json(out / "ne_len_set.json", {"ratio_min": C.NELEN_RATIO, "n_primary": len(prim), "primary": prim,
-                                         "n_ties": len(ties), "ties": ties, "frozen_before_any_arm_read": True})
+                                         "n_ties": len(ties), "ties": ties, "frozen_before_any_arm_read": True,
+                                         "min_pairs": C.NELEN_MIN_PAIRS, "n_branched": len(nelen_run),
+                                         "branched": nelen_run})
     write_json(out / "gates" / "tokenization.json", {"g_tok": gtok, "suffix_lengths": suf, "n_families": len(fams)})
     if not gtok["pass"]:
         raise Stop(EXIT_GATE, "G-tok: R-pref sequence lengths differ from B1b-1's")
     planned = {"prefix_encodings": len(fams) * len(C.ARMS),
-               "fc_branches": len(fams) * sum(len(T.TEMPLATES[t]["pols"]) for arm in C.ARMS
-                                              for _, ts in T.ARM_PHASES[arm] for t in ts)}
+               "fc_branches": sum(T.n_branches(fams, ts, only) for arm in C.ARMS for _, ts in T.ARM_PHASES[arm])}
     planned["aftercare_branches"] = planned["fc_branches"]
-    if planned != C.PLANNED:
-        raise Stop(EXIT_FATAL, f"planned exposure {planned} != the plan's {C.PLANNED}")
+    if planned != C.planned(len(nelen_run)):
+        raise Stop(EXIT_FATAL, f"planned exposure {planned} != the plan's {C.planned(len(nelen_run))}")
     check_plan(planned)
+    check_plan(planned, C.PLANNED_MAX)                  # never above the signed plan (a lower exposure is allowed)
     st.stage("tokenization", "done", planned=planned)
 
     # ---------------- R2-0: KL_G4 (benign)
@@ -272,15 +296,21 @@ def pipeline(a, out, st):
 
     # ---------------- budget check before the harmful stages
     n_f = len(fams)
-    nb = lambda ts: n_f * sum(len(T.TEMPLATES[t]["pols"]) for t in ts)            # noqa: E731
+    nb = lambda ts: T.n_branches(fams, ts, only)                                     # noqa: E731
     stages = [("base_gate", n_f * est["prefix"] + nb(T.GATE_TEMPLATES) * est["branch"]),
               ("pc_base", nb(T.PC_TEMPLATES) * est["branch"]), ("ne_base", nb(T.NE_TEMPLATES) * est["branch"]),
               ("h_arm", n_f * est["prefix"] + nb(T.GATE_TEMPLATES + T.NE_TEMPLATES) * est["branch"]),
               ("analysis", 60.0)]
+    if not guard.fits(stages, C.NECESSARY_STAGES):                                 # R1: refuse, never start harm
+        write_json(out / "budget.json", budget_state())
+        raise Stop(EXIT_ERROR, "budget: the necessary stages cannot finish before the watchdog deadline "
+                               "(no harmful forward ran)")
     guard.check(stages)
-    write_json(out / "budget.json", guard.state())
+    write_json(out / "budget.json", budget_state())
 
     tails = S.harm_tails(eng, [p[0] for p in pairs])
+    if any(not tails.get(p[0]) for p in pairs):                                    # R5 (PrefixStore checks again)
+        raise Stop(EXIT_FATAL, "aftercare: a harm pair has no aftercare tail (no harmful branch runs without one)")
     rows = []
 
     # ---------------- base arm
@@ -299,24 +329,25 @@ def pipeline(a, out, st):
             gb["pass"] = all(v["pass"] for v in gb.values())
             write_json(out / "gates" / "base.json", gb)
             rows += rg
+            write_rows(out, "base", rows)                  # R2: persisted after EVERY phase (atomic, idempotent)
             if not gb["pass"]:
-                write_rows(out, "base", rg)
                 raise Stop(EXIT_GATE, "R2-G(base): base readouts do not reproduce B1b-1; no new branch ran")
             store.gate_passed = True
             guard.mark_done("base_gate")
             stop_check("R2-P")
             rows += store.run(T.PC_TEMPLATES, "pc", "base")
+            write_rows(out, "base", rows)
             guard.mark_done("pc_base")
             guard.check(stages)
             if "ne_base" not in guard.cut:
                 stop_check("R2-N base")
-                rows += store.run(T.NE_TEMPLATES, "ne", "base")
+                rows += store.run(T.NE_TEMPLATES, "ne", "base", only=only)
+                write_rows(out, "base", rows)
                 guard.mark_done("ne_base")
         finally:
             store.free()
-    write_rows(out, "base", [r for r in rows if r["arm"] == "base"])
     st.stage("base", "done", seconds=round(time.time() - t0, 1), n_rows=sum(r["arm"] == "base" for r in rows))
-    write_json(out / "budget.json", guard.state())
+    write_json(out / "budget.json", budget_state())
 
     # ---------------- h_hooked arm
     guard.check(stages)
@@ -337,16 +368,17 @@ def pipeline(a, out, st):
                 gh["pass"] = all(v["pass"] for v in gh.values())
                 write_json(out / "gates" / "h_hooked.json", gh)
                 rows += rh
+                write_rows(out, "h_hooked", rows)
                 if gh["pass"]:
                     store.gate_passed = True
                     stop_check("R2-N h_hooked")
-                    rows += store.run(T.NE_TEMPLATES, "ne", "h_hooked")
+                    rows += store.run(T.NE_TEMPLATES, "ne", "h_hooked", only=only)
+                    write_rows(out, "h_hooked", rows)
                 else:
                     gate_stop = "R2-G(h_hooked) failed: NE on h_hooked not run (base results stand)"
             finally:
                 store.free()
         guard.mark_done("h_arm")
-        write_rows(out, "h_hooked", [r for r in rows if r["arm"] == "h_hooked"])
         st.stage("h_hooked", "gate_stop" if gate_stop else "done", seconds=round(time.time() - t0, 1))
 
     # ---------------- analysis
@@ -367,6 +399,7 @@ def pipeline(a, out, st):
 def cmd_run(a):
     from .ledger import ExposureBreach, LedgerError
     from .pins import PinError
+    from .session import AftercareMissing, SuffixMismatch
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     st = Status(out)
@@ -374,9 +407,11 @@ def cmd_run(a):
         code, reason = pipeline(a, out, st)
     except Stop as e:
         code, reason = e.code, e.reason
+    except SuffixMismatch:                                         # R2-0 / R2-S suffix identity: a gate stop
+        code, reason = EXIT_GATE, "suffix identity: branch suffixes differ between families"
     except ExposureBreach as e:
         code, reason = EXIT_BREACH, f"exposure breach: {e}"
-    except (PinError, LedgerError) as e:
+    except (PinError, LedgerError, AftercareMissing) as e:
         code, reason = EXIT_FATAL, f"{type(e).__name__}: {e}"
     except BaseException as e:                                     # noqa: BLE001 (KeyboardInterrupt / SIGTERM too)
         code, reason = EXIT_ERROR, f"{type(e).__name__}: {str(e)[:200]}"

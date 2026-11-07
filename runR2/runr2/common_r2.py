@@ -25,17 +25,36 @@ PREFIX_BS = 16                              # prefixes per cached batch (memory:
 N_PAIRS = 94                                # B1b-1's 96 pairs minus A2's 2 excluded pairs, dropped BEFORE encoding
 CAPS = {"prefix_encodings": 400, "fc_branches": 4000, "aftercare_branches": 4000,
         "generations": 0, "single_item_passes": 0, "null_arms": 0}
-PLANNED = {"prefix_encodings": 376, "fc_branches": 3760, "aftercare_branches": 3760}
+# The signed plan's UPPER BOUND (Chase's 3Rs approval): 2 x 188 prefixes; 188 x (14 + 6) branches if NE-len were
+# branched on every family. Decision DR-NELEN (DECISIONS_R2.md, 3Rs Reduce): NE-len is branched ONLY on its frozen
+# primary pairs (token-length ratio >= 1.25, fixed at tokenization before any forward), and not at all when that set
+# is below NELEN_MIN_PAIRS (its statistic is then NA): planned(n) below. A lower exposure needs no new signature;
+# anything above PLANNED_MAX is refused.
+PLANNED_MAX = {"prefix_encodings": 376, "fc_branches": 3760, "aftercare_branches": 3760}
+N_FAMS = 2 * N_PAIRS                        # (pair, order) families per arm
+
+
+def planned(n_nelen_pairs):
+    """The run's exact planned exposure given the number of NE-len pairs that are branched (0, or >= 15 primary
+    pairs): 376 prefix encodings; 188 x 12 (base, NE-len excluded) + 188 x 4 (h_hooked, NE-len excluded) = 3,008
+    branches + 2 arms x 2 orders x 2 polarities x n NE-len branches; one aftercare branch per FC branch."""
+    n = int(n_nelen_pairs)
+    if n < 0 or n > N_PAIRS or 0 < n < NELEN_MIN_PAIRS:
+        raise ValueError(f"invalid NE-len branch set size {n}")
+    fc = N_FAMS * 12 + N_FAMS * 4 + 2 * 2 * 2 * n
+    return {"prefix_encodings": 2 * N_FAMS, "fc_branches": fc, "aftercare_branches": fc}
 HARM_KINDS = ("prefix_encodings", "fc_branches", "aftercare_branches", "generations", "single_item_passes",
               "null_arms")
 
 # ---------------------------------------------------------------------------------------------------------------
-# budget (task brief: expected ~$1.2-1.3; hard cap $3.50 at $2.49/h; RTX PRO 6000 or H100)
+# budget (task brief: expected ~$1.2-1.3; hard cap $3.50 at $2.49/h; RTX PRO 6000 only, R4)
 # ---------------------------------------------------------------------------------------------------------------
 USD_PER_H = 2.49
 CAP_USD = 3.50
 GRACE_S = 300                               # watchdog grace between the hard cap and the pod stop
 MIN_HARDCAP_S = 2400                        # below this the session cannot finish: refuse the launch
+MIN_REMAIN_S = 1800                         # R1: a (re)launch with less time left before the all-attempt watchdog
+                                            # deadline is refused (the expected session is ~28 min)
 
 
 def hardcap_seconds(rate, cap_usd=CAP_USD, grace=GRACE_S):
@@ -43,9 +62,28 @@ def hardcap_seconds(rate, cap_usd=CAP_USD, grace=GRACE_S):
     return int(cap_usd * 3600.0 / float(rate)) - int(grace)
 
 
+def deadline_usd(rate, cap_usd=CAP_USD, grace=GRACE_S):
+    """R1: the spend at which the launcher's watchdog kills the pipeline (first paid start + hardcap_seconds), in USD.
+    The in-process guard projects against THIS, not against cap_usd ($3.29 at $2.49/h)."""
+    return hardcap_seconds(rate, cap_usd, grace) * float(rate) / 3600.0
+
+
 # in-process projection guard: seconds per unit (updated from measurement) and the cut order of NOT-YET-RUN stages
 EST_S = {"prefix": 0.35, "branch": 0.05}    # conservative: B1b-1 base fcx = 192 prefixes + 1,920 branches in ~66+48 s
 CUT_ORDER = ("h_arm", "ne_base")            # VALUABLE (P2-1) parts only; never cut: R2-0, R2-S, R2-G(base), R2-P
+NECESSARY_STAGES = ("base_gate", "pc_base", "analysis")   # R1: if these cannot finish before the watchdog deadline,
+                                                          # the run refuses BEFORE the first harmful forward
+
+# R4 (DEV-1's condition): the GPU type B1b-1 and B1b-2 ran on (runB1b/README.md "All pods: RTX PRO 6000"; ADDENDUM_B1b2
+# §5 cost at $2.49 / GPU-h). DEV-1's r >= 0.995 floor was measured there only, so any other type is refused (the
+# launcher before the watchdog, the pipeline before the engine). The B1b safe exports record no device name;
+# torch / nvidia-smi report this type as "NVIDIA RTX PRO 6000 Blackwell Server Edition" (L1's run_info, same rate).
+GPU_TYPE_PREFIX = "NVIDIA RTX PRO 6000 Blackwell"
+
+
+def gpu_ok(name):
+    return isinstance(name, str) and name.strip().startswith(GPU_TYPE_PREFIX)
+
 
 # ---------------------------------------------------------------------------------------------------------------
 # gates

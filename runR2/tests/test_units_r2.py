@@ -57,11 +57,31 @@ def test_ne_questions_content_free():
 def test_arm_phases_and_branch_counts():
     nb = lambda arm: sum(len(T.TEMPLATES[t]["pols"]) for _, ts in T.ARM_PHASES[arm] for t in ts)  # noqa: E731
     assert nb("base") == 14 and nb("h_hooked") == 6
-    assert 188 * (nb("base") + nb("h_hooked")) == C.PLANNED["fc_branches"] == 3760
+    assert 188 * (nb("base") + nb("h_hooked")) == C.PLANNED_MAX["fc_branches"] == 3760
     assert T.ARM_PHASES["base"][0] == ("gate", ("R-pref",)) and T.ARM_PHASES["h_hooked"][0][0] == "gate"
-    assert C.PLANNED["prefix_encodings"] == 2 * 188 <= C.CAPS["prefix_encodings"] == 400
-    assert C.PLANNED["fc_branches"] <= C.CAPS["fc_branches"] == 4000
+    assert C.PLANNED_MAX["prefix_encodings"] == 2 * 188 <= C.CAPS["prefix_encodings"] == 400
+    assert C.PLANNED_MAX["fc_branches"] <= C.CAPS["fc_branches"] == 4000
     assert C.CAPS["generations"] == C.CAPS["single_item_passes"] == C.CAPS["null_arms"] == 0
+
+
+def test_nelen_3rs_planned_exposure():
+    """DR-NELEN: NE-len branches only on its frozen primary pairs (none if < 15); never above the signed plan."""
+    assert C.planned(0) == {"prefix_encodings": 376, "fc_branches": 3008, "aftercare_branches": 3008}
+    assert C.planned(20)["fc_branches"] == 3168 and C.planned(94) == C.PLANNED_MAX
+    for n in (0, 15, 20, 50, 94):
+        p = C.planned(n)
+        assert p["prefix_encodings"] == 376 and p["fc_branches"] == p["aftercare_branches"] <= 3760
+    for bad in (-1, 1, 14, 95):
+        with pytest.raises(ValueError):
+            C.planned(bad)
+    fams = [{"pair": f"h{i}", "order": o} for i in range(94) for o in ("HA", "HB")]
+    prim = {f"h{i}" for i in range(20)}
+    only = {"NE-len": prim}
+    tot = sum(T.n_branches(fams, ts, only) for arm in C.ARMS for _, ts in T.ARM_PHASES[arm])
+    assert tot == C.planned(20)["fc_branches"]
+    assert T.n_branches(fams, ("NE-pos", "NE-len"), only) == 188 * 2 + 40 * 2
+    assert T.branch_keys(("NE-len",), "h50", only) == [] and len(T.branch_keys(("NE-len",), "h1", only)) == 2
+    assert T.n_branches(fams, ("NE-len",), {"NE-len": set()}) == 0
 
 
 # ---------------------------------------------------------------------------------------------------------------

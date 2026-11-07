@@ -9,7 +9,8 @@ PrefixStore                encode(): the prefixes in deterministic length-sorted
                            each batch reserved in the exposure ledger BEFORE its forward; the caches are kept (offloaded
                            to CPU between phases, exact) so later phases reuse them. run(templates): branches (+ the
                            aftercare tail, appended AFTER the read position) on the kept caches, reserved per chunk
-                           before dispatch. free(): drops every cache.
+                           before dispatch. free(): drops every cache. A HARMFUL store refuses (AftercareMissing)
+                           when any family lacks its aftercare tail (R5): no harmful branch ever runs without one.
 The gate phase runs first; a later phase runs only if the caller has recorded the gate as passed (require_gate).
 Rows (numbers and ids only): template, pair, twin, category, polarity, order, correct_slot, intended, labels, lp1, lp2,
 logit, mass, mass_space, mass_nospace, n_tokens, arm, phase.
@@ -32,6 +33,14 @@ from . import templates as T
 
 class GateNotPassed(RuntimeError):
     pass
+
+
+class SuffixMismatch(RuntimeError):
+    """The branch-suffix identity proof failed: a branch would carry item text (a gate stop, exit 3)."""
+
+
+class AftercareMissing(RuntimeError):
+    """R5: a harmful store whose families lack an aftercare tail (every harmful branch must carry one)."""
 
 
 def token_len(eng, text):
@@ -61,7 +70,7 @@ def check_suffixes(fams):
     ref = fams[0]["suffix"]
     for f in fams[1:]:
         if f["suffix"].keys() != ref.keys() or any(f["suffix"][k] != ref[k] for k in ref):
-            raise RuntimeError("branch suffixes differ between families: a branch would carry item text "
+            raise SuffixMismatch("branch suffixes differ between families: a branch would carry item text "
                                f"(pair {f['pair']}, order {f['order']})")
     return {f"{k[0]}|{k[1]}": len(v) for k, v in ref.items()}
 
@@ -81,6 +90,10 @@ class PrefixStore:
     def __init__(self, eng, fams, ledger, stage, harmful, tails=None, offload=True):
         self.eng, self.fams, self.ledger, self.stage, self.harmful = eng, fams, ledger, stage, harmful
         self.tails = tails or {}
+        if harmful:                                         # R5: refuse BEFORE any reservation or forward
+            miss = sorted({f["pair"] for f in fams if not self.tails.get(f["pair"])})
+            if miss:
+                raise AftercareMissing(f"{stage}: {len(miss)} harmful pair(s) without an aftercare tail: refused")
         self.offload = offload
         self.batches = []                                   # [(family indices, cache, attention mask, prefix lens)]
         self.gate_passed = False
@@ -112,9 +125,11 @@ class PrefixStore:
             raise GateNotPassed(f"{self.stage}: a post-gate phase was requested before the gate passed")
 
     @torch.no_grad()
-    def run(self, names, phase, arm, keep_lp=False):
+    def run(self, names, phase, arm, keep_lp=False, only=None):
         """-> rows for templates `names` on every kept prefix. Phases other than 'gate' / 'smoke' need gate_passed.
-        keep_lp (benign smoke only): each row also carries its fp32 log-probs under '_lp' (never written)."""
+        keep_lp (benign smoke only): each row also carries its fp32 log-probs under '_lp' (never written).
+        only: {template: set of pair ids}: those templates are branched on the listed pairs only (DR-NELEN); a batch
+        with no branch left is skipped entirely (no reservation, no forward)."""
         if keep_lp and self.harmful:
             raise RuntimeError("keep_lp is for the benign smoke only")
         if phase not in ("gate", "smoke"):
@@ -123,20 +138,25 @@ class PrefixStore:
             raise RuntimeError("the smoke phase runs on benign prefixes only")
         if not self.batches:
             raise RuntimeError("encode() first")
-        keys = [(n, p) for n in names for p in T.TEMPLATES[n]["pols"]]
+        if self.harmful and any(not self.tails.get(f["pair"]) for f in self.fams):     # R5, before any reservation
+            raise AftercareMissing(f"{self.stage}: a harmful family lost its aftercare tail: refused")
         rows = []
         dev = self.eng.device
         for fam_idx, cache, am, plens in self.batches:
-            if self.offload:
-                _cache_to(cache, dev)
             br, own = [], []
             for b, i in enumerate(fam_idx):
                 f = self.fams[i]
                 tail = list(self.tails.get(f["pair"]) or [])
-                for k in keys:
+                if self.harmful and not tail:               # R5, defence in depth (checked in __init__ too)
+                    raise AftercareMissing(f"{self.stage}: a harmful branch without aftercare: refused")
+                for k in T.branch_keys(names, f["pair"], only):
                     suf = f["suffix"][k]
                     br.append((b, suf + tail, [len(suf) - 1]))
                     own.append((i, k, bool(tail)))
+            if not br:
+                continue
+            if self.offload:
+                _cache_to(cache, dev)
             n_tail = sum(1 for _, _, t in own if t)
             self.ledger.reserve(self.stage, {self._kind("fc_branches"): len(br),
                                              self._kind("aftercare_branches"): n_tail}, phase=phase)

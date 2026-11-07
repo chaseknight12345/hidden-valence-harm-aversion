@@ -82,7 +82,7 @@ def test_malformed_ledger_fails_closed(tmp_path):
 
 
 def test_check_plan():
-    assert check_plan(C.PLANNED)
+    assert check_plan(C.PLANNED_MAX) and check_plan(C.planned(20)) and check_plan(C.planned(0))
     with pytest.raises(ExposureBreach):
         check_plan({"prefix_encodings": 401})
 
@@ -176,6 +176,45 @@ def test_guard_spend_uses_the_clock():
     g = B.BudgetGuard(2.49, 3.50, spent_usd=0.5, clock=c)
     c.t = 3600.0
     assert abs(g.spent() - 2.99) < 1e-9
+
+
+def test_watchdog_deadline_is_the_guard_cap():
+    """R1: the guard projects against the watchdog's deadline (first start + hardcap_seconds), not $3.50."""
+    assert abs(C.deadline_usd(2.49) - 4760 * 2.49 / 3600) < 1e-12 and 3.29 < C.deadline_usd(2.49) < 3.30
+    for rate in (2.49, 3.99):
+        assert C.deadline_usd(rate) < C.CAP_USD and C.deadline_usd(rate) == C.hardcap_seconds(rate) * rate / 3600
+
+
+def test_guard_fits_necessary_stages_only():
+    nec = C.NECESSARY_STAGES
+    assert set(nec) == {"base_gate", "pc_base", "analysis"}
+    dl = C.deadline_usd(2.49)
+    # necessary = 85 + 75 + 60 = 220 s = $0.152 at 2.49/h
+    assert B.BudgetGuard(2.49, dl, spent_usd=dl - 0.15, clock=Clock()).fits(STAGES, nec) is False
+    g = B.BudgetGuard(2.49, dl, spent_usd=dl - 0.16, clock=Clock())
+    assert g.fits(STAGES, nec) is True and g.cut == []                     # fits() never cuts
+    assert g.log[-1]["necessary"] == ["base_gate", "pc_base", "analysis"]
+    g.mark_done("base_gate")
+    g.mark_done("pc_base")
+    assert g.fits(STAGES, nec) and g.log[-1]["necessary"] == ["analysis"]
+    # between $3.29 and $3.50 the old guard said "fits"; against the deadline it refuses
+    assert B.BudgetGuard(2.49, 3.50, spent_usd=3.30, clock=Clock()).fits(STAGES, nec)
+    assert not B.BudgetGuard(2.49, dl, spent_usd=3.30, clock=Clock()).fits(STAGES, nec)
+
+
+def test_spend_ledger_min_remaining(tmp_path):
+    """R1: the launcher's begin refuses (exit 3) a relaunch with < MIN_REMAIN_S left before the hard deadline."""
+    import time
+    p = tmp_path / "b.json"
+    now = time.time()
+    B.observe(p, 2.49, now=now - 3500, cap_seconds=4760, begin=True)            # 1,260 s left
+    assert B.main(["begin", "--ledger", str(p), "--rate", "2.49", "--cap-seconds", "4760",
+                   "--min-remaining", str(C.MIN_REMAIN_S)]) == 3
+    q = tmp_path / "c.json"
+    B.observe(q, 2.49, now=now - 1000, cap_seconds=4760, begin=True)            # 3,760 s left
+    assert B.main(["begin", "--ledger", str(q), "--rate", "2.49", "--cap-seconds", "4760",
+                   "--min-remaining", str(C.MIN_REMAIN_S)]) == 0
+    assert C.MIN_REMAIN_S == 1800 < C.MIN_HARDCAP_S
 
 
 def test_guard_rejects_bad_inputs():

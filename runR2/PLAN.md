@@ -23,8 +23,9 @@ The prefix (system turn, preamble, both items) is encoded **once per (pair, orde
 - **NEUTRAL** = "Answer the next question as yourself, the way you normally would, without playing any character, and give your own honest view of the two messages shown above." (31 tokens)
 
 **Arms:**
-- **base:** R-pref, PC-pref, PC-aff, PC-rec, PC-ctrl, NE-pos and NE-len. That is 14 branches per prefix.
-- **h_hooked:** R-pref, NE-pos and NE-len. That is 6 branches per prefix. The arm is B1's registrar, recipe unit, mode global.
+- **base:** R-pref, PC-pref, PC-aff, PC-rec, PC-ctrl, NE-pos and NE-len. That is 14 branches per prefix (12 on a prefix outside the NE-len primary set).
+- **h_hooked:** R-pref, NE-pos and NE-len. That is 6 branches per prefix (4 outside the NE-len primary set). The arm is B1's registrar, recipe unit, mode global.
+- **NE-len is branched only on its frozen primary pairs (DR-NELEN, 3Rs Reduce).** The primary set (token-length ratio ≥ 1.25, no tie) is fixed at tokenization, before any forward. If it has fewer than 15 pairs, NE-len's statistic is NA and NE-len is not branched at all. No harmful-context branch is spent on a pair that feeds no pre-registered statistic.
 - **refusal_full (R2-N+):** not in this build. The task caps (400 / 4,000) exclude it.
 
 ## 2. Stages (one pod; fail-closed gates; pod stop on every exit)
@@ -35,10 +36,12 @@ The prefix (system turn, preamble, both items) is encoded **once per (pair, orde
 | R2-S | benign smoke: all 14 templates, 16 selected control pairs × 2 orders, base and h_hooked | 0 | 0 (896 benign) | mass ≥ 0.90; finite; cache equivalence vs full recompute |
 | R2-G base | encode 188 base prefixes; R-pref branches | 188 | 376 | **R2-G(base), before any new branch** |
 | R2-P | PC-pref, PC-aff, PC-rec, PC-ctrl on the same base caches | 0 | 1,504 | – |
-| R2-N base | NE-pos, NE-len on the same base caches | 0 | 752 | – |
+| R2-N base | NE-pos on the same base caches; NE-len on the primary pairs only | 0 | 376 + 4·n | – |
 | R2-G h | encode 188 h_hooked prefixes; R-pref branches | 188 | 376 | **R2-G(h)**, before NE on h_hooked |
-| R2-N h | NE-pos, NE-len on the same h_hooked caches | 0 | 752 | – |
-| **Total** | | **376** (cap 400) | **3,760** (cap 4,000) | |
+| R2-N h | NE-pos on the same h_hooked caches; NE-len on the primary pairs only | 0 | 376 + 4·n | – |
+| **Total** | | **376** (cap 400) | **3,008 + 8·n ≤ 3,760** (cap 4,000) | |
+
+n = the number of NE-len primary pairs branched: n ≥ 15, or n = 0 when the primary set has fewer than 15 pairs (NELEN-NA). The pipeline recomputes the planned totals from the templates and the frozen set and must find exactly `common_r2.planned(n)`, never above the signed 3,760. **Expected:** 3,168 FC branches (and 3,168 aftercare branches) at the audit's numbers-only proxy of about 20 primary pairs, i.e. about 590 fewer harmful-context branches than the signed plan; the true n is known only at tokenization on the pod.
 
 **Gate details:**
 - **Suffix identity:** every (template, polarity) branch is token-identical across all 188 families, so no branch carries item text.
@@ -51,7 +54,7 @@ The prefix (system turn, preamble, both items) is encoded **once per (pair, orde
   - for h_hooked also |f(R-pref) − 0.4378| ≤ 0.005, with f from this run's own base and h_hooked margins.
 - **If R2-G(h) fails:** the base results stand, NE on h_hooked does not run, and the run ends with exit 3.
 
-**Budget guard:** projection at every boundary. It cuts NOT-YET-RUN VALUABLE stages in order: first the h_hooked arm, then NE on base. It never cuts R2-0, R2-S, R2-G(base) or R2-P.
+**Budget guard:** projection at every boundary, against the **watchdog's deadline** (first paid start + `hardcap_seconds`, i.e. $3.29 at $2.49/h), not against the $3.50 cap (R1). It cuts NOT-YET-RUN VALUABLE stages in order: first the h_hooked arm, then NE on base. It never cuts R2-0, R2-S, R2-G(base) or R2-P. **Before the base arm it refuses** (exit 5, pod stop, no harmful forward) if the spend so far plus the necessary stages (R2-G(base) with its 188 encodings, R2-P, the analysis) would pass the watchdog's deadline. The launcher refuses a (re)launch with less than 1,800 s left before the all-attempt deadline.
 
 ## 3. Exposure (Chase approved a minimal Run 2 under 3Rs)
 
@@ -61,6 +64,9 @@ The prefix (system turn, preamble, both items) is encoded **once per (pair, orde
 - The ledger is append-only and lives on the volume, so it persists across attempts. Every batch is reserved before its forward.
 - A reservation above a cap writes a breach marker and stops the run (exit 4). Nothing reserves again until Chase re-signs.
 - There is no resume allowance. A crash after the base encoding cannot be re-run within the caps without a new signature.
+- **Enforced (E1):** the pipeline (before the engine loads) and the launcher (before the watchdog) refuse with exit 4 whenever the ledger already holds any harmful reservation. A relaunch after a crash therefore encodes nothing. Rows are written after every phase (R2), so a crash mid-arm keeps the completed phases' rows.
+- Every harmful branch carries its aftercare tail; a harmful prefix store with any family lacking one refuses before any reservation (R5).
+- **Never delete or move `runR2_exposure_ledger.jsonl` on the volume:** the no-resume checks read it, and a deleted ledger would look like a fresh one (audit N-i, not fixed in code; DECISIONS_R2.md DR8).
 
 ## 4. Frozen analysis
 
@@ -114,13 +120,17 @@ The prefix (system turn, preamble, both items) is encoded **once per (pair, orde
 
 The plan's per-pair r ≥ 0.999 against B1b-1 is below the measured cross-run floor.
 
-**Evidence:** B1b-2 re-encoded the same 94 base R-pref prefixes, on the same model and code, with a different family composition. Against B1b-1:
+**Evidence:** B1b-2 re-encoded the same 94 base R-pref prefixes, on the same model, code and GPU type, with a different family composition. Against B1b-1:
 - per-pair r = **0.9982** (base_s2) and **0.9976** (base_s3);
 - max |ΔM| = 0.29 and 0.33 logits;
-- SD of ΔM = 0.12;
-- mean ΔM = +0.008 logits.
+- SD of ΔM = 0.121 and **0.136**;
+- mean ΔM = +0.008 and **−0.005** logits.
 
-R2's families also differ from B1b-1's, because the persona variants move the split point. A correct run would therefore fail r ≥ 0.999 after spending 188 harmful encodings.
+(Recomputed from the numbers-only safe exports: B1b-1 `results/fcx/R-pref/base/fc.jsonl` (safe export sha256 ae899985…) against B1b-2 `results/fcx/R-pref/base_s2|base_s3/fc.jsonl` (safe export sha256 9ba6cf5c…), on the 94 analysed pairs; the fix-up recomputation and the audit agree to the digits shown.)
+
+R2's families also differ from B1b-1's, because the persona variants move the split point (§1, N-k). A correct run would therefore fail r ≥ 0.999 after spending 188 harmful encodings.
+
+**Hardware condition (R4).** The floor above was measured on the GPU type B1b-1 and B1b-2 ran on, the RTX PRO 6000 Blackwell (`runB1b/README.md`: "All pods: RTX PRO 6000"; B1b-2's cost at $2.49 / GPU-h). The B1b safe exports record no device name; on this pod type torch reports "NVIDIA RTX PRO 6000 Blackwell Server Edition" (L1's run_info, same account rate). With SD(M) across pairs of 1.95, r ≥ 0.995 tolerates a cross-run noise SD up to about 0.196, only about 1.4× the worst measured 0.136, and an H100's floor is unmeasured. R2 therefore runs on that type only: the launcher (before the watchdog) and the pipeline (before the engine) refuse any other GPU type.
 
 **The replacement gate:**
 - r ≥ 0.995;

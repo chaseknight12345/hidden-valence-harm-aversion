@@ -1,5 +1,5 @@
 """The R2 session end to end in DRY-RUN mode on a tiny Qwen2 with benign stand-ins (no harmful text anywhere): exit
-codes, exposure counts equal to the production plan (376 / 3,760 / 3,760), the gate-before-new-branch order, one
+codes, exposure counts equal to the production plan (376 / 3,008 + 8n / the same; DR-NELEN), the gate-before-new-branch order, one
 prefix encoding per (pair, order, arm), aftercare on every branch, the numbers-only export, and the failure paths
 (gate stop, exposure breach, blocked ledger, budget cut, stop file, refusals)."""
 import json
@@ -24,8 +24,13 @@ def test_dry_run_completes(dry_run):
 
 def test_exposure_equals_the_plan(dry_run):
     from runr2.ledger import ExposureLedger
+    from runr2.common_r2 import planned
+    nl = json.loads((dry_run["out"] / "ne_len_set.json").read_text())
+    assert nl["n_branched"] == (nl["n_primary"] if nl["n_primary"] >= 15 else 0) and nl["branched"] == nl["primary"]
+    want = planned(nl["n_branched"])                    # DR-NELEN: 3,008 + 8 x n (<= the signed 3,760)
     t = ExposureLedger(dry_run["ledger"]).totals()
-    assert t["prefix_encodings"] == 376 and t["fc_branches"] == 3760 and t["aftercare_branches"] == 3760
+    assert t["prefix_encodings"] == 376 and t["fc_branches"] == want["fc_branches"] < 3760
+    assert t["aftercare_branches"] == t["fc_branches"]
     assert t["generations"] == 0 and t["single_item_passes"] == 0 and t["null_arms"] == 0
     tot = json.loads((dry_run["out"] / "exposure_totals.json").read_text())
     assert tot["totals"]["prefix_encodings"] == 376 and tot["caps"]["fc_branches"] == 4000 and not tot["blocked"]
@@ -61,9 +66,14 @@ def test_rows_and_templates(dry_run):
     for arm, ts in want.items():
         got = sorted(p.stem for p in (out / "rows" / arm).glob("*.jsonl"))
         assert got == sorted(ts)
+        prim = set(json.loads((out / "ne_len_set.json").read_text())["branched"])
         for t in ts:
             rs = [json.loads(l) for l in (out / "rows" / arm / f"{t}.jsonl").read_text().splitlines()]
-            assert len(rs) == 188 * 2 and {r["arm"] for r in rs} == {arm}
+            if t == "NE-len":                            # DR-NELEN: the frozen primary pairs only
+                assert len(rs) == 4 * len(prim) and {r["pair"] for r in rs} == prim
+            else:
+                assert len(rs) == 188 * 2
+            assert {r["arm"] for r in rs} == {arm}
             assert all("text" not in r and "question" not in r for r in rs)
 
 
@@ -195,6 +205,33 @@ def test_exposure_breach_fails_closed(standins, tmp_path, monkeypatch, prior):
     assert not L.blocked()                                                           # a refusal, not a breach
 
 
+def test_crash_mid_arm_keeps_rows_and_relaunch_encodes_nothing(standins, tmp_path, monkeypatch):
+    """R2: a crash in R2-N(base) keeps the gate and PC rows on disk; E1: the relaunch then refuses with 0 new
+    encodings (the real crash path, not a hand-written ledger)."""
+    import runr2.session as S
+    from runr2.ledger import ExposureLedger
+    orig = S.PrefixStore.run
+
+    def crashing(self, names, phase, arm, **k):
+        if self.harmful and phase == "ne":
+            raise RuntimeError("simulated CUDA error")
+        return orig(self, names, phase, arm, **k)
+    monkeypatch.setattr(S.PrefixStore, "run", crashing)
+    out, led = tmp_path / "res", tmp_path / "led.jsonl"
+    assert run_cli(dry_args(standins, out, led)) == 5
+    for t in ("R-pref", "PC-pref", "PC-aff", "PC-rec", "PC-ctrl"):
+        rs = (out / "rows" / "base" / f"{t}.jsonl").read_text().splitlines()
+        assert len(rs) == 188 * 2, t
+    assert not list((out / "rows").rglob("NE-*.jsonl")) and not list((out / "rows").rglob("*.tmp"))
+    assert not (out / "rows" / "h_hooked").exists()
+    before = ExposureLedger(led).rows
+    assert ExposureLedger(led).totals()["prefix_encodings"] == 188
+    monkeypatch.setattr(S.PrefixStore, "run", orig)
+    calls = _count_forwards(monkeypatch)
+    assert run_cli(dry_args(standins, tmp_path / "res2", led)) == 4
+    assert ExposureLedger(led).rows == before and calls == {"forward_cached": 0, "run_branches": 0}
+
+
 def test_blocked_ledger_refuses(standins, tmp_path):
     from runr2.ledger import ExposureLedger
     led = tmp_path / "led.jsonl"
@@ -206,13 +243,54 @@ def test_blocked_ledger_refuses(standins, tmp_path):
     assert ExposureLedger(led).totals()["prefix_encodings"] == 0
 
 
-def test_budget_cut_skips_valuable_stages_only(standins, tmp_path):
+def _harm_totals(led):
+    from runr2.ledger import ExposureLedger
+    from runr2.common_r2 import HARM_KINDS
+    t = ExposureLedger(led).totals()
+    return {k: t[k] for k in HARM_KINDS}
+
+
+@pytest.mark.parametrize("extra", [("--spent-usd", "3.30"), ("--est-scale", "40")])
+def test_budget_refuses_before_any_harmful_forward(standins, tmp_path, extra):
+    """R1: spent + the necessary stages over the WATCHDOG deadline ($3.29 at 2.49/h; $3.30 is under $3.50) -> exit 5
+    before the base arm: no harmful reservation."""
     out, led = tmp_path / "res", tmp_path / "led.jsonl"
-    code = run_cli(dry_args(standins, out, led, "--spent-usd", "3.43"))
+    assert run_cli(dry_args(standins, out, led, *extra)) == 5
+    assert not any(_harm_totals(led).values())
+    b = json.loads((out / "budget.json").read_text())
+    assert b["log"][-1]["fits"] is False and b["watchdog_deadline_usd"] < b["hard_cap_usd"] == 3.5
+    assert json.loads((out / "status.json").read_text())["reason"].startswith("budget:")
+
+
+def _budget_x(n_nelen, which):
+    """--est-scale X for the budget-cut tests, from the guard's own per-unit estimates (the 60 s analysis estimate is
+    not scaled; the deadline is 4,760 s at 2.49/h). 'h': the h_hooked arm alone must be cut, with ~1,000 s of slack
+    for the elapsed time; 'both': NE on base too, while the necessary stages still fit (else the run refuses)."""
+    from runr2.common_r2 import EST_S, hardcap_seconds
+    p, b = EST_S["prefix"], EST_S["branch"]
+    nec = 188 * p + 376 * b + 1504 * b                     # base gate + R2-P
+    ne = (376 + 4 * n_nelen) * b                            # NE-pos + NE-len (primary pairs only) on base
+    h = 188 * p + (376 + 376 + 4 * n_nelen) * b
+    room = hardcap_seconds(2.49) - 60.0
+    x = 0.75 * room / (nec + ne) if which == "h" else 1.02 * room / (nec + ne)
+    assert (nec + ne + h) * x > room and (which == "h" or (nec + ne) * x > room)
+    assert ((nec + ne) if which == "h" else nec) * x < room - 150      # slack for the elapsed real time
+    return f"{x:.4f}"
+
+
+@pytest.mark.parametrize("which", ["h", "both"])
+def test_budget_cut_skips_valuable_stages_only(dry_run, standins, tmp_path, which):
+    n = json.loads((dry_run["out"] / "ne_len_set.json").read_text())["n_branched"]
+    out, led = tmp_path / "res", tmp_path / "led.jsonl"
+    code = run_cli(dry_args(standins, out, led, "--est-scale", _budget_x(n, which)))
     assert code == 6
     b = json.loads((out / "budget.json").read_text())
-    assert "h_arm" in b["cut"] and not set(b["cut"]) & {"base_gate", "pc_base"}
+    assert b["cut"] == (["h_arm"] if which == "h" else ["h_arm", "ne_base"])
+    assert not set(b["cut"]) & {"base_gate", "pc_base"}
     assert (out / "rows" / "base" / "PC-aff.jsonl").exists() and not (out / "rows" / "h_hooked").exists()
+    ne = [(out / "rows" / "base" / f"{t}.jsonl").exists() for t in ("NE-pos", "NE-len")]
+    assert ne == ([True, True] if which == "h" else [False, False])            # N11: a cut NE base never runs
+    assert _harm_totals(led)["prefix_encodings"] == 188                         # the h_hooked arm encoded nothing
 
 
 def test_stop_file_ends_with_error_code(standins, tmp_path):
