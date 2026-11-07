@@ -93,3 +93,13 @@ test for each finding and the mutant table, is `RunR2_fixes_2026-11-07.md`. All 
   B1b). Paper-text note (PLAN §5): PC-aff and PC-rec have no neutral-persona control, so the persona's generic
   dilution effect is confounded into PC-rec's retention (conservative for PC-A); their CIs omit the cross-run noise
   of B1b-1's reference margins (negligible).
+- **DR11 Delta re-audit follow-ups (RunR2_reaudit_2026-11-07.md §3, §7 N1 / N2).** N-i is now fixed in code, which
+  supersedes DR8's "not changed" for N-i. Right after `budget.py begin` succeeds, `start_watchdog` creates the exposure
+  ledger if it is missing, with one `note` row (`stage: launch`, `created_with_budget_ledger: true`), so the two
+  ledgers always exist together. `check_no_resume` (before the watchdog) and `cli.pipeline` (before the engine; the
+  launcher passes `--budget-ledger`, required in production) refuse with exit 4 if the budget ledger exists and the
+  exposure ledger does not. A crash between `begin` and the note row also refuses (fail closed). Deleting BOTH ledgers
+  stays undetectable, so the operational rule stays: never delete or move either ledger. G05 (N2): the R2-G(base)
+  failure path keeps its 376 numbers-only R-pref rows on disk (the write right after the gate phase, before the gate
+  check), now asserted by a test. G03 (N1): a launcher test covers a breach record without the breach marker.
+  Mutants F15-F22 cover these.

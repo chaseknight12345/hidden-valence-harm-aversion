@@ -9,7 +9,7 @@ tiny-model stand-ins once (R2_STANDINS_CACHE); the mutants reuse them, so a muta
 --fast skips the mutants whose killing tests need the tiny-model dry run (minutes each on 2 CPUs).
 Prints mutant ids, the tests run, KILLED / KILLED-BY-ERROR / SURVIVED and the failing test names only (N-l).
 M01-M32: the build's mutants; N01-N15: the independent audit's (RunR2_audit_2026-11-07.md §3, the same edits);
-F01-F14: the fix-up's (each fix must be load-bearing).
+F01-F14: the fix-up's (each fix must be load-bearing); F15-F22: the delta re-audit's follow-ups (G05, G03, N-i).
 """
 import argparse
 import json
@@ -161,6 +161,23 @@ MUTANTS = [
      [LA + "::test_pod_stop_retries_then_falls_back_then_marks"], False),                               # N-j
     ("F14", "runr2/cli.py", "    except SuffixMismatch:", "    except ZeroDivisionError:",
      [D + "::test_gate_failure_stops_before_any_harmful_forward[suffix]"], True),                       # suffix -> 3
+    # ---- the delta re-audit's follow-ups (RunR2_reaudit_2026-11-07.md §7 N1 / N2, §3 N-i): G05, G03 and the pairing
+    ("F15", "runr2/cli.py", '            rows += rg\n            write_rows(out, "base", rows)', '            rows += rg',
+     [D + "::test_base_gate_failure_stops_before_new_branches"], True),                                # G05 rows kept
+    ("F16", "launch/lib_r2.sh", '    if r["type"] == "breach":\n        tot += 1', '    if r["type"] == "breach":\n        tot += 0',
+     [LA + "::test_breach_record_without_marker_refused_before_the_watchdog"], False),                  # G03
+    ("F17", "launch/lib_r2.sh", '  if [ -e "$LEDGER" ] && [ ! -e "$EXPOSURE" ]; then', '  if false; then',
+     [LA + "::test_budget_ledger_without_exposure_ledger_refused_before_the_watchdog"], False),         # N-i launcher
+    ("F18", "runr2/cli.py", "    if a.budget_ledger and Path(a.budget_ledger).exists() and not Path(a.ledger).exists():",
+     "    if False:", [D + "::test_budget_ledger_without_exposure_ledger_refused"], True),             # N-i pipeline
+    ("F19", "launch/lib_r2.sh", "  esac\n  pair_exposure_ledger\n", "  esac\n",
+     [LA + "::test_pair_exposure_ledger_writes_one_note_row"], False),                                  # N-i pairing call
+    ("F20", "launch/lib_r2.sh", '  [ -e "$EXPOSURE" ] && return 0\n  python3 -I - "$EXPOSURE"',
+     '  return 0\n  python3 -I - "$EXPOSURE"', [LA + "::test_pair_exposure_ledger_writes_one_note_row"], False),  # N-i note
+    ("F21", "runr2/cli.py", 'if a.cmd == "run" and not a.dry_run and not a.budget_ledger:', "if False:",
+     [U + "::test_production_run_needs_the_budget_ledger"], False),                                     # N-i required
+    ("F22", "launch/r2.sh", ' --ledger "$EXPOSURE" --budget-ledger "$LEDGER"', ' --ledger "$EXPOSURE"',
+     [LA + "::test_pair_exposure_ledger_writes_one_note_row"], False),                                  # N-i passed on
 ]
 
 

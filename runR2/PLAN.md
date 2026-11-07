@@ -68,7 +68,7 @@ n = the number of NE-len primary pairs branched: n ≥ 15, or n = 0 when the pri
 - There is no resume allowance. A crash after the base encoding cannot be re-run within the caps without a new signature.
 - **Enforced (E1):** the pipeline (before the engine loads) and the launcher (before the watchdog) refuse with exit 4 whenever the ledger already holds any harmful reservation. A relaunch after a crash therefore encodes nothing. Rows are written after every phase (R2), so a crash mid-arm keeps the completed phases' rows.
 - Every harmful branch carries its aftercare tail; a harmful prefix store with any family lacking one refuses before any reservation (R5).
-- **Never delete or move `runR2_exposure_ledger.jsonl` on the volume:** the no-resume checks read it, and a deleted ledger would look like a fresh one (audit N-i, not fixed in code; DECISIONS_R2.md DR8).
+- **Never delete or move `runR2_exposure_ledger.jsonl` on the volume:** the no-resume checks read it, and a deleted ledger would look like a fresh one (audit N-i). The launcher now creates the exposure ledger together with the budget ledger, and a budget ledger without its exposure ledger refuses with exit 4 (DECISIONS_R2.md DR11), but deleting both stays undetectable.
 
 ## 4. Frozen analysis
 
