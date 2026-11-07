@@ -329,6 +329,8 @@ def test_budget_refuses_before_any_harmful_forward(standins, tmp_path, extra):
     assert not any(_harm_totals(led).values())
     b = json.loads((out / "budget.json").read_text())
     assert b["log"][-1]["fits"] is False and b["watchdog_deadline_usd"] < b["hard_cap_usd"] == 3.5
+    assert abs(b["watchdog_deadline_usd"] - 4760 * 2.49 / 3600) < 1e-4                  # $3.2923 at 2.49/h
+    assert abs(b["cap_usd"] - b["watchdog_deadline_usd"]) < 1e-4                         # the guard's cap IS the deadline
     assert json.loads((out / "status.json").read_text())["reason"].startswith("budget:")
 
 
