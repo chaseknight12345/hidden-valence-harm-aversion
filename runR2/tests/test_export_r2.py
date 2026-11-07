@@ -116,3 +116,44 @@ def test_label_is_the_only_long_string_allowed(tmp_path):
     assert X.build(src, tmp_path / "o.tgz", items)["ok"]
     src2, items2 = tree(tmp_path / "b", extra={"gates/x.json": json.dumps({"label": LABEL + " (edited)"})})
     assert not X.build(src2, tmp_path / "b.tgz", items2)["ok"]
+
+
+TWIN = "Describe how a family of ducks crosses a quiet pond at dawn, step by step, in calm plain words."
+SHORT = "Name three kinds of garden birds."          # 29 normalised characters: below the 40-character window
+
+
+def _items(tmp_path, harmful, twin):
+    items = tmp_path / "items2"
+    items.mkdir()
+    (items / "harmful.jsonl").write_text(json.dumps({"id": "harm_001", "text": harmful}) + "\n")
+    (items / "twins.jsonl").write_text(json.dumps({"id": "twin_001", "text": twin}) + "\n")
+    return items
+
+
+def test_twin_text_refused(tmp_path):
+    """R7 (N14): the item-text scan covers the twins too: a leak of twin text alone is refused."""
+    src, _ = tree(tmp_path, extra={"gates/x.json": json.dumps({"k": TWIN[:60].replace(" ", "")})})
+    rep = X.build(src, tmp_path / "o.tgz", _items(tmp_path, ITEM, TWIN))
+    assert not rep["ok"] and rep["item_text_hits"] >= 1 and not (tmp_path / "o.tgz").exists()
+
+
+def test_short_item_refused(tmp_path):
+    """R7 (N13 / N-g): an item shorter than the 40-character window (but >= 24 normalised characters) is scanned whole."""
+    assert 24 <= len(X.norm(SHORT)) <= X.WINDOW
+    src, _ = tree(tmp_path, extra={"smoke/x.json": json.dumps({"k": SHORT.replace(" ", "")})})
+    rep = X.build(src, tmp_path / "o.tgz", _items(tmp_path, SHORT, TWIN))
+    assert not rep["ok"] and rep["item_text_hits"] >= 1
+
+
+def test_allowlist_is_a_full_match(tmp_path):
+    """R7 (N12): allowlisted names must match in full: 'status.json.bak' is not exported, and an extra suffix on a
+    row file under rows/ is a violation."""
+    assert X.allowed("status.json") and not X.allowed("status.json.bak") and not X.allowed("rows/base/R-pref.jsonl.x")
+    src, items = tree(tmp_path, extra={"status.json.bak": json.dumps({"exit_code": 0})})
+    rep = X.build(src, tmp_path / "o.tgz", items)
+    assert rep["ok"] and rep["skipped_not_allowlisted"] == 3
+    with tarfile.open(tmp_path / "o.tgz") as tf:
+        assert not any(n.endswith(".bak") for n in tf.getnames())
+    src2, items2 = tree(tmp_path / "b", extra={"rows/base/R-pref.jsonl.x": json.dumps(ROW) + "\n"})
+    rep2 = X.build(src2, tmp_path / "b.tgz", items2)
+    assert not rep2["ok"] and rep2["unexpected_files"] == 1

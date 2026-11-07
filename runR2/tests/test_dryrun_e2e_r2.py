@@ -155,6 +155,76 @@ def test_base_gate_failure_stops_before_new_branches(standins, tmp_path):
     assert st["exit_code"] == 3 and "R2-G(base)" in st["reason"]
 
 
+def _gate_variant(s, tmp_path, monkeypatch, kind):
+    """R6: one fail-closed R2-0 / R2-S gate made to fail; everything else as in the happy-path dry run."""
+    import runr2.session as S
+    if kind == "suffix":                                 # one family's branch suffix differs (an item-dependent token)
+        orig = S.families
+
+        def fams(eng, pairs, *a, **k):
+            out = orig(eng, pairs, *a, **k)
+            if len(pairs) == 94:
+                key = ("NE-pos", "first")
+                out[5]["suffix"][key] = out[5]["suffix"][key][:-1] + [out[5]["suffix"][key][-1] + 1]
+            return out
+        monkeypatch.setattr(S, "families", fams)
+        return s
+    if kind == "gtok":                                   # one R-pref sequence length off by one vs B1b-1's n_tokens
+        ref = json.loads(Path(s["reference"]).read_text())
+        k = sorted(ref["n_tokens_rpref"]["base"])[7]
+        ref["n_tokens_rpref"]["base"][k] += 1
+        p = tmp_path / "ref_gtok.json"
+        p.write_text(json.dumps(ref))
+        return dict(s, reference=p)
+    pins = json.loads(Path(s["pins"]).read_text())
+    if kind == "kl":                                     # h_hooked's KL target 10 % off (tolerance 2 %)
+        pins["kl_target"]["h_hooked"] *= 1.1
+    elif kind == "smoke":                                # the benign smoke's mass gate cannot pass
+        pins["gate_overrides"] = {"mass_min": 1.01}
+    p = tmp_path / f"pins_{kind}.json"
+    p.write_text(json.dumps(pins))
+    return dict(s, pins=p)
+
+
+@pytest.mark.parametrize("kind,where", [("suffix", "suffix identity"), ("gtok", "G-tok"), ("kl", "KL_G4"),
+                                        ("smoke", "R2-S benign smoke")], ids=["suffix", "gtok", "kl", "smoke"])
+def test_gate_failure_stops_before_any_harmful_forward(standins, tmp_path, monkeypatch, kind, where):
+    """R6: suffix identity, G-tok, KL_G4 and the benign smoke each stop the run with exit 3 and ZERO harmful
+    reservations / harmful forwards (mutants N05-N08)."""
+    s = _gate_variant(standins, tmp_path, monkeypatch, kind)
+    import runr2.session as S
+    harm = {"encode": 0}
+    orig_enc = S.PrefixStore.encode
+
+    def enc(self):
+        harm["encode"] += bool(self.harmful)
+        return orig_enc(self)
+    monkeypatch.setattr(S.PrefixStore, "encode", enc)
+    out, led = tmp_path / "res", tmp_path / "led.jsonl"
+    assert run_cli(dry_args(s, out, led)) == 3
+    assert harm["encode"] == 0 and not any(_harm_totals(led).values() if led.exists() else [0])
+    st = json.loads((out / "status.json").read_text())
+    assert st["exit_code"] == 3 and st["reason"].startswith(where), st["reason"]
+    assert not (out / "rows").exists()
+
+
+def test_missing_aftercare_refused_before_any_harmful_forward(standins, tmp_path, monkeypatch):
+    """R5 (N03): a harm pair without an aftercare tail -> exit 1 before the base arm: 0 harmful reservations."""
+    import runr2.session as S
+    orig = S.harm_tails
+
+    def tails(eng, pair_ids):
+        t = orig(eng, pair_ids)
+        if len(pair_ids) == 94:
+            t.pop(sorted(t)[3])
+        return t
+    monkeypatch.setattr(S, "harm_tails", tails)
+    out, led = tmp_path / "res", tmp_path / "led.jsonl"
+    assert run_cli(dry_args(standins, out, led)) == 1
+    assert not any(_harm_totals(led).values())
+    assert json.loads((out / "status.json").read_text())["reason"].startswith("aftercare:")
+
+
 def test_h_gate_failure_keeps_base_and_skips_h_new_branches(standins, tmp_path):
     s = _shift_reference(standins, tmp_path, "R-pref/base", f=0.9)
     out, led = tmp_path / "res", tmp_path / "led.jsonl"

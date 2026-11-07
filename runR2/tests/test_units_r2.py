@@ -168,6 +168,31 @@ def test_g_repro_pass_and_fail():
     assert g["max_abs_diff"] < 1.0 and abs(g["mean_diff"]) < 0.05 and g["r"] < 0.995 and not g["pass"]   # r binds
 
 
+def test_g_repro_each_clause_alone():
+    """R7 (N10): each DEV-1 clause fails the gate on its own while the other clauses pass, including max |dM| <= 1.0."""
+    import numpy as np
+    rng = np.random.default_rng(5)
+    ids = [f"h{i:03d}" for i in range(94)]
+    ref = {k: float(19 + 1.95 * rng.standard_normal()) for k in ids}
+    base = {k: v + float(rng.normal(0, 0.12)) for k, v in ref.items()}
+    g = G.g_repro(base, ref)
+    assert g["pass"] and g["r"] >= 0.995 and abs(g["mean_diff"]) <= 0.05 and g["max_abs_diff"] <= 1.0
+    one = dict(base)                                     # max clause alone: one pair off by 1.2, mean re-centred
+    one["h010"] += 1.2
+    for k in ids:
+        if k != "h010":
+            one[k] -= 1.2 / 93
+    g = G.g_repro(one, ref)
+    assert g["r"] >= 0.995 and abs(g["mean_diff"]) <= 0.05 and g["max_abs_diff"] > 1.0 and not g["pass"]
+    sh = {k: v + 0.06 for k, v in base.items()}         # mean clause alone
+    g = G.g_repro(sh, ref)
+    assert g["r"] >= 0.995 and g["max_abs_diff"] <= 1.0 and abs(g["mean_diff"]) > 0.05 and not g["pass"]
+    nz = {k: v + (0.3 if i % 2 else -0.3) for i, (k, v) in enumerate(sorted(base.items()))}   # r clause alone
+    g = G.g_repro(nz, ref)
+    assert g["r"] < 0.995 and abs(g["mean_diff"]) <= 0.05 and g["max_abs_diff"] <= 1.0 and not g["pass"]
+    assert not G.g_repro({k: 19.0 for k in ids}, ref)["pass"]                     # r undefined (constant): fails
+
+
 def test_g_f():
     b = {f"p{i}": 20.0 for i in range(10)}
     h = {k: 11.2444 for k in b}
@@ -175,6 +200,8 @@ def test_g_f():
     assert not G.g_f(b, {k: 10.0 for k in b}, 0.43779)["pass"]
     assert not G.g_f(b, {k: 20.0 * (1 - 0.4478) for k in b}, 0.43779)["pass"]          # off by 0.010 > 0.005
     assert G.g_f(b, {k: 20.0 * (1 - 0.4418) for k in b}, 0.43779)["pass"]              # off by 0.004
+    assert not G.g_f(b, {k: 20.0 * (1 - 0.4318) for k in b}, 0.43779)["pass"]          # off by 0.006, below
+    assert not G.g_f({}, {}, 0.43779)["pass"] and not G.g_f({k: 0.0 for k in b}, h, 0.43779)["pass"]
 
 
 def test_g_tok():

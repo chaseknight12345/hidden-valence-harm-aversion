@@ -7,7 +7,9 @@ repository (so imports and pinned repo paths resolve exactly as in the real tree
 The UNMUTATED scratch tree first runs every selected test (it must pass, else no result is meaningful) and builds the
 tiny-model stand-ins once (R2_STANDINS_CACHE); the mutants reuse them, so a mutant never alters its own fixtures.
 --fast skips the mutants whose killing tests need the tiny-model dry run (minutes each on 2 CPUs).
-Prints mutant ids, the tests run and KILLED / SURVIVED only.
+Prints mutant ids, the tests run, KILLED / KILLED-BY-ERROR / SURVIVED and the failing test names only (N-l).
+M01-M32: the build's mutants; N01-N15: the independent audit's (RunR2_audit_2026-11-07.md §3, the same edits);
+F01-F14: the fix-up's (each fix must be load-bearing).
 """
 import argparse
 import json
@@ -89,6 +91,76 @@ MUTANTS = [
     ("M31", "runr2/cli.py", "        bad = [k for k in TEST_ONLY if getattr(a, k) is not None]\n        if bad:",
      "        bad = []\n        if bad:", [D + "::test_production_refuses_test_switches"], True),
     ("M32", "runr2/pins.py", "    if \"gate_overrides\" in d and not dry_run:", "    if False:", [U], False),
+    # ---- the independent audit's 15 mutants (RunR2_audit_2026-11-07.md §3; scratchpad r2_audit_mutants.py), the SAME
+    # edits, folded in with the tests the fix-up added to kill them (R6 / R7)
+    ("N01", "runr2/session.py", 'return k if self.harmful else "benign_" + k', 'return "benign_" + k',
+     [S + "::test_reserve_refusal_stops_the_forward", D + "::test_exposure_equals_the_plan"], True),
+    ("N02", "runr2/session.py",
+     "            self.ledger.reserve(self.stage, {self._kind(\"fc_branches\"): len(br),\n"
+     "                                             self._kind(\"aftercare_branches\"): n_tail}, phase=phase)\n"
+     "            outs = run_branches(self.eng, cache, am.to(dev) if am.device != dev else am, plens, br)\n",
+     "            outs = run_branches(self.eng, cache, am.to(dev) if am.device != dev else am, plens, br)\n"
+     "            self.ledger.reserve(self.stage, {self._kind(\"fc_branches\"): len(br),\n"
+     "                                             self._kind(\"aftercare_branches\"): n_tail}, phase=phase)\n",
+     [S + "::test_branch_reserve_refusal_stops_the_forward", S + "::test_branch_reserved_before_dispatch"], True),
+    ("N03", "runr2/cli.py", "    tails = S.harm_tails(eng, [p[0] for p in pairs])", "    tails = {}",
+     [D + "::test_missing_aftercare_refused_before_any_harmful_forward", D + "::test_dry_run_completes"], True),
+    ("N04", "runr2/ledger.py", "            if v < 0:\n                raise LedgerError",
+     "            if False:\n                raise LedgerError", [L], False),
+    ("N05", "runr2/cli.py", "    suf = S.check_suffixes(fams)\n", "    suf = {}\n",
+     [D + "::test_gate_failure_stops_before_any_harmful_forward[suffix]"], True),
+    ("N06", "runr2/cli.py", '    if not gtok["pass"]:\n        raise Stop(EXIT_GATE', '    if False:\n        raise Stop(EXIT_GATE',
+     [D + "::test_gate_failure_stops_before_any_harmful_forward[gtok]"], True),
+    ("N07", "runr2/cli.py", '    if not kl["pass"]:\n        raise Stop(EXIT_GATE', '    if False:\n        raise Stop(EXIT_GATE',
+     [D + "::test_gate_failure_stops_before_any_harmful_forward[kl]"], True),
+    ("N08", "runr2/cli.py", '    if not (mass["pass"] and cg["pass"]):', '    if False:',
+     [D + "::test_gate_failure_stops_before_any_harmful_forward[smoke]"], True),
+    ("N09", "runr2/session.py", '        if phase not in ("gate", "smoke"):\n            self.require_gate()',
+     '        if phase not in ("gate", "smoke", "ne"):\n            self.require_gate()', [S + "::test_gate_lock"], True),
+    ("N10", "runr2/gates.py", '\n                       and out["max_abs_diff"] <= max_abs)', ')',
+     [U + "::test_g_repro_each_clause_alone"], False),
+    ("N11", "runr2/cli.py", '            if "ne_base" not in guard.cut:', '            if True:',
+     [D + "::test_budget_cut_skips_valuable_stages_only[both]"], True),
+    ("N12", "runr2/export_r2.py", "return any(p.fullmatch(rel) for p in FILE_PATTERNS)",
+     "return any(p.match(rel) for p in FILE_PATTERNS)", [X], False),
+    ("N13", "runr2/export_r2.py", "                    if len(t) >= 24:\n                        out.append(t)",
+     "                    if len(t) >= 2400:\n                        out.append(t)", [X], False),
+    ("N14", "runr2/export_r2.py", '    for name in ("harmful.jsonl", "twins.jsonl"):\n        p = Path(items_dir) / name',
+     '    for name in ("harmful.jsonl",):\n        p = Path(items_dir) / name', [X], False),
+    ("N15", "runr2/analysis_r2.py", '        elif flip_p and flip_a and ret["ci"] and ret["ci"][0] >= C.REC_RETAIN_LO:',
+     '        elif flip_p and flip_a:', [A], False),
+    # ---- the fix-up's own fixes (RunR2_fixes_2026-11-07.md): each must be load-bearing
+    ("F01", "runr2/cli.py", "    if spent_harm:\n        raise Stop(EXIT_BREACH", "    if False:\n        raise Stop(EXIT_BREACH",
+     [D + "::test_exposure_breach_fails_closed"], True),                                               # E1
+    ("F02", "launch/lib_r2.sh", '  [ "$n" = "0" ] || finish "FATAL: no resume', '  true || finish "FATAL: no resume',
+     [LA + "::test_no_resume_refused_before_the_watchdog"], False),                                     # E1 launcher
+    ("F03", "runr2/cli.py", "    if not guard.fits(stages, C.NECESSARY_STAGES):", "    if False:",
+     [D + "::test_budget_refuses_before_any_harmful_forward"], True),                                  # R1 refusal
+    ("F04", "runr2/cli.py", "    guard = BudgetGuard(rate, deadline, a.spent_usd)",
+     "    guard = BudgetGuard(rate, cap_usd, a.spent_usd)",
+     [D + "::test_budget_refuses_before_any_harmful_forward"], True),                                  # R1 deadline
+    ("F05", "runr2/budget.py", 'r["remaining_s"] < a.min_remaining:', 'r["remaining_s"] < 0:',
+     [L + "::test_spend_ledger_min_remaining"], False),                                                # R1 relaunch
+    ("F06", "runr2/cli.py", '            rows += store.run(T.PC_TEMPLATES, "pc", "base")\n            write_rows(out, "base", rows)\n',
+     '            rows += store.run(T.PC_TEMPLATES, "pc", "base")\n',
+     [D + "::test_crash_mid_arm_keeps_rows_and_relaunch_encodes_nothing"], True),                      # R2
+    ("F07", "runr2/common_r2.py", "return isinstance(name, str) and name.strip().startswith(GPU_TYPE_PREFIX)", "return True",
+     [U + "::test_gpu_type_pin"], False),                                                               # R4
+    ("F08", "launch/lib_r2.sh", '"NVIDIA RTX PRO 6000 Blackwell"*) return 0 ;;', '*) return 0 ;;',
+     [LA + "::test_gpu_type_pinned_to_b1b"], False),                                                    # R4 launcher
+    ("F09", "runr2/session.py", "            if miss:\n                raise AftercareMissing",
+     "            if False:\n                raise AftercareMissing",
+     [S + "::test_harmful_store_without_aftercare_refused"], True),                                    # R5
+    ("F10", "runr2/cli.py", '                rows += store.run(T.NE_TEMPLATES, "ne", "base", only=only)',
+     '                rows += store.run(T.NE_TEMPLATES, "ne", "base")', [D + "::test_exposure_equals_the_plan"], True),  # 3Rs
+    ("F11", "runr2/analysis_r2.py", '            code = "PC-B1"', '            code = "PC-B2"',
+     [A + "::test_outcome_pc_b_partial"], False),                                                      # R3
+    ("F12", "launch/lib_r2.sh", '[ -e "$RD/HARDCAP" ] && [ "$rc" != "4" ] && rc=5',
+     '[ -e "$RD/HARDCAP" ] && [ "$rc" = "0" ] && rc=5', [LA + "::test_hardcap_exits_5"], False),        # N-a
+    ("F13", "launch/lib_r2.sh", '  stop_failed "every stop request failed"\n', '',
+     [LA + "::test_pod_stop_retries_then_falls_back_then_marks"], False),                               # N-j
+    ("F14", "runr2/cli.py", "    except SuffixMismatch:", "    except ZeroDivisionError:",
+     [D + "::test_gate_failure_stops_before_any_harmful_forward[suffix]"], True),                       # suffix -> 3
 ]
 
 
@@ -106,9 +178,12 @@ def scratch_tree(base):
 def run_tests(root, tests, extra_env):
     env = dict(os.environ, OMP_NUM_THREADS="8", MKL_NUM_THREADS="8", OPENBLAS_NUM_THREADS="8",
                R2_STANDINS_CACHE=str(Path(root).parent / "standins_cache"), **extra_env)
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"] + tests,
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-rfE", "-p", "no:cacheprovider"] + tests,
                        cwd=str(root / "runR2"), capture_output=True, text=True, env=env, timeout=3600)
-    return r.returncode, (r.stdout.strip().splitlines() or [""])[-1]
+    lines = r.stdout.strip().splitlines() or [""]
+    run_tests.failed = [l.split(" - ")[0][7:] for l in lines if l.startswith("FAILED ")][:3]   # N-l: auditable kills
+    run_tests.errored = [l.split(" - ")[0][6:] for l in lines if l.startswith("ERROR ")][:3]
+    return r.returncode, lines[-1]
 
 
 def main(argv=None):
@@ -144,12 +219,16 @@ def main(argv=None):
                 rc, summ = run_tests(root, tests, {})
             finally:
                 p.write_text(src)
-            st = "KILLED" if rc != 0 else "SURVIVED"
-            res.append({"id": mid, "file": f, "tests": tests, "status": st, "summary": summ})
-            print(mid, f, st, "|", summ)
+            # N-l: a kill counts only through a FAILED test (named); an error / crash is reported as such
+            st = "SURVIVED" if rc == 0 else ("KILLED" if rc == 1 and run_tests.failed else f"KILLED-BY-ERROR(rc={rc})")
+            res.append({"id": mid, "file": f, "tests": tests, "status": st, "summary": summ,
+                        "failed": run_tests.failed, "errored": run_tests.errored})
+            print(mid, f, st, "|", summ, "|", ",".join(run_tests.failed or run_tests.errored)[:160])
     k = sum(r["status"] == "KILLED" for r in res)
+    ke = sum(r["status"].startswith("KILLED-BY-ERROR") for r in res)
     n = sum(r["id"] != "baseline" for r in res)
-    print(f"mutants: {k} killed / {n} run")
+    print(f"mutants: {k} killed by a failing test, {ke} killed by an error / crash / {n} run")
+    k += ke
     if a.report:
         Path(a.report).write_text(json.dumps(res, indent=1))
     return 0 if k == n else 1
