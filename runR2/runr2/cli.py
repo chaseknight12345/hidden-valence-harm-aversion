@@ -14,7 +14,8 @@ report   print the PLAN.md §5 sentences for an analysis file (local only; never
 
 Exit codes (honest): 0 complete; 1 FATAL refusal (pins, host, GPU type, arguments, missing aftercare); 2 export refused;
 3 gate stop (a planned stage did not run because a gate failed: suffix identity, G-tok, KL_G4, R2-S, R2-G); 4 exposure
-breach, blocked ledger, or a ledger that already holds harmful reservations (strict no-resume, E1); 5 error, stop file,
+breach, blocked ledger, a ledger that already holds harmful reservations (strict no-resume, E1), or a budget ledger
+without its exposure ledger (N-i: the exposure ledger was deleted); 5 error, stop file,
 SIGTERM / hard cap, or the budget refusal before the base arm (R1); 6 complete EXCEPT stages cut by the budget guard
 (logged in budget.json).
 """
@@ -113,6 +114,8 @@ def parser():
     ap.add_argument("--items", help="EXTERNAL directory with harmful.jsonl / twins.jsonl (never in the repo)")
     ap.add_argument("--inputs", help="directory with B1's r_hat / r_h / calibration_b1 / KL set (pinned layout)")
     ap.add_argument("--ledger", help="the experiment's exposure ledger on the volume")
+    ap.add_argument("--budget-ledger", help="the all-attempt budget ledger on the volume (N-i: paired with --ledger;"
+                    " required in production)")
     ap.add_argument("--dest", help="export: archive path")
     ap.add_argument("--analysis", help="report: analysis_r2.json")
     ap.add_argument("--device", default="cuda:0")
@@ -146,6 +149,8 @@ def check_args(a):
     need = {"run": ("out", "model", "items", "inputs", "ledger"), "export": ("out", "dest", "items"),
             "analyse": ("out",), "report": ("analysis",)}[a.cmd]
     miss = [k for k in need if not getattr(a, k)]
+    if a.cmd == "run" and not a.dry_run and not a.budget_ledger:      # N-i: production always checks the pairing
+        miss.append("budget-ledger")
     if miss:
         raise Stop(EXIT_FATAL, f"{a.cmd} needs --{', --'.join(miss)}")
 
@@ -174,6 +179,12 @@ def pipeline(a, out, st):
         PN.verify_model(a.model, pins, verify_shards=a.verify_shards)
     ref_path = Path(a.reference) if a.reference else (PN.REPO / "runR2" / "pins" / "b1b1_reference_r2.json")
     ref = json.loads(ref_path.read_text())
+    # N-i (re-audit §3): the launcher creates the exposure ledger right after `budget.py begin` creates the budget
+    # ledger, so a budget ledger WITHOUT an exposure ledger means the exposure ledger was deleted (a fresh-looking
+    # ledger would defeat E1): refuse before the engine loads
+    if a.budget_ledger and Path(a.budget_ledger).exists() and not Path(a.ledger).exists():
+        raise Stop(EXIT_BREACH, "N-i: the budget ledger exists but the exposure ledger does not (deleted?); "
+                                "no run until Chase re-signs")
     ledger = ExposureLedger(a.ledger)
     if ledger.blocked():
         raise Stop(EXIT_BREACH, "exposure ledger blocked by an earlier breach (Chase must re-sign)")

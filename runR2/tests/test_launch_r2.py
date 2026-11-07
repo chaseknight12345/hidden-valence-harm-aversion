@@ -102,6 +102,53 @@ def test_benign_only_ledger_may_relaunch_and_bad_ledger_refused(tmp_path):
     assert rc == 4 and "blocked" in fs["message"]
 
 
+def test_breach_record_without_marker_refused_before_the_watchdog(tmp_path):
+    """G03 (re-audit N1): a breach RECORD in the exposure ledger, with no .breach marker, refuses the launch (exit 4)
+    before the watchdog; the pipeline never runs."""
+    _ledger(tmp_path, [{"identity": "prereg-runR2", "type": "breach", "stage": "R2-base", "over": ["fc_branches"]}])
+    assert not (tmp_path / "ws" / "runR2_exposure_ledger.jsonl.breach").exists()
+    rc, fs, prog, rd = launch(tmp_path)
+    assert rc == 4 and fs["exit_code"] == 4 and "no resume" in fs["message"] and "stopping pod" in prog
+    assert "DRYRUN: no watchdog" not in prog and not (rd / "results" / "status.json").exists()
+
+
+def _pair(tmp_path):
+    """Run lib_r2.sh's pair_exposure_ledger (twice: the second call must leave the ledger as it is)."""
+    return subprocess.run(["bash", "-c", f'RUN=t; source "{LAUNCH}/lib_r2.sh"; pair_exposure_ledger; pair_exposure_ledger'],
+                          env=env_for(tmp_path), capture_output=True, text=True, timeout=60)
+
+
+def test_pair_exposure_ledger_writes_one_note_row(tmp_path):
+    """N-i: right after `budget.py begin`, start_watchdog creates the exposure ledger with one note row (idempotent);
+    the pipeline's ExposureLedger reads it as R2's, empty and not blocked; r2.sh passes both ledgers to the pipeline."""
+    assert _pair(tmp_path).returncode == 0
+    p = tmp_path / "ws" / "runR2_exposure_ledger.jsonl"
+    rows = [json.loads(line) for line in p.read_text().splitlines()]
+    assert len(rows) == 1 and {k: v for k, v in rows[0].items() if k != "t"} == {
+        "identity": "prereg-runR2", "type": "note", "stage": "launch", "created_with_budget_ledger": True}
+    from runr2.ledger import ExposureLedger
+    L = ExposureLedger(p)
+    assert not any(L.totals().values()) and not L.blocked()
+    lib = (LAUNCH / "lib_r2.sh").read_text()
+    w = lib[lib.index("start_watchdog () {"):]
+    assert w.index('budget.py" begin') < w.index("  pair_exposure_ledger\n") < w.index('( sleep "$remain"')
+    assert '--ledger "$EXPOSURE" --budget-ledger "$LEDGER"' in (LAUNCH / "r2.sh").read_text()
+
+
+def test_budget_ledger_without_exposure_ledger_refused_before_the_watchdog(tmp_path):
+    """N-i: a budget ledger without its exposure ledger (deleted) -> exit 4 before the watchdog, nothing re-created;
+    once paired (the note row), the launch proceeds."""
+    (tmp_path / "ws").mkdir(exist_ok=True)
+    (tmp_path / "ws" / "runR2_budget_ledger.json").write_text(json.dumps({"identity": "prereg-runR2"}))
+    rc, fs, prog, rd = launch(tmp_path)
+    assert rc == 4 and fs["exit_code"] == 4 and "N-i" in fs["message"] and "stopping pod" in prog
+    assert "DRYRUN: no watchdog" not in prog and not (rd / "results" / "status.json").exists()
+    assert not (tmp_path / "ws" / "runR2_exposure_ledger.jsonl").exists()
+    assert _pair(tmp_path).returncode == 0
+    rc, fs, prog, _ = launch(tmp_path)
+    assert rc == 0 and "no harmful reservation yet" in prog
+
+
 def test_inputs_check_failure_is_fatal_before_any_run(tmp_path):
     rc, fs, prog, rd = launch(tmp_path, STUB_INPUTS_RC=1)
     assert rc == 1 and "items / B1 inputs missing" in fs["message"] and "stopping pod" in prog

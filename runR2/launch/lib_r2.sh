@@ -131,6 +131,11 @@ check_no_resume () {   # E1 (PLAN §3, strict no-resume), BEFORE the watchdog / 
                        # exposure ledger holding ANY harmful reservation, refuses the launch (exit 4); unreadable -> 1.
                        # Mirrors runr2.cli's check (numbers only; the ledger holds counts, never text).
   [ -e "$EXPOSURE.breach" ] && finish "FATAL: exposure ledger blocked ($EXPOSURE.breach)" 4
+  # N-i: start_watchdog creates the exposure ledger right after the budget ledger, so a budget ledger alone means
+  # the exposure ledger was deleted (it would look fresh and defeat E1)
+  if [ -e "$LEDGER" ] && [ ! -e "$EXPOSURE" ]; then
+    finish "FATAL: the budget ledger ($LEDGER) exists but the exposure ledger ($EXPOSURE) does not (deleted? N-i; Chase must re-sign)" 4
+  fi
   [ -e "$EXPOSURE" ] || { say "exposure ledger: none yet (no harmful reservation)"; return 0; }
   local n
   n=$(python3 -I - "$EXPOSURE" <<'PY'
@@ -170,6 +175,21 @@ check_gpu () {   # before the watchdog: every visible GPU must be that type, els
   say "GPU type ok: $(echo "$names" | head -1) (x$n)"
 }
 
+pair_exposure_ledger () {   # N-i: right after `budget.py begin`, create the exposure ledger (one note row) if missing,
+                            # so the two ledgers always exist together; check_no_resume / the pipeline refuse (4) if not
+  [ -e "$EXPOSURE" ] && return 0
+  python3 -I - "$EXPOSURE" <<'PY' || finish "FATAL: cannot create the exposure ledger ($EXPOSURE)" 1
+import json, os, sys, time
+rec = {"created_with_budget_ledger": True, "identity": "prereg-runR2", "stage": "launch", "t": round(time.time(), 3),
+       "type": "note"}
+with open(sys.argv[1], "x", encoding="utf-8") as f:
+    f.write(json.dumps(rec, sort_keys=True) + "\n")
+    f.flush()
+    os.fsync(f.fileno())
+PY
+  say "exposure ledger created beside the budget ledger (note row; N-i)"
+}
+
 start_watchdog () {   # the hard cap counts from the FIRST paid launch's pod start (all-attempt ledger on the volume)
   if [ -n "$DRY" ]; then START_TS=$(date +%s); DEADLINE=$((START_TS + HARDCAP_S)); say "DRYRUN: no watchdog"; return 0; fi
   local t remain spent0 ago brc
@@ -182,6 +202,7 @@ start_watchdog () {   # the hard cap counts from the FIRST paid launch's pod sta
     3) finish "FATAL: less than ${MIN_REMAIN}s left before the all-attempt hard deadline: the session cannot finish (R1)" 1 ;;
     *) finish "FATAL: the all-attempt spend ledger ($LEDGER) refused this launch; reconcile the spend first" 1 ;;
   esac
+  pair_exposure_ledger
   read -r START_TS DEADLINE remain spent0 <<< "$t"
   [ "${remain:-0}" -ge "$MIN_REMAIN" ] || finish "FATAL: the all-attempt hard deadline is too close (${remain:-0}s left, \$$spent0 spent)" 1
   ( sleep "$remain"; echo "$(date -u +%FT%TZ) HARD CAP ${HARDCAP_S}s (all attempts)" >> "$P"; touch "$RD/HARDCAP"

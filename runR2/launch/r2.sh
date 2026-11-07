@@ -24,7 +24,7 @@ check_inputs
 disk_ok
 download
 offline
-r2cli run --out "$RD/results" --model "$MODEL_DIR" --items "$ITEMS" --inputs "$INPUTS" --ledger "$EXPOSURE"
+r2cli run --out "$RD/results" --model "$MODEL_DIR" --items "$ITEMS" --inputs "$INPUTS" --ledger "$EXPOSURE" --budget-ledger "$LEDGER"
 RC=$?
 say "pipeline exit $RC ($(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("reason"))' "$RD/results/status.json" 2>/dev/null))"
 if [ -d "$RD/results/rows" ] || [ -f "$RD/results/status.json" ]; then

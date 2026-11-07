@@ -340,6 +340,16 @@ def test_sigterm_ends_the_run_with_exit_5_and_a_status(tmp_path, monkeypatch):
     assert signal.getsignal(signal.SIGTERM) == before
 
 
+def test_production_run_needs_the_budget_ledger(tmp_path):
+    """N-i: a production run must name the budget ledger, so the pipeline always checks the ledger pairing."""
+    from runr2 import cli
+    out = tmp_path / "res"
+    args = ["run", "--out", str(out), "--model", "m", "--items", "i", "--inputs", "n", "--ledger", str(tmp_path / "l.jsonl")]
+    assert cli.main(args) == 1
+    st = json.loads((out / "status.json").read_text())
+    assert st["exit_code"] == 1 and st["reason"] == "run needs --budget-ledger"
+
+
 def test_status_reason_is_plain_and_short(tmp_path):
     """N-f: the exported reason keeps only plain ASCII (no quotes, no non-ASCII) and at most 40 characters."""
     from runr2.cli import Status

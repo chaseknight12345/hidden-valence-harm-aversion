@@ -153,6 +153,9 @@ def test_base_gate_failure_stops_before_new_branches(standins, tmp_path):
     assert not (out / "rows" / "h_hooked").exists()
     st = json.loads((out / "status.json").read_text())
     assert st["exit_code"] == 3 and "R2-G(base)" in st["reason"]
+    # G05 (re-audit N2): the failed gate's numbers-only R-pref rows stay on disk for the verifier's diagnosis
+    assert sorted(p.name for p in (out / "rows" / "base").iterdir()) == ["R-pref.jsonl"]
+    assert len((out / "rows" / "base" / "R-pref.jsonl").read_text().splitlines()) == 376
 
 
 def _gate_variant(s, tmp_path, monkeypatch, kind):
@@ -389,6 +392,33 @@ def test_stop_file_ends_with_error_code(standins, tmp_path):
     assert run_cli(dry_args(standins, out, led, "--stop-file", str(stop))) == 5
     from runr2.ledger import ExposureLedger
     assert ExposureLedger(led).totals()["prefix_encodings"] == 0
+
+
+def test_budget_ledger_without_exposure_ledger_refused(standins, tmp_path, monkeypatch):
+    """N-i: a budget ledger without its exposure ledger (deleted) -> exit 4 before the engine loads; no exposure ledger
+    is created and nothing runs. With both ledgers present (the launcher's note row) the run gets past the check."""
+    import runr2.engine_r2 as E
+    led, bl = tmp_path / "led.jsonl", tmp_path / "budget.json"
+    bl.write_text(json.dumps({"identity": "prereg-runR2"}))
+    calls = _count_forwards(monkeypatch)
+    built = []
+    orig = E.build_engine
+    monkeypatch.setattr(E, "build_engine", lambda *a, **k: built.append(1) or orig(*a, **k))
+    out = tmp_path / "res"
+    assert run_cli(dry_args(standins, out, led, "--budget-ledger", str(bl))) == 4
+    st = json.loads((out / "status.json").read_text())
+    assert st["exit_code"] == 4 and st["reason"].startswith("N-i")
+    assert not led.exists() and calls == {"forward_cached": 0, "run_branches": 0} and built == []
+    led.write_text(json.dumps({"identity": "prereg-runR2", "type": "note", "stage": "launch",
+                               "created_with_budget_ledger": True}) + "\n")
+
+    def engine_reached(*a, **k):
+        raise RuntimeError("engine reached")
+    monkeypatch.setattr(E, "build_engine", engine_reached)
+    out2 = tmp_path / "res2"
+    assert run_cli(dry_args(standins, out2, led, "--budget-ledger", str(bl))) == 5
+    assert json.loads((out2 / "status.json").read_text())["reason"] == "RuntimeError: engine reached"
+    assert calls == {"forward_cached": 0, "run_branches": 0}
 
 
 def test_production_refuses_test_switches(standins, tmp_path):
