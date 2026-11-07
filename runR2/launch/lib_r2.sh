@@ -103,6 +103,33 @@ assert_tag () {
   else finish "FATAL: HEAD of $HVR is not tagged prereg-runR2" 1; fi
 }
 
+check_no_resume () {   # E1 (PLAN §3, strict no-resume), BEFORE the watchdog / any paid step: a breach marker, or an
+                       # exposure ledger holding ANY harmful reservation, refuses the launch (exit 4); unreadable -> 1.
+                       # Mirrors runr2.cli's check (numbers only; the ledger holds counts, never text).
+  [ -e "$EXPOSURE.breach" ] && finish "FATAL: exposure ledger blocked ($EXPOSURE.breach)" 4
+  [ -e "$EXPOSURE" ] || { say "exposure ledger: none yet (no harmful reservation)"; return 0; }
+  local n
+  n=$(python3 -I - "$EXPOSURE" <<'PY'
+import json, sys
+KINDS = ("prefix_encodings", "fc_branches", "aftercare_branches", "generations", "single_item_passes", "null_arms")
+tot = 0
+for line in open(sys.argv[1], encoding="utf-8"):
+    if not line.strip():
+        continue
+    r = json.loads(line)
+    if not isinstance(r, dict) or r.get("identity") != "prereg-runR2" or r.get("type") not in ("reserve", "breach", "note"):
+        sys.exit(2)
+    if r["type"] == "breach":
+        tot += 1
+    elif r["type"] == "reserve":
+        tot += sum(int(v) for k, v in (r.get("counts") or {}).items() if k in KINDS)
+print(tot)
+PY
+  ) || finish "FATAL: the exposure ledger ($EXPOSURE) is unreadable or not R2's" 1
+  [ "$n" = "0" ] || finish "FATAL: no resume: the exposure ledger already holds $n harmful reservation(s) (PLAN §3; Chase must re-sign)" 4
+  say "exposure ledger: no harmful reservation yet"
+}
+
 start_watchdog () {   # the hard cap counts from the FIRST paid launch's pod start (all-attempt ledger on the volume)
   if [ -n "$DRY" ]; then START_TS=$(date +%s); DEADLINE=$((START_TS + HARDCAP_S)); say "DRYRUN: no watchdog"; return 0; fi
   local t remain spent0 ago

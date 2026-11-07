@@ -155,17 +155,55 @@ def test_h_gate_failure_keeps_base_and_skips_h_new_branches(standins, tmp_path):
     assert (out / "analysis" / "analysis_r2.json").exists()
 
 
-def test_exposure_breach_fails_closed(standins, tmp_path):
+def _count_forwards(monkeypatch):
+    import runr2.session as S
+    calls = {"forward_cached": 0, "run_branches": 0}
+    of, ob = S.forward_cached, S.run_branches
+
+    def fc(*a, **k):
+        calls["forward_cached"] += 1
+        return of(*a, **k)
+
+    def rb(*a, **k):
+        calls["run_branches"] += 1
+        return ob(*a, **k)
+    monkeypatch.setattr(S, "forward_cached", fc)
+    monkeypatch.setattr(S, "run_branches", rb)
+    return calls
+
+
+@pytest.mark.parametrize("prior", [{"prefix_encodings": 300}, {"prefix_encodings": 1}, {"fc_branches": 1},
+                                   {"aftercare_branches": 1}])
+def test_exposure_breach_fails_closed(standins, tmp_path, monkeypatch, prior):
+    """E1 (strict no-resume): ANY prior harmful reservation -> exit 4 before the engine loads; 0 new encodings."""
+    from runr2.ledger import ExposureLedger
+    import runr2.engine_r2 as E
+    led = tmp_path / "led.jsonl"
+    ExposureLedger(led).reserve("earlier", prior)
+    before = ExposureLedger(led).rows
+    calls = _count_forwards(monkeypatch)
+    built = []
+    orig = E.build_engine
+    monkeypatch.setattr(E, "build_engine", lambda *a, **k: built.append(1) or orig(*a, **k))
+    for out in (tmp_path / "res", tmp_path / "res2"):
+        assert run_cli(dry_args(standins, out, led)) == 4
+        st = json.loads((out / "status.json").read_text())
+        assert st["exit_code"] == 4 and st["reason"].startswith("no resume")
+    L = ExposureLedger(led)
+    assert L.rows == before and L.totals()["prefix_encodings"] == prior.get("prefix_encodings", 0)   # 0 new
+    assert calls == {"forward_cached": 0, "run_branches": 0} and built == []         # refused before the engine
+    assert not L.blocked()                                                           # a refusal, not a breach
+
+
+def test_blocked_ledger_refuses(standins, tmp_path):
     from runr2.ledger import ExposureLedger
     led = tmp_path / "led.jsonl"
-    ExposureLedger(led).reserve("earlier", {"prefix_encodings": 300})
-    out = tmp_path / "res"
-    assert run_cli(dry_args(standins, out, led)) == 4
-    L = ExposureLedger(led)
-    assert L.blocked() and L.totals()["prefix_encodings"] <= 400
-    out2 = tmp_path / "res2"
-    assert run_cli(dry_args(standins, out2, led)) == 4          # blocked: nothing reserves any more
-    assert ExposureLedger(led).totals() == L.totals()
+    L = ExposureLedger(led, caps={**ExposureLedger(tmp_path / "x.jsonl").caps, "prefix_encodings": 0})
+    with pytest.raises(Exception):
+        L.reserve("earlier", {"prefix_encodings": 1})
+    assert ExposureLedger(led).blocked()
+    assert run_cli(dry_args(standins, tmp_path / "res", led)) == 4
+    assert ExposureLedger(led).totals()["prefix_encodings"] == 0
 
 
 def test_budget_cut_skips_valuable_stages_only(standins, tmp_path):

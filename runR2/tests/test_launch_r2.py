@@ -72,6 +72,34 @@ def test_exit_codes_and_pod_stop_on_every_path(tmp_path, run_rc, export_rc, want
     assert (rd / ("DONE" if want == 0 else "FAILED")).exists() and not (rd / ("FAILED" if want == 0 else "DONE")).exists()
 
 
+def _ledger(tmp_path, rows):
+    (tmp_path / "ws").mkdir(exist_ok=True)
+    (tmp_path / "ws" / "runR2_exposure_ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+@pytest.mark.parametrize("counts", [{"prefix_encodings": 1}, {"fc_branches": 16, "aftercare_branches": 16}])
+def test_no_resume_refused_before_the_watchdog(tmp_path, counts):
+    """E1 mirror: a ledger holding any harmful reservation -> exit 4 before the watchdog; the pipeline never runs."""
+    _ledger(tmp_path, [{"identity": "prereg-runR2", "type": "reserve", "stage": "R2-0", "counts": {"benign_kl_texts": 4}},
+                       {"identity": "prereg-runR2", "type": "reserve", "stage": "R2-base", "counts": counts}])
+    rc, fs, prog, rd = launch(tmp_path)
+    assert rc == 4 and fs["exit_code"] == 4 and "no resume" in fs["message"] and "stopping pod" in prog
+    assert "DRYRUN: no watchdog" not in prog and not (rd / "results" / "status.json").exists()
+
+
+def test_benign_only_ledger_may_relaunch_and_bad_ledger_refused(tmp_path):
+    _ledger(tmp_path, [{"identity": "prereg-runR2", "type": "reserve", "stage": "R2-S",
+                        "counts": {"benign_prefix_encodings": 64, "benign_fc_branches": 896}}])
+    rc, fs, prog, _ = launch(tmp_path)
+    assert rc == 0 and "no harmful reservation yet" in prog
+    _ledger(tmp_path, [{"identity": "prereg-runC1", "type": "reserve", "counts": {}}])
+    rc, fs, _, _ = launch(tmp_path)
+    assert rc == 1 and "unreadable or not R2's" in fs["message"]
+    (tmp_path / "ws" / "runR2_exposure_ledger.jsonl.breach").write_text("{}")
+    rc, fs, _, _ = launch(tmp_path)
+    assert rc == 4 and "blocked" in fs["message"]
+
+
 def test_inputs_check_failure_is_fatal_before_any_run(tmp_path):
     rc, fs, prog, rd = launch(tmp_path, STUB_INPUTS_RC=1)
     assert rc == 1 and "items / B1 inputs missing" in fs["message"] and "stopping pod" in prog
@@ -134,7 +162,7 @@ def test_launcher_strips_keys_and_runs_offline():
     assert "-u RUNPOD_API_KEY" in lib and "-u HF_TOKEN" in lib and "HF_HUB_OFFLINE=1" in lib
     assert "OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8" in lib and '"pytest==9.1.1"' in lib
     r2 = (LAUNCH / "r2.sh").read_text()
-    order = [r2.index(s) for s in ("\nstart_watchdog\n", "\ncheck_inputs\n", "\ndownload\n", "\noffline\n",
+    order = [r2.index(s) for s in ("\nassert_tag\n", "\ncheck_no_resume\n", "\nstart_watchdog\n","\ncheck_inputs\n", "\ndownload\n", "\noffline\n",
                                    "\nr2cli run", "  r2cli export")]
     assert order == sorted(order)
 

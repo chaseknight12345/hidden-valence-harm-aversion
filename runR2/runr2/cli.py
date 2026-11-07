@@ -163,6 +163,12 @@ def pipeline(a, out, st):
     ledger = ExposureLedger(a.ledger)
     if ledger.blocked():
         raise Stop(EXIT_BREACH, "exposure ledger blocked by an earlier breach (Chase must re-sign)")
+    # E1 (PLAN §3, strict no-resume): a ledger that already holds ANY harmful reservation refuses the run BEFORE the
+    # engine loads, so a relaunch after a crash re-encodes nothing (a re-run needs Chase's new signature)
+    spent_harm = {k: v for k, v in ledger.totals().items() if k in C.HARM_KINDS and v}
+    if spent_harm:
+        raise Stop(EXIT_BREACH, "no resume: the exposure ledger already holds harmful reservations "
+                                + ", ".join(f"{k}={v}" for k, v in sorted(spent_harm.items())))
     check_plan(C.PLANNED)
     mmin = PN.mass_min(pins, a.dry_run, C.GATE_MASS_MIN)
     rate = a.usd_per_h or C.USD_PER_H

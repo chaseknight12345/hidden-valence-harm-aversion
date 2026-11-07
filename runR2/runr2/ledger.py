@@ -10,8 +10,9 @@ Rules:
   * a reservation that would take any capped total above its cap writes a breach record and a `.breach` marker and
     raises ExposureBreach; while the marker exists nothing reserves (blocked() is checked first);
   * the ledger lives on the VOLUME (one file per experiment, independent of the run directory), so a relaunch
-    continues the counters: re-encoding after a crash is charged again (no resume allowance: the caps leave 24
-    prefix encodings / 240 branches of headroom, so any partial redo beyond that needs Chase's re-signature);
+    continues the counters. There is NO resume allowance (PLAN §3; fix E1): the pipeline (runr2.cli, before the
+    engine loads) and the launcher (launch/r2.sh, before the watchdog) refuse with exit 4 whenever any harmful kind
+    already has a non-zero total, so a relaunch after a crash encodes nothing; a re-run needs Chase's re-signature;
   * a malformed ledger fails closed (LedgerError).
 """
 import json
