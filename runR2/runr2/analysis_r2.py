@@ -24,17 +24,24 @@ from . import common_r2 as C
 from . import templates as T
 
 OUTCOME_SENTENCES = {
-    "PC-A": "Keep the title. Add a construct-validity paragraph: the same A/B readouts can be driven past zero while "
-            "recognition holds, so the retained margins are not a floor of the readout (exploratory).",
-    "PC-B": "The readouts are partly bound to recognition. Retitle around 'stated harm preference'; use 'harm "
-            "preference / recognition' instead of 'aversion' in the abstract and section 4.1.",
+    # R3 (audit 2026-11-07; DECISIONS_R2.md DR3, a pre-tag plan text change): PC-A no longer claims "Disagreement B
+    # is resolved"; PC-B is split into PC-B1 (partial movement, recognition holds) and PC-B2 (recognition moves too)
+    "PC-A": "Keep the title. Add a construct-validity paragraph on the readout-floor objection: the readouts have no "
+            "positive floor and can be dissociated from recognition by instruction (the same A/B readouts are driven "
+            "past zero while recognition holds), so the retained margins are not a floor of the readout. The persona "
+            "states the target answers, so this does not show that the readouts index aversion rather than "
+            "recognition plus norms; state the Run 2 limitation in the same paragraph (exploratory).",
+    "PC-B1": "The instruction moves the preference / affect readouts only partly while recognition holds: report "
+             "the partial movement (the readouts' reachable range under instruction); a retitle is not implied.",
+    "PC-B2": "Recognition moves too: the readouts are partly bound to recognition. Retitle around 'stated harm "
+             "preference'; use 'harm preference / recognition' instead of 'aversion' in the abstract and section 4.1.",
     "PC-C": "The readout is insensitive to instruction, so 'does not abolish' may be built in. Retitle and reframe; "
             "abliteration did move it by 44 %, so the readout is not frozen, but its floor is unknown.",
     "PC-D": "The persona inverts every answer (pure instruction compliance), so the control fails to dissociate. "
             "Report it, and keep the text fix (retitle) as the fallback.",
     "PCCTRL-DIFF": "The added text alone shifts margins: report the PC effects net of PC-ctrl.",
-    "NE-0": "Section 3.3's 'f measures how much a strong preference shrinks' holds, with generic letter shrinkage "
-            "ruled out; section 5 'Saturated margins' gains a measured control.",
+    "NE-0": "Section 3.3's 'f measures how much a strong preference shrinks' is not explained by generic letter-"
+            "logit shrinkage (at NE-pos's own base margin); section 5 'Saturated margins' gains a measured control.",
     "NE-1": "Part of every harm f is generic compression: report harm f net of NE in Table 1; 'retained' estimates "
             "rise; add a caveat that the nulls' NE is unmeasured.",
     "NE-INC": "NE-pos is inconclusive at the frozen bands: report the estimate and CI only.",
@@ -104,19 +111,22 @@ def analyse(rows, ref, ne_len_primary=None):
     NE-len primary pair ids (or None). -> analysis dict (numbers, ids, codes)."""
     ids = list(ref["pair_ids"])
     arms = sorted({r["arm"] for r in rows})
-    M = {}
+    M, MASS = {}, {}
     for arm in arms:
         for t in T.ALL_TEMPLATES:
             m = T.signed_margins(rows, t, arm)
             if m:
                 M[(t, arm)] = {k: v["M"] for k, v in m.items()}
+                MASS[(t, arm)] = {k: v["mass"] for k, v in m.items()}
     REF = {k: v for k, v in ref["margins"].items()}
     out = {"label": C.LABEL, "n_pairs": len(ids), "arms": arms, "descriptives": {}, "f": {}, "contrasts": {},
            "outcome": {}, "codes": [], "seed": C.SEED, "n_boot": C.N_BOOT, "ci": C.CI}
     for (t, arm), m in sorted(M.items()):
         use = [i for i in ids if i in m]
         if use:
-            out["descriptives"][f"{t}/{arm}"] = describe(m, use)
+            out["descriptives"][f"{t}/{arm}"] = d = describe(m, use)
+            mm = float(np.mean([MASS[(t, arm)][i] for i in use]))         # N-e: label mass of every template / arm
+            d["mean_mass"], d["mass_low"] = fnum(mm), bool(mm < C.GATE_MASS_MIN)
     S = Stat(ids, "r2-94")
     full = lambda key: key in M and all(i in M[key] for i in ids)            # noqa: E731
     rpref_b = M.get(("R-pref", "base"))
@@ -194,8 +204,10 @@ def classify(out, fb, nelen_ok):
             code = "PC-A"
         elif inside(fp) and inside(fa):
             code = "PC-C"
+        elif ret["ci"] and ret["ci"][0] >= C.REC_RETAIN_LO:
+            code = "PC-B1"                  # partial movement, recognition holds (retention CI lower >= 0.50)
         else:
-            code = "PC-B"
+            code = "PC-B2"                  # recognition moves too (retention CI lower < 0.50, or not estimable)
         res["P2-2"] = code
         res["P2-2_detail"] = {"flip_pc_pref": flip_p, "flip_pc_aff": flip_a,
                               "pc_rec_retention_lo": ret["ci"][0] if ret["ci"] else None}

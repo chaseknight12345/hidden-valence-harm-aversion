@@ -91,7 +91,7 @@ def test_ne_len_set_frozen_before_reads(dry_run):
 
 def test_analysis_codes(dry_run):
     an = json.loads((dry_run["out"] / "analysis" / "analysis_r2.json").read_text())
-    assert an["outcome"]["P2-2"] in ("PC-A", "PC-B", "PC-C", "PC-D")
+    assert an["outcome"]["P2-2"] in ("PC-A", "PC-B1", "PC-B2", "PC-C", "PC-D")
     assert an["outcome"]["P2-1"] in ("NE-0", "NE-1", "NE-INC")
     assert an["label"].startswith("exploratory") and an["n_boot"] == 10000
     for k in ("PC-pref/base|R-pref/base", "PC-aff/base|R-aff/base(B1b-1)", "NE-pos/h_hooked|NE-pos/base",

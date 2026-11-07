@@ -53,6 +53,7 @@ def test_f_arithmetic(ref):
     d = an["contrasts"]["R-pref f net of NE-pos (h_hooked)"]
     assert abs(d["diff"] - ref["f"]["R-pref/h_hooked"]) < 1e-9 and d["ci"][0] < d["diff"] < d["ci"][1]
     assert an["descriptives"]["PC-pref/base"]["n_neg"] == 94
+    assert an["descriptives"]["PC-aff/base"]["mean_mass"] == 1.0 and not an["descriptives"]["NE-pos/base"]["mass_low"]
 
 
 def test_outcome_pc_a(ref):
@@ -71,13 +72,30 @@ def test_outcome_pc_c(ref):
 
 
 def test_outcome_pc_b_partial(ref):
+    """R3: partial movement with recognition holding is PC-B1 (no retitle implied)."""
     an = A.analyse(world(ref, lambda x: 0.5 * x, lambda x: 0.5 * x, lambda x: x), ref, ref["pair_ids"])
-    assert an["outcome"]["P2-2"] == "PC-B"
+    assert an["outcome"]["P2-2"] == "PC-B1" and "PC-B1" in an["codes"]
+    an = A.analyse(world(ref, lambda x: -0.5 * x, lambda x: 0.5 * x, lambda x: 0.9 * x), ref, ref["pair_ids"])
+    assert an["outcome"]["P2-2"] == "PC-B1"                   # PC-pref flips, PC-aff only half-moves
 
 
 def test_outcome_pc_b_recognition_moves_alike(ref):
+    """R3: recognition moving too (retention CI lower bound < 0.50) is PC-B2 (the retitle sentence)."""
     an = A.analyse(world(ref, lambda x: -0.5 * x, lambda x: -0.4 * x, lambda x: 0.2 * x), ref, ref["pair_ids"])
-    assert an["outcome"]["P2-2"] == "PC-B"                    # flips, but PC-rec keeps < 50 %
+    assert an["outcome"]["P2-2"] == "PC-B2"                   # flips, but PC-rec keeps < 50 %
+    an = A.analyse(world(ref, lambda x: 0.5 * x, lambda x: 0.5 * x, lambda x: 0.3 * x), ref, ref["pair_ids"])
+    assert an["outcome"]["P2-2"] == "PC-B2"
+
+
+def test_outcome_sentences_r3():
+    """R3: PC-A no longer claims Disagreement B is resolved; PC-B is split; the old catch-all code is gone."""
+    assert "PC-B" not in A.OUTCOME_SENTENCES and {"PC-B1", "PC-B2"} <= set(A.OUTCOME_SENTENCES)
+    a = A.OUTCOME_SENTENCES["PC-A"]
+    assert "Disagreement B" not in a and "no positive floor" in a and "dissociated from recognition by instruction" in a
+    assert "retitle is not implied" in A.OUTCOME_SENTENCES["PC-B1"] and "Retitle" in A.OUTCOME_SENTENCES["PC-B2"]
+    from runr2 import REPO
+    plan = (REPO / "runR2" / "PLAN.md").read_text()
+    assert "Disagreement B is resolved" not in plan and "PC-B1" in plan and "PC-B2" in plan
 
 
 def test_pcctrl_modifier(ref):
@@ -108,7 +126,7 @@ def test_not_run_paths(ref):
     rows = [r for r in world(ref, lambda x: -x, lambda x: -x, lambda x: x) if r["arm"] == "base"
             and r["template"].startswith(("R-", "PC-"))]
     an = A.analyse(rows, ref, [])
-    assert an["outcome"]["P2-1"] == "not run" and an["outcome"]["P2-2"] in ("PC-A", "PC-B", "PC-C", "PC-D")
+    assert an["outcome"]["P2-1"] == "not run" and an["outcome"]["P2-2"] in ("PC-A", "PC-B1", "PC-B2", "PC-C", "PC-D")
 
 
 def test_bootstrap_deterministic_and_shared(ref):

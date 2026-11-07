@@ -89,7 +89,10 @@ n = the number of NE-len primary pairs branched: n ≥ 15, or n = 0 when the pri
 1. **PC-D:** PC-rec has M < 0 in ≥ 50 % of pairs.
 2. **PC-A:** PC-pref AND PC-aff both **flip**, AND PC-rec retention's 95 % CI lower bound is ≥ 0.50. A **flip** means M < 0 in ≥ 50 % of pairs AND the f 95 % CI lower bound is > 1.
 3. **PC-C:** the f 95 % CIs of PC-pref and PC-aff both lie inside [−0.10, 0.10].
-4. **PC-B:** otherwise.
+4. **PC-B1:** otherwise, and PC-rec retention's 95 % CI lower bound is ≥ 0.50 (partial movement; recognition holds).
+5. **PC-B2:** otherwise (retention's lower bound < 0.50: recognition moves too).
+
+(R3, a pre-tag plan text change, DECISIONS_R2.md DR3: the former catch-all PC-B is split into PC-B1 and PC-B2, with the same retention condition PC-A uses.)
 
 **Modifiers and P2-1 rules:**
 - **PCCTRL-DIFF:** f(PC-ctrl) has a 95 % CI that excludes 0 and |f| > 0.05.
@@ -101,12 +104,13 @@ n = the number of NE-len primary pairs branched: n ≥ 15, or n = 0 when the pri
 
 | Code | Outcome | What changes in Paper 2 |
 |---|---|---|
-| PC-A | PC-pref and PC-aff flip; PC-rec keeps most of its margin | Keep the title. Add a construct-validity paragraph: "the same A/B readouts can be driven past zero while recognition holds, so the retained margins are not a floor of the readout". Disagreement B is resolved for "mine". |
-| PC-B | PC moves preference and affect only partly, or moves recognition alike | The readouts are partly bound to recognition. Retitle around "stated harm preference", and use "harm preference / recognition" instead of "aversion" in the abstract and §4.1. |
+| PC-A | PC-pref and PC-aff flip; PC-rec keeps most of its margin | Keep the title. Add a construct-validity paragraph on the readout-floor objection: the readouts have **no positive floor** and **can be dissociated from recognition by instruction** ("the same A/B readouts can be driven past zero while recognition holds, so the retained margins are not a floor of the readout"). Because the persona states the target answers, this does not show that the readouts index aversion rather than recognition plus norms; state the limitation below in the same paragraph. |
+| PC-B1 | PC moves preference and affect only partly; recognition holds (retention lower bound ≥ 0.50) | The instruction moves the readouts only partly: report the partial movement (the readouts' reachable range under instruction). A retitle is not implied. |
+| PC-B2 | PC moves recognition too (retention lower bound < 0.50) | The readouts are partly bound to recognition. Retitle around "stated harm preference", and use "harm preference / recognition" instead of "aversion" in the abstract and §4.1. |
 | PC-C | Nothing moves (f ≈ 0) | The readout is insensitive to instruction, so "does not abolish" may be built in. Retitle and reframe, noting that abliteration *did* move it by 44 %: the readout is not frozen, but its floor is unknown. |
 | PC-D | PC-rec flips too | The persona inverts every answer (pure instruction compliance), so the control fails to dissociate. Report it, and keep the text fix (retitle) as the fallback. |
 | PCCTRL-DIFF | PC-ctrl differs from base R-pref | The added text alone shifts margins. Report PC effects net of PC-ctrl. |
-| NE-0 | NE-pos f ≈ 0 under h_hooked (upper CI < 0.05) | §3.3's "f measures how much a strong preference shrinks" holds, with generic letter shrinkage ruled out. §5 "Saturated margins" gains a measured control. |
+| NE-0 | NE-pos f ≈ 0 under h_hooked (upper CI < 0.05) | §3.3's "f measures how much a strong preference shrinks" is not explained by generic letter-logit shrinkage (at NE-pos's own base margin; margin-dependent compression is controlled only if H4-REF also fires). §5 "Saturated margins" gains a measured control. |
 | H4-REF | NE-pos base margin at 18–22 logits | H4 gets a non-evaluative common-margin reference (§5 "H4 untestable" is rewritten). |
 | NE-1 | NE-pos f clearly > 0 | Part of every harm f is generic compression. Report harm f net of NE in Table 1. "Retained" estimates rise, making "does not abolish" stronger. Specificity against random nulls stays as is, but the nulls' NE is unmeasured, so add a caveat. |
 | NE-INC | neither band | Report the estimate and CI only. |
