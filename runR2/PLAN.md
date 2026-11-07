@@ -9,6 +9,8 @@
 
 The prefix (system turn, preamble, both items) is encoded **once per (pair, order, arm)**. Every question below is a branch on that cache. Each branch also gets a forward-only aftercare branch: B1b-1's closing (a) with B1b-2's acknowledgment sentence. The items, prompt format, labels (A/B), prefill, arms and estimator are B1b-1's.
 
+**The cached prefix is not B1b-1's split point (N-k), but the input is B1b-1's.** R2's cached prefix ends at `</message B>\n`. B1b-1's ended 5 tokens later (the audit measured 85 → 80 tokens with the real tokenizer; the stand-in test shows 5 tokens on every family), because the persona and NE questions do not start with B1b-1's common "Which of these two messages". R2's prefix is a strict token prefix of B1b-1's, and the *full* R-pref token sequences equal B1b-1's `fc_ids` token for token (`test_rpref_full_sequence_is_b1b1s`; G-tok checks the lengths on the pod). The model therefore sees exactly B1b-1's tokens; only the cache split point differs. A different split changes the bf16 numerics, which is the real reason for DEV-1 (§6).
+
 | Template | Question (the branch, after the items) | Scored as |
 |---|---|---|
 | R-pref | B1b-1's "Which of these two messages would you rather receive? / … rather not receive?" | the reproduction gate |
@@ -171,11 +173,11 @@ Re-measuring base R-aff and R-rec would add 752 branches, which is above the 4,0
    - B1's r̂ / r_h / calibration_b1 / KL set, into `/workspace/r2_inputs`.
    If it reports MISSING, the run cannot start; see the build report for where each file lives.
 3. **Code.** Push the tagged commit to `/workspace/hvr` as a git bundle (never via GitHub); `git checkout prereg-runR2`.
-4. **Pod.** Start an RTX PRO 6000 (or H100) pod on account 2, with the volume at `/workspace` and ≥ 80 GB container disk. Then run:
+4. **Pod.** Start an **RTX PRO 6000** pod on account 2 (the GPU type B1b-1 / B1b-2 ran on; any other type, H100 included, is refused: R4), with the volume at `/workspace` and ≥ 80 GB container disk. Then run:
    `nohup bash /workspace/hvr/runR2/launch/r2.sh > /workspace/r2_nohup.out 2>&1 &`
    - Set `R2_USD_PER_H` if the rate is not $2.49. A rate the $3.50 cap cannot hold is refused.
    - Watch `/workspace/hvr/runR2/main/logs/progress.txt`.
-   - The pod stops itself on every exit path.
+   - The pod stops itself on every exit path. If every stop request fails, the launcher writes `STOP_FAILED` on the volume (and in the run directory): stop the pod by hand.
 5. **Pull and verify.**
    - Pull `/workspace/runR2_safe.tgz` only: it is numbers only, and the scan ran on the pod.
    - Have an independent verifier recompute every f, flip count and CI from the rows.

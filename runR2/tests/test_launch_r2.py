@@ -29,6 +29,8 @@ if a[:2] == ["-m", "runr2.cli"]:
         out = a[a.index("--out") + 1]
         os.makedirs(out, exist_ok=True)
         json.dump({"exit_code": int(os.environ.get("STUB_RUN_RC", "0")), "reason": "stub"}, open(out + "/status.json", "w"))
+        if os.environ.get("STUB_HARDCAP"):
+            open(os.path.join(os.path.dirname(out), "HARDCAP"), "w").close()
         time.sleep(float(os.environ.get("STUB_SLEEP", "0")))
         sys.exit(int(os.environ.get("STUB_RUN_RC", "0")))
     if cmd == "export":
@@ -144,6 +146,74 @@ def test_hardcap_matches_python(tmp_path, rate):
     hc = int(out.strip().splitlines()[-1].split("=")[1])
     assert hc == hardcap_seconds(float(rate)) and float(rate) * (hc + 300) / 3600 <= 3.50
     assert hardcap_seconds(2.49) == 4760
+
+
+def test_min_remaining_matches_python_and_is_passed(tmp_path):
+    """R1: the relaunch minimum (MIN_REMAIN) equals common_r2.MIN_REMAIN_S and reaches budget.py begin."""
+    from runr2.common_r2 import MIN_REMAIN_S
+    e = env_for(tmp_path)
+    out = subprocess.run(["bash", "-c", f'RUN=t; source "{LAUNCH}/lib_r2.sh"; echo "MR=$MIN_REMAIN"'], env=e,
+                         capture_output=True, text=True).stdout
+    assert int(out.strip().splitlines()[-1].split("=")[1]) == MIN_REMAIN_S
+    lib = (LAUNCH / "lib_r2.sh").read_text()
+    assert '--min-remaining "$MIN_REMAIN"' in lib and '3) finish "FATAL: less than ${MIN_REMAIN}s left' in lib
+
+
+@pytest.mark.parametrize("name,ok", [("NVIDIA RTX PRO 6000 Blackwell Server Edition", True),
+                                     ("NVIDIA RTX PRO 6000 Blackwell Workstation Edition", True),
+                                     ("NVIDIA H100 80GB HBM3", False), ("NVIDIA A100-SXM4-80GB", False),
+                                     ("NVIDIA RTX 6000 Ada Generation", False), ("", False)])
+def test_gpu_type_pinned_to_b1b(tmp_path, name, ok):
+    """R4: the launcher accepts only B1b-1 / B1b-2's GPU type, as runr2.common_r2.gpu_ok does."""
+    from runr2.common_r2 import gpu_ok
+    e = env_for(tmp_path)
+    r = subprocess.run(["bash", "-c", f'RUN=t; source "{LAUNCH}/lib_r2.sh"; gpu_ok "$1" && echo YES || echo NO', "x",
+                        name], env=e, capture_output=True, text=True)
+    assert r.stdout.strip().splitlines()[-1] == ("YES" if ok else "NO") and gpu_ok(name) is ok
+    lib = (LAUNCH / "lib_r2.sh").read_text()
+    assert "is not an NVIDIA RTX PRO 6000 Blackwell, the type B1b-1 / B1b-2 ran on" in lib
+
+
+@pytest.mark.parametrize("run_rc,want", [(143, 5), (0, 5), (1, 5), (4, 4)])
+def test_hardcap_exits_5(tmp_path, run_rc, want):
+    """N-a: after the watchdog fired (HARDCAP), the launcher ends with the documented 5 (a SIGTERMed pipeline would
+    exit 143), except an exposure breach, which keeps its 4."""
+    rc, fs, prog, rd = launch(tmp_path, STUB_RUN_RC=run_rc, STUB_HARDCAP=1)
+    assert rc == want and fs["exit_code"] == want and "stopping pod" in prog
+
+
+def _stop_env(tmp_path, curl_codes):
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    (fake / "codes").write_text("\n".join(curl_codes) + "\n")
+    (fake / "curl").write_text("#!/bin/bash\nn=$(cat \"$(dirname \"$0\")/n\" 2>/dev/null || echo 0); n=$((n+1)); "
+                               "echo $n > \"$(dirname \"$0\")/n\"; sed -n \"${n}p\" \"$(dirname \"$0\")/codes\"\n")
+    (fake / "runpodctl").write_text("#!/bin/bash\necho rpc >> \"$(dirname \"$0\")/rpc\"; exit 1\n")
+    (fake / "sleep").write_text("#!/bin/bash\nexit 0\n")
+    for f in ("curl", "runpodctl", "sleep"):
+        (fake / f).chmod(0o755)
+    return fake
+
+
+@pytest.mark.parametrize("codes,ok", [(["500", "502", "200"], True), (["500"] * 5, False)])
+def test_pod_stop_retries_then_falls_back_then_marks(tmp_path, codes, ok):
+    """N-j: the REST stop is retried with backoff (5 attempts); then runpodctl; then a loud STOP_FAILED marker."""
+    fake = _stop_env(tmp_path, codes)
+    e = env_for(tmp_path)
+    e["PATH"] = f"{fake}:{e['PATH']}"
+    script = (f'RUN=t; source "{LAUNCH}/lib_r2.sh"; DRY=""; RUNPOD_POD_ID=podx; RUNPOD_API_KEY=k; '
+              'STOP_BACKOFF="1 1 1 1"; stop_pod; echo "RC=$?"')
+    r = subprocess.run(["bash", "-c", script], env=e, capture_output=True, text=True, timeout=60)
+    assert r.stdout.strip().splitlines()[-1] == ("RC=0" if ok else "RC=1")
+    import re
+    n_rest = len(re.findall(r"stop request \d: HTTP", r.stdout))
+    marker = tmp_path / "ws" / "STOP_FAILED"
+    if ok:
+        assert n_rest == 3 and not marker.exists() and not (fake / "rpc").exists()
+    else:
+        assert n_rest == 5 and (fake / "rpc").read_text().count("rpc") == 2          # the runpodctl fallback, twice
+        assert marker.exists() and (tmp_path / "rd" / "STOP_FAILED").exists() and "POD STOP FAILED" in r.stdout
+    assert "Bearer k" not in r.stdout                                                 # the key is never printed
 
 
 def test_signal_stops_the_pod(tmp_path):

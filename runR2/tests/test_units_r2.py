@@ -278,3 +278,45 @@ def test_hardcap_arithmetic():
         cap = C.hardcap_seconds(rate)
         assert rate * (cap + C.GRACE_S) / 3600 <= C.CAP_USD + 1e-9
     assert C.hardcap_seconds(2.49) == 4760
+
+
+def test_gpu_type_pin():
+    """R4: DEV-1's floor was measured on B1b's GPU type; production refuses any other (before the engine loads)."""
+    assert C.gpu_ok("NVIDIA RTX PRO 6000 Blackwell Server Edition")
+    for bad in ("NVIDIA H100 80GB HBM3", "NVIDIA H100 PCIe", "NVIDIA A100-SXM4-80GB", None, ""):
+        assert not C.gpu_ok(bad)
+    src = (REPO / "runR2" / "runr2" / "cli.py").read_text()
+    i, j = src.index("if not C.gpu_ok(gpu):"), src.index("eng = E.build_engine(")
+    assert i < j and "if not a.dry_run:" in src[i - 300:i]
+
+
+def test_sigterm_ends_the_run_with_exit_5_and_a_status(tmp_path, monkeypatch):
+    """N-a: a SIGTERM (the watchdog's pkill) ends cmd_run through its handlers: exit 5 and a final status.json reason;
+    the previous SIGTERM handler is restored afterwards."""
+    import os
+    import signal
+    import time
+    from runr2 import cli
+
+    def pipeline(a, out, st):
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(5)
+        raise AssertionError("not interrupted")
+    monkeypatch.setattr(cli, "pipeline", pipeline)
+    before = signal.getsignal(signal.SIGTERM)
+    out = tmp_path / "res"
+    args = ["run", "--dry-run", "--out", str(out), "--model", "m", "--items", "i", "--inputs", "n",
+            "--ledger", str(tmp_path / "l.jsonl")]
+    assert cli.main(args) == 5
+    st = json.loads((out / "status.json").read_text())
+    assert st["exit_code"] == 5 and st["reason"].startswith("SIGTERM")
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_status_reason_is_plain_and_short(tmp_path):
+    """N-f: the exported reason keeps only plain ASCII (no quotes, no non-ASCII) and at most 40 characters."""
+    from runr2.cli import Status
+    Status(tmp_path).finish(5, 'RuntimeError: "quoted" text é中 with a long tail that goes on and on')
+    r = json.loads((tmp_path / "status.json").read_text())["reason"]
+    assert len(r) <= 40 and '"' not in r and "'" not in r and all(ord(c) < 128 for c in r)
+    assert (tmp_path / "status_reason.txt").exists()

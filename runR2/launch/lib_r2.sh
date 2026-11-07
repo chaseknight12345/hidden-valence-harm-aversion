@@ -50,18 +50,41 @@ export OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8
 
 say () { echo "$(date -u +%FT%TZ) [launch:runR2_$RUN] $*" | tee -a "$P"; }
 
+STOP_BACKOFF="15 30 60 120"   # N-j: seconds between the REST stop attempts (5 attempts in all)
+
+stop_failed () {   # N-j: the loud last resort, visible on the next attach of the volume
+  local why=$1 f
+  for f in "$WS/STOP_FAILED" "$RD/STOP_FAILED"; do
+    echo "$(date -u +%FT%TZ) pod ${RUNPOD_POD_ID:-?} NOT STOPPED: $why. Stop it by hand (it bills until stopped)." >> "$f" 2>/dev/null
+  done
+  say "!!!!! POD STOP FAILED ($why): marker $WS/STOP_FAILED written; STOP THE POD BY HAND !!!!!"
+}
+
 stop_pod () {   # needs only RUNPOD_POD_ID and RUNPOD_API_KEY (works before any ledger or result exists)
+                # N-j: the REST stop, retried with backoff; then runpodctl if installed; then the STOP_FAILED marker
   say "stopping pod ${RUNPOD_POD_ID:-?}"
   [ -n "$DRY" ] && { say "DRYRUN: no pod stop"; return 0; }
   if [ -z "${RUNPOD_POD_ID:-}" ] || [ -z "${RUNPOD_API_KEY:-}" ]; then
-    say "CANNOT request a pod stop: RUNPOD_POD_ID / RUNPOD_API_KEY missing (stop the pod by hand)"; return 1
+    say "CANNOT request a pod stop: RUNPOD_POD_ID / RUNPOD_API_KEY missing (stop the pod by hand)"
+    stop_failed "RUNPOD_POD_ID / RUNPOD_API_KEY missing"; return 1
   fi
-  local a code
-  for a in 1 2 3 4 5; do
+  local a=0 code wait
+  for wait in $STOP_BACKOFF 0; do
+    a=$((a + 1))
     code=$(curl -s -m 30 -o /dev/null -w "%{http_code}" -X POST "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID/stop" \
            -H "Authorization: Bearer $RUNPOD_API_KEY")
-    say "stop request $a: HTTP $code"; [ "$code" = "200" ] && return 0; sleep 30
+    say "stop request $a: HTTP $code"; [ "$code" = "200" ] && return 0
+    [ "$wait" -gt 0 ] && sleep "$wait"
   done
+  if command -v runpodctl >/dev/null 2>&1; then
+    for a in 1 2; do
+      if runpodctl stop pod "$RUNPOD_POD_ID" >/dev/null 2>&1; then say "runpodctl stop: ok"; return 0; fi
+      say "runpodctl stop $a: failed"; sleep 10
+    done
+  else
+    say "runpodctl not installed: no fallback stop"
+  fi
+  stop_failed "every stop request failed"
   return 1
 }
 
@@ -69,7 +92,7 @@ finish () {   # finish <message> <exit code>: EVERY end of a launch (FATAL refus
               # DONE only on 0 (FAILED otherwise), the pod stop requested in every case, the exit code kept
   local msg=$1 rc=${2:-1}
   trap - EXIT INT TERM
-  [ -e "$RD/HARDCAP" ] && [ "$rc" = "0" ] && rc=5
+  [ -e "$RD/HARDCAP" ] && [ "$rc" != "4" ] && rc=5   # N-a: the hard cap ends with 5 (a SIGTERMed pipeline exits 143)
   say "FINISH: $msg (exit $rc)"
   python3 -I -c 'import json,sys; json.dump({"message": sys.argv[2], "exit_code": int(sys.argv[3])}, open(sys.argv[1], "w"))' \
       "$RD/final_status.json" "$msg" "$rc" 2>/dev/null || say "final_status.json not written"

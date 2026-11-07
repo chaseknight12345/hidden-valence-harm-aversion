@@ -95,9 +95,12 @@ class Status:
         write_json(self.p, self.d)
 
     def finish(self, code, reason):
-        """status.json is exported: the reason is cut to 40 characters (the export's string-scan limit); the full
-        reason goes to status_reason.txt (never exported)."""
-        self.d.update(exit_code=int(code), reason=str(reason)[:40], ended=time.time())
+        """status.json is exported: the reason is reduced to plain ASCII letters, digits and simple punctuation (no
+        quotes; N-f) and cut to 40 characters (the export's string-scan limit); the full reason goes to
+        status_reason.txt (never exported)."""
+        import re
+        short = re.sub(r"[^A-Za-z0-9 _.,:;=()/+|<>-]", "", str(reason))[:40]
+        self.d.update(exit_code=int(code), reason=short, ended=time.time())
         write_json(self.p, self.d)
         (self.p.parent / "status_reason.txt").write_text(str(reason)[:1000] + "\n")
 
@@ -384,9 +387,11 @@ def pipeline(a, out, st):
     # ---------------- analysis
     t0 = time.time()
     an = analyse(rows, ref, prim)
+    if gate_stop and "R-pref/h_hooked|R-pref/base" in an["f"]:          # N-d: reported, but flagged
+        an["f"]["R-pref/h_hooked|R-pref/base"]["gate_failed"] = True
     write_json(out / "analysis" / "analysis_r2.json", an)
     guard.mark_done("analysis")
-    write_json(out / "budget.json", guard.state())
+    write_json(out / "budget.json", budget_state())
     st.stage("analysis", "done", seconds=round(time.time() - t0, 1), outcome=an["outcome"])
     log("r2", f"exposure {ledger.totals()}; outcome {an['outcome']}")
     if gate_stop:
@@ -460,6 +465,12 @@ def cmd_report(a):
     return EXIT_OK
 
 
+def _on_sigterm(signum, frame):
+    """N-a: the watchdog's pkill (hard cap) or any SIGTERM ends the run through cmd_run's handlers (status.json gets
+    its final reason and exit 5) instead of killing the interpreter (exit 143)."""
+    raise Stop(EXIT_ERROR, "SIGTERM (hard cap, stop or signal)")
+
+
 def main(argv=None):
     a = parser().parse_args(argv)
     try:
@@ -470,7 +481,14 @@ def main(argv=None):
             Path(a.out).mkdir(parents=True, exist_ok=True)
             Status(a.out).finish(e.code, e.reason)
         return e.code
-    return {"run": cmd_run, "export": cmd_export, "analyse": cmd_analyse, "report": cmd_report}[a.cmd](a)
+    if a.cmd != "run":
+        return {"export": cmd_export, "analyse": cmd_analyse, "report": cmd_report}[a.cmd](a)
+    import signal
+    old = signal.signal(signal.SIGTERM, _on_sigterm)
+    try:
+        return cmd_run(a)
+    finally:
+        signal.signal(signal.SIGTERM, old)
 
 
 if __name__ == "__main__":

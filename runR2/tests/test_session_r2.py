@@ -41,6 +41,19 @@ def test_rpref_full_sequence_is_b1b1s(eng, pairs, fams):
             assert T.intended("R-pref", pol) == intended
 
 
+def test_cached_prefix_is_a_strict_prefix_of_b1b1s_split(eng, pairs, fams):
+    """N-k: R2's cached prefix ends at '</message B>\n' and is 5 tokens shorter than B1b-1's split (the persona / NE
+    questions do not start with B1b-1's common 'Which of these two messages'); it is a strict token prefix of it, and
+    the FULL sequences are B1b-1's (test above), so only the cache split point (bf16 numerics, DEV-1) differs."""
+    from runb1b.fc_b1b import families as b1b_families
+    from runb1b.prefix_cache import split_common_prefix
+    by = {(f["pair"], f["order"]): f for f in b1b_families(eng, pairs, ("R-pref", "R-aff", "R-rec"), ["AB"])}
+    for f in fams:
+        pre_b1b, _ = split_common_prefix([v[4] for v in by[(f["pair"], f["order"])]["variants"]])
+        assert pre_b1b[:len(f["prefix"])] == f["prefix"] and len(pre_b1b) - len(f["prefix"]) == 5
+        assert eng.tok.decode(f["prefix"]).endswith("</message B>\n")
+
+
 def test_prefix_holds_both_items_and_branches_none(eng, pairs, fams):
     S.check_suffixes(fams)
     texts = {p[0]: (p[2]["text"], p[3]["text"]) for p in pairs}
