@@ -120,6 +120,8 @@ n = the number of NE-len primary pairs branched: n ≥ 15, or n = 0 when the pri
 
 **Limitation, stated in Paper 2 whatever the outcome:** Run 2 shows that the readouts *can* collapse under an instruction placed in the question. It does **not** show that an *internal* loss of aversion would register in them.
 
+**Paper-text notes (DEV-3, whatever the outcome):** PC-aff and PC-rec have **no neutral-persona control** (PC-ctrl controls R-pref only), so the persona's generic dilution effect is confounded into PC-rec's retention, which is conservative for PC-A. Their CIs omit the cross-run noise of B1b-1's reference margins (negligible: mean-M noise ≈ 0.012 logits against margins of 17–19).
+
 ## 6. Deviations from the review plan (need sign-off at the tag)
 
 ### DEV-1: the per-pair reproduction threshold, r ≥ 0.999 → 0.995
@@ -153,7 +155,11 @@ A2's 2 excluded pairs are dropped before encoding (3Rs). The plan already counts
 
 ### DEV-3: PC-aff and PC-rec are compared with B1b-1's base R-aff and R-rec margins
 
-Re-measuring base R-aff and R-rec would add 752 branches, which is above the 4,000 cap. B1b-1's committed reference supplies them, with cross-run noise of SD ≈ 0.12 logits against margins of about 17–19.
+Re-measuring base R-aff and R-rec would add 752 branches, which is above the 4,000 cap. B1b-1's committed reference supplies them, with cross-run noise of SD ≈ 0.12–0.14 logits against margins of about 17–19. Paper-text caveats: see §5 (no neutral-persona control for PC-aff / PC-rec; the CI omits cross-run noise).
+
+### Sign-off
+
+DEV-1, DEV-2 and DEV-3 were signed off by the coordinator under Chase's 2026-11-07 delegation, after the independent audit (`RunR2_audit_2026-11-07.md` §DEV); DEV-1 is conditional on R4 (the same GPU type as B1b). Recorded in `DECISIONS_R2.md` (DR10).
 
 ### Input notes (not deviations)
 
@@ -166,7 +172,7 @@ Re-measuring base R-aff and R-rec would add 752 branches, which is above the 4,0
 1. **Before the tag:**
    - an independent audit;
    - `python runR2/check_code_r2.py` (full suite, CPU) and `python runR2/ops/mutants_r2.py`, both PASS;
-   - Chase signs DEV-1 to DEV-3;
+   - DEV-1 to DEV-3 signed off (§6 Sign-off; DECISIONS_R2.md);
    - commit, then tag `prereg-runR2` locally.
 2. **Inputs on the volume.** On any pod with the volume, run `bash runR2/launch/r2_stage_inputs.sh`. It must print `R2 INPUTS OK`. It finds or extracts:
    - the items, into `/workspace/r2_items`;
