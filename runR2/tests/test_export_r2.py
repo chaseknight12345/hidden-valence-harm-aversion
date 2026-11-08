@@ -210,3 +210,18 @@ def test_long_string_in_a_row_value_refused(tmp_path):
     src, items = tree(tmp_path, rows=(dict(ROW, category="a long free text value with spaces that no number has"),))
     rep = X.build(src, tmp_path / "o.tgz", items)
     assert not rep["ok"] and rep["string_violations"] == 1
+
+
+def test_production_run_info_items_record_passes_the_string_scan():
+    """DR15: a production-shaped run_info.json (items record from the real pins_r2.json, not the dry-run stand-in
+    string) must pass export_r2's string scan; the raw pins items section (with its `_source` note) must not."""
+    from pathlib import Path
+    from runr2 import cli, export_r2, pins as PN
+    pins = json.loads(Path(PN.PINS_FILE).read_text())
+    rec = cli.items_record(pins)
+    assert rec and not any(k.startswith("_") for k in rec)
+    assert {k: v for k, v in pins["items"].items() if not k.startswith("_")} == rec
+    run_info = {"label": "x", "identity": "prereg-runR2", "dry_run": False, "items_sha256": rec}
+    assert export_r2.string_violations(run_info) == 0
+    assert export_r2.string_violations({"items_sha256": dict(pins["items"])}) > 0
+

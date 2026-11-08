@@ -146,3 +146,17 @@ test for each finding and the mutant table, is `RunR2_fixes_2026-11-07.md`. All 
   launched commit keeps the tag `prereg-runR2-attempt1` (b9e7612). Attempt-1 logs: /workspace/runR2_attempt1_main.
   Open (Chase): the all-attempt hard-cap clock counts wall-clock time since the first start, including time with no
   R2 pod running, so the relaunch window under the frozen rule closed at about 03:06Z; see the ruling requested.
+- **DR15 Export metadata fix; Chase's hard-cap ruling (option A).** (1) The relaunch delta sweep found that a
+  production `run_info.json` copied the whole pins `items` section, including its 80-character `_source` note, so
+  export_r2's string scan (<= 40 characters with whitespace) would refuse the safe export of every production run
+  (dry runs write a stand-in string, so no off-pod test could see it). `cli.items_record()` now keeps only the pinned
+  item hashes (no `_`-prefixed notes); `test_export_r2.py::test_production_run_info_items_record_passes_the_string_scan`
+  builds the record from the real pins_r2.json and runs the scan. Export metadata only: no gate, rule, pin, stimulus,
+  measurement or analysis changed. (2) Hard cap (Chase, 2026-11-08 UTC, option A, given in chat): the all-attempt
+  clock counts only time an R2 pod was billing, against the unchanged $3.50 ceiling (4,760 s at $2.49/h). Billed so
+  far, rounded up: attempt 1's pod 120 s (02:17:01Z to its stop just after 02:18:13Z) + the diagnostic pod
+  myxccr7sg4pm4f 800 s (02:37:02Z to 02:50:10Z) = 920 s (about $0.64). Applied once, on the relaunch pod,
+  immediately before `r2.sh`: budget ledger `first_start := now - (PID 1 age) - 920`, `last_seen := now`; the
+  original ledger is kept at /workspace/runR2_attempt1_budget_ledger.copy.json and the exposure ledger is untouched.
+  Total R2 spend still cannot exceed $3.50. Tags: `prereg-runR2-attempt1` marks b9e7612 (the attempt-1 launch);
+  `prereg-runR2` moves to the commit carrying this record.

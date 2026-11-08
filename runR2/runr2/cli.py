@@ -50,6 +50,12 @@ def on_pod_or_gpu():
     return why
 
 
+def items_record(pins):
+    """DR15: the run_info.json items record: the pinned item hashes only. The pins' `_`-prefixed notes (e.g. the
+    80-character `_source`) are prose with whitespace, which export_r2's string scan (<= 40 chars) refuses."""
+    return {k: v for k, v in pins["items"].items() if not str(k).startswith("_")}
+
+
 def write_json(p, d):
     p = Path(p)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -239,7 +245,7 @@ def pipeline(a, out, st):
         "gpu": torch.cuda.get_device_name(0).replace(" ", "_")[:40] if torch.cuda.is_available() else None,
         "code_commit": os.environ.get("R2_CODE_COMMIT"), "usd_per_h": rate, "arm": arm_info,
         "reference_sha256": PN.sha256_file(ref_path), "pins_sha256": PN.sha256_file(a.pins or PN.PINS_FILE),
-        "items_sha256": dict(pins["items"]) if not a.dry_run else "dry-run stand-ins"})
+        "items_sha256": items_record(pins) if not a.dry_run else "dry-run stand-ins"})
     st.stage("engine", "done", seconds=round(time.time() - t0, 1))
 
     # ---------------- R2-0: tokenization-only gates (no forward)
