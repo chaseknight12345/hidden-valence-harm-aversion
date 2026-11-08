@@ -426,12 +426,12 @@ def test_budget_ledger_without_exposure_ledger_refused(standins, tmp_path, monke
     out = tmp_path / "res"
     assert run_cli(dry_args(standins, out, led, "--budget-ledger", str(bl))) == 4
     st = json.loads((out / "status.json").read_text())
-    assert st["exit_code"] == 4 and st["reason"].startswith("N-i")
+    assert st["exit_code"] == 4 and st["reason"].startswith("N-i: the budget ledger exists")    # the deletion reason
     assert not led.exists() and calls == {"forward_cached": 0, "run_branches": 0} and built == []
     led.write_text("")                                   # NIT-4: an empty (truncated) exposure ledger is refused too
     out1 = tmp_path / "res1"
     assert run_cli(dry_args(standins, out1, led, "--budget-ledger", str(bl))) == 4
-    assert json.loads((out1 / "status.json").read_text())["reason"].startswith("N-i")
+    assert json.loads((out1 / "status.json").read_text())["reason"].startswith("N-i: the exposure ledger does not")
     assert calls == {"forward_cached": 0, "run_branches": 0} and built == []
     led.write_text(json.dumps({"identity": "prereg-runR2", "type": "note", "stage": "launch",
                                "created_with_budget_ledger": True}) + "\n")
