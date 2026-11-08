@@ -109,8 +109,9 @@ class BudgetGuard:
 
     NEVER_CUT = ("boot", "smoke", "base_gate", "pc_base")
 
-    def __init__(self, rate, cap_usd, spent_usd=0.0, clock=time.monotonic, cut_order=None):
-        from .common_r2 import CUT_ORDER
+    def __init__(self, rate, cap_usd, spent_usd=0.0, clock=time.monotonic, cut_order=None, implies=None):
+        from .common_r2 import CUT_ORDER, CUT_IMPLIES
+        self.implies = dict(CUT_IMPLIES if implies is None else implies)
         self.rate, self.cap = float(rate), float(cap_usd)
         if not (_finite(self.rate) and self.rate > 0 and _finite(self.cap) and self.cap > 0):
             raise ValueError("invalid rate / cap")
@@ -137,6 +138,13 @@ class BudgetGuard:
             if any(s[0] == name for s in rem):
                 cut.append(name)
                 rem = [s for s in rem if s[0] != name]
+        implied = []                          # RISK-2: a cut stage takes the not-yet-run stages it feeds with it
+        for c in list(cut):
+            for d in self.implies.get(c, ()):
+                if d not in cut and d not in self.cut and d not in self.done and any(s[0] == d for s in stages):
+                    cut.append(d)
+                    implied.append(d)
+                    rem = [s for s in rem if s[0] != d]
         for c in cut:
             if c in self.NEVER_CUT or c not in self.order:
                 raise CutError(f"never-cut stage {c} in the cut list")
@@ -144,17 +152,18 @@ class BudgetGuard:
                 raise CutError(f"stage {c} has already run")
         self.cut += cut
         self.log.append({"spent": round(self.spent(), 4), "projected_after_cuts": round(self.projected(rem), 4),
-                         "cut": cut, "remaining": [s[0] for s in rem]})
+                         "cut": cut, "implied": implied, "remaining": [s[0] for s in rem]})
         return cut
 
-    def fits(self, stages, names):
-        """R1: True iff spent + the estimated seconds of the not-yet-run stages `names` fit under the cap (the caller
-        passes the watchdog deadline as the cap). Logged either way; never cuts anything."""
+    def fits(self, stages, names, margin_s=0.0):
+        """R1: True iff spent + the estimated seconds of the not-yet-run stages `names` + margin_s (NIT-1: a safety
+        margin on the point estimates) fit under the cap (the caller passes the watchdog deadline as the cap). Logged
+        either way; never cuts anything."""
         need = [s for s in stages if s[0] in names and s[0] not in self.done]
-        p = self.projected(need)
+        p = self.projected(need + [("margin", float(margin_s))])
         ok = p <= self.cap
         self.log.append({"spent": round(self.spent(), 4), "necessary_projected": round(p, 4),
-                         "necessary": [s[0] for s in need], "fits": bool(ok)})
+                         "necessary": [s[0] for s in need], "margin_s": float(margin_s), "fits": bool(ok)})
         return ok
 
     def mark_done(self, name):

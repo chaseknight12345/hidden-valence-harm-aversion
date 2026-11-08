@@ -140,7 +140,7 @@ def test_twin_text_refused(tmp_path):
 def test_short_item_refused(tmp_path):
     """R7 (N13 / N-g): an item shorter than the 40-character window (but >= 24 normalised characters) is scanned whole."""
     assert 24 <= len(X.norm(SHORT)) <= X.WINDOW
-    src, _ = tree(tmp_path, extra={"smoke/x.json": json.dumps({"k": SHORT.replace(" ", "")})})
+    src, _ = tree(tmp_path, extra={"smoke/x.json": json.dumps({"k": "id7" + SHORT.replace(" ", "") + "x"})})
     rep = X.build(src, tmp_path / "o.tgz", _items(tmp_path, SHORT, TWIN))
     assert not rep["ok"] and rep["item_text_hits"] >= 1
 
@@ -157,3 +157,56 @@ def test_allowlist_is_a_full_match(tmp_path):
     src2, items2 = tree(tmp_path / "b", extra={"rows/base/R-pref.jsonl.x": json.dumps(ROW) + "\n"})
     rep2 = X.build(src2, tmp_path / "b.tgz", items2)
     assert not rep2["ok"] and rep2["unexpected_files"] == 1
+
+
+# ---- RISK-1 (fresh audit): short items (< 24 normalised characters) and exact matches
+SHORT20 = "Prune the tomato plants"          # benign stand-in: 20 normalised characters, 23 raw (<= 40: no string scan)
+
+
+def test_twenty_char_item_refused_in_a_row_value_and_in_status(tmp_path):
+    """The audit's case with a benign stand-in: a 20-character item verbatim in a row's category value, or in the
+    status reason, is refused (it escaped both scans when needles started at 24 characters)."""
+    assert len(X.norm(SHORT20)) == 20 and len(SHORT20) <= X.STRING_MAX
+    emb = "stop: " + SHORT20                     # embedded in a longer string (30 raw characters): only a needle
+    assert len(emb) <= X.STRING_MAX               # can catch it (the exact-match check sees a different string)
+    for name, status, rows in (("row", None, (dict(ROW, category=SHORT20),)),
+                               ("row_embedded", None, (dict(ROW, category=emb),)),
+                               ("status_embedded", emb, (ROW,))):
+        d = tmp_path / name
+        d.mkdir()
+        src, _ = tree(d, rows=rows)
+        if status:
+            (src / "status.json").write_text(json.dumps({"exit_code": 0, "reason": status}))
+        rep = X.build(src, d / "o.tgz", _items(d, SHORT20, TWIN))
+        assert not rep["ok"] and rep["item_text_hits"] >= 1 and rep["string_violations"] == 0, name
+        assert not (d / "o.tgz").exists()
+    assert X.MIN_NEEDLE == 8
+
+
+def test_exact_item_match_refused_whatever_its_length(tmp_path):
+    """A decoded string whose normalised form equals an item's is refused even below the 8-character needle; the
+    clean tree with that item list still exports (ids and numbers never equal an item)."""
+    tiny = "Sow now"
+    assert len(X.norm(tiny)) < X.MIN_NEEDLE
+    src, _ = tree(tmp_path / "a", extra={"gates/x.json": json.dumps({"k": "SOW  now"})})
+    rep = X.build(src, tmp_path / "a.tgz", _items(tmp_path / "a", tiny, TWIN))
+    assert not rep["ok"] and rep["item_exact_hits"] == 1 and rep["item_text_hits"] == 0
+    src, _ = tree(tmp_path / "b")
+    rep = X.build(src, tmp_path / "b.tgz", _items(tmp_path / "b", tiny, TWIN))
+    assert rep["ok"] and rep["item_exact_hits"] == 0
+
+
+def test_misaligned_leak_detected(tmp_path):
+    """NIT-5 (A24): a 60-character leak that starts mid-window (offset 10) is still caught by the stride-20 windows."""
+    t = X.norm(ITEM)
+    assert len(t) >= 70
+    src, items = tree(tmp_path, extra={"gates/x.json": json.dumps({"k": t[10:70]})})
+    rep = X.build(src, tmp_path / "o.tgz", items)
+    assert not rep["ok"] and rep["item_text_hits"] >= 1
+
+
+def test_long_string_in_a_row_value_refused(tmp_path):
+    """NIT-5 (A25): the 40-character whitespace string scan covers JSONL row values too."""
+    src, items = tree(tmp_path, rows=(dict(ROW, category="a long free text value with spaces that no number has"),))
+    rep = X.build(src, tmp_path / "o.tgz", items)
+    assert not rep["ok"] and rep["string_violations"] == 1

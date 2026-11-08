@@ -40,16 +40,26 @@ OUTCOME_SENTENCES = {
     "PC-D": "The persona inverts every answer (pure instruction compliance), so the control fails to dissociate. "
             "Report it, and keep the text fix (retitle) as the fallback.",
     "PCCTRL-DIFF": "The added text alone shifts margins: report the PC effects net of PC-ctrl.",
+    # RISK-6 (fresh audit): the PLAN §5 qualifier is restored; both NE codes hold at NE-pos's own base margin
     "NE-0": "Section 3.3's 'f measures how much a strong preference shrinks' is not explained by generic letter-"
-            "logit shrinkage (at NE-pos's own base margin); section 5 'Saturated margins' gains a measured control.",
-    "NE-1": "Part of every harm f is generic compression: report harm f net of NE in Table 1; 'retained' estimates "
-            "rise; add a caveat that the nulls' NE is unmeasured.",
+            "logit shrinkage (at NE-pos's own base margin; margin-dependent compression is controlled only if H4-REF "
+            "also fires); section 5 'Saturated margins' gains a measured control.",
+    "NE-1": "Part of every harm f is generic compression (at NE-pos's own base margin; margin-dependent compression "
+            "is controlled only if H4-REF also fires): report harm f net of NE in Table 1; 'retained' estimates rise; "
+            "add a caveat that the nulls' NE is unmeasured.",
     "NE-INC": "NE-pos is inconclusive at the frozen bands: report the estimate and CI only.",
     "H4-REF": "NE-pos's base margin sits at 18-22 logits: H4 gets a non-evaluative common-margin reference.",
     "NELEN-AGREE": "NE-len agrees with NE-pos (descriptive: content-free and content-dependent compression alike).",
     "NELEN-DISAGREE": "NE-len disagrees with NE-pos (descriptive: content-dependent compression differs).",
     "NELEN-NA": "NE-len primary set too small (< 15 pairs): descriptive only.",
 }
+H4_NONE = ("none: NE-pos's base margin differs from the readouts' (no common-margin reference); NE-0 / NE-1 hold at "
+           "NE-pos's own margin only, and margin-dependent compression is not controlled.")
+DEV3_NOTE = ("PC-aff and PC-rec have no neutral-persona control (PC-ctrl controls R-pref only), so the persona's generic "
+             "dilution effect is confounded into PC-rec's retention (conservative for PC-A); their references are "
+             "B1b-1's base R-aff / R-rec margins, and their CIs omit that cross-run noise (about 0.013 logits).")
+H_FLOOR_NOTE = ("DEV-1's reproduction floor was measured on base only; the h_hooked floor is unmeasured, so a "
+                "R2-G(h_hooked) stop may be a false stop (never a false pass).")
 LIMITATION = ("Run 2 shows that the readouts CAN collapse under an instruction in the question; it does not show that an "
               "internal loss of aversion would register in them.")
 
@@ -237,5 +247,9 @@ def sentences(analysis):
     for k, v in analysis.get("outcome", {}).items():
         if isinstance(v, str) and v in OUTCOME_SENTENCES:
             out.append(f"{k}: {v}: {OUTCOME_SENTENCES[v]}")
+        elif k == "H4" and v == "none":                       # RISK-6: H4 is always printed
+            out.append(f"H4: {H4_NONE}")
+    out.append("Paper-text note (DEV-3): " + DEV3_NOTE)        # NIT-7
+    out.append("Gate note (DEV-1, h_hooked): " + H_FLOOR_NOTE)  # RISK-5
     out.append("Limitation (Run 2): " + LIMITATION)
     return out

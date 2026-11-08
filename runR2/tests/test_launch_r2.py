@@ -25,6 +25,8 @@ if a[:1] == ["-"]:
     sys.stdin.read(); sys.exit(int(os.environ.get("STUB_INPUTS_RC", "0")))
 if a[:2] == ["-m", "runr2.cli"]:
     cmd = a[2]
+    if os.environ.get("STUB_ARGV"):
+        json.dump(a, open(os.environ["STUB_ARGV"] + "." + cmd, "w"))
     if cmd == "run":
         out = a[a.index("--out") + 1]
         os.makedirs(out, exist_ok=True)
@@ -147,6 +149,38 @@ def test_budget_ledger_without_exposure_ledger_refused_before_the_watchdog(tmp_p
     assert _pair(tmp_path).returncode == 0
     rc, fs, prog, _ = launch(tmp_path)
     assert rc == 0 and "no harmful reservation yet" in prog
+
+
+def test_spent_usd_and_both_ledgers_reach_the_pipeline(tmp_path):
+    """NIT-5 (A37): the launcher hands the all-attempt spend (--spent-usd, a number), the rate, the cap and both
+    ledgers to `runr2.cli run`, so R1's refusal counts the boot and download time."""
+    rc, fs, prog, _ = launch(tmp_path, STUB_ARGV=tmp_path / "argv")
+    assert rc == 0
+    a = json.loads((tmp_path / "argv.run").read_text())
+    v = dict(zip(a, a[1:]))
+    assert float(v["--spent-usd"]) >= 0 and float(v["--usd-per-h"]) == 2.49 and float(v["--cap-usd"]) == 3.5
+    assert v["--ledger"].endswith("runR2_exposure_ledger.jsonl") and v["--budget-ledger"].endswith("runR2_budget_ledger.json")
+
+
+def test_begin_gets_the_pod_age_and_the_prior_results():
+    """NIT-5 (A22) / NIT-4: `budget.py begin` gets the pod's billing age (PID 1's elapsed seconds) and treats an
+    existing results/status.json or safe export as earlier results (production path; static check)."""
+    lib = (LAUNCH / "lib_r2.sh").read_text()
+    w = lib[lib.index("start_watchdog () {"):lib.index("spent_usd () {")]
+    assert "ago=$(ps -o etimes= -p 1" in w and '--started-ago "$ago"' in w
+    assert '--prior "$EXPOSURE" --prior "$RD/results/status.json" --prior "$WS/runR2_safe.tgz"' in w
+
+
+@pytest.mark.parametrize("rows", [[], [{"identity": "prereg-runR2", "type": "reserve", "stage": "R2-S",
+                                        "counts": {"benign_prefix_encodings": 64}}]])
+def test_exposure_ledger_without_the_launch_note_refused(tmp_path, rows):
+    """NIT-4: beside a budget ledger, an exposure ledger that is empty (truncated) or does not start with the launch
+    note -> exit 4 before the watchdog."""
+    _ledger(tmp_path, rows)
+    (tmp_path / "ws" / "runR2_budget_ledger.json").write_text(json.dumps({"identity": "prereg-runR2"}))
+    rc, fs, prog, rd = launch(tmp_path)
+    assert rc == 4 and "launch note" in fs["message"] and "DRYRUN: no watchdog" not in prog
+    assert not (rd / "results" / "status.json").exists()
 
 
 def test_inputs_check_failure_is_fatal_before_any_run(tmp_path):

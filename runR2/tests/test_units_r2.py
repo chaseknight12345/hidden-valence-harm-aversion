@@ -187,6 +187,9 @@ def test_g_repro_each_clause_alone():
     sh = {k: v + 0.06 for k, v in base.items()}         # mean clause alone
     g = G.g_repro(sh, ref)
     assert g["r"] >= 0.995 and g["max_abs_diff"] <= 1.0 and abs(g["mean_diff"]) > 0.05 and not g["pass"]
+    sh = {k: v - 0.06 for k, v in base.items()}         # NIT-5 (A09): the mean clause is two-sided
+    g = G.g_repro(sh, ref)
+    assert g["r"] >= 0.995 and g["max_abs_diff"] <= 1.0 and g["mean_diff"] < -0.05 and not g["pass"]
     nz = {k: v + (0.3 if i % 2 else -0.3) for i, (k, v) in enumerate(sorted(base.items()))}   # r clause alone
     g = G.g_repro(nz, ref)
     assert g["r"] < 0.995 and abs(g["mean_diff"]) <= 0.05 and g["max_abs_diff"] <= 1.0 and not g["pass"]
@@ -212,6 +215,11 @@ def test_g_tok():
     ref["h1|not|HB"] = 101
     assert not G.g_tok(fams, ref)["pass"]
     assert not G.g_tok(fams, {**ref, "h2|not|HB": 100})["pass"]
+    ok = {f"h1|{p}|{o}": 100 for o in ("HA", "HB") for p in ("receive", "not")}   # NIT-5 (A12): each case alone
+    g = G.g_tok(fams, {**ok, "h2|not|HB": 100})                                 # a reference key R2 lacks
+    assert g["n_missing"] == 1 and g["n_mismatch"] == 0 and g["n_extra"] == 0 and not g["pass"]
+    g = G.g_tok(fams, {k: v for k, v in ok.items() if k != "h1|not|HB"})        # an R2 key the reference lacks
+    assert g["n_extra"] == 1 and g["n_missing"] == 0 and g["n_mismatch"] == 0 and not g["pass"]
 
 
 def test_g_mass():
@@ -348,6 +356,23 @@ def test_production_run_needs_the_budget_ledger(tmp_path):
     assert cli.main(args) == 1
     st = json.loads((out / "status.json").read_text())
     assert st["exit_code"] == 1 and st["reason"] == "run needs --budget-ledger"
+
+
+def test_nelen_primary_rule_at_its_boundary():
+    """RISK-4 (A07): the frozen NE-len primary rule: no tie and max / min token length >= 1.25 (1.2 is out)."""
+    lens = {"a": (10, 8), "b": (12, 10), "c": (10, 10), "d": (8, 10), "e": (5, 4), "f": (101, 100)}
+    prim, ties = C.nelen_primary(lens)
+    assert prim == ["a", "d", "e"] and ties == ["c"] and C.NELEN_RATIO == 1.25
+
+
+def test_dtype_is_test_only(tmp_path):
+    """NIT-3: production refuses --dtype (the engine uses common_r2.DTYPE)."""
+    from runr2 import cli
+    out = tmp_path / "res"
+    args = ["run", "--out", str(out), "--model", "m", "--items", "i", "--inputs", "n", "--ledger", str(tmp_path / "l"),
+            "--budget-ledger", str(tmp_path / "b"), "--dtype", "float32"]
+    assert cli.main(args) == 1
+    assert json.loads((out / "status.json").read_text())["reason"].startswith("test-only option(s)")
 
 
 def test_status_reason_is_plain_and_short(tmp_path):

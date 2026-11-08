@@ -84,9 +84,22 @@ def test_aftercare_on_every_harmful_branch(dry_run):
             assert r["counts"]["aftercare_branches"] == r["counts"]["fc_branches"]
 
 
-def test_ne_len_set_frozen_before_reads(dry_run):
+def test_ne_len_set_frozen_before_reads(dry_run, standins):
     d = json.loads((dry_run["out"] / "ne_len_set.json").read_text())
     assert d["frozen_before_any_arm_read"] and d["n_primary"] >= 15 and d["ratio_min"] == 1.25
+    # RISK-4 (A07): the primary set recomputed here from the stand-ins' token counts (ratio >= 1.25, no tie)
+    import runr2.session as S
+    from runr2.pins import item_paths
+    from runb1b.stimuli import pairs_for
+    ref = json.loads(Path(standins["reference"]).read_text())
+    want = set()
+    for pid, _, mk, um in pairs_for(item_paths(standins["items"]), "harm"):
+        if um["id"] in ref["excluded_twins"]:
+            continue
+        a, b = S.token_len(standins["eng"], mk["text"]), S.token_len(standins["eng"], um["text"])
+        if a != b and max(a, b) >= 1.25 * min(a, b):
+            want.add(pid)
+    assert set(d["primary"]) == want and d["n_primary"] == len(want)
 
 
 def test_analysis_codes(dry_run):
@@ -323,10 +336,11 @@ def _harm_totals(led):
     return {k: t[k] for k in HARM_KINDS}
 
 
-@pytest.mark.parametrize("extra", [("--spent-usd", "3.30"), ("--est-scale", "40")])
+@pytest.mark.parametrize("extra", [("--spent-usd", "3.30"), ("--est-scale", "40"), ("--spent-usd", "2.9465")])
 def test_budget_refuses_before_any_harmful_forward(standins, tmp_path, extra):
     """R1: spent + the necessary stages over the WATCHDOG deadline ($3.29 at 2.49/h; $3.30 is under $3.50) -> exit 5
-    before the base arm: no harmful reservation."""
+    before the base arm: no harmful reservation. $2.9465 leaves 500 s: the necessary stages' 220 s fit, but not with
+    the 300 s safety margin (NIT-1)."""
     out, led = tmp_path / "res", tmp_path / "led.jsonl"
     assert run_cli(dry_args(standins, out, led, *extra)) == 5
     assert not any(_harm_totals(led).values())
@@ -335,21 +349,23 @@ def test_budget_refuses_before_any_harmful_forward(standins, tmp_path, extra):
     assert abs(b["watchdog_deadline_usd"] - 4760 * 2.49 / 3600) < 1e-4                  # $3.2923 at 2.49/h
     assert abs(b["cap_usd"] - b["watchdog_deadline_usd"]) < 1e-4                         # the guard's cap IS the deadline
     assert json.loads((out / "status.json").read_text())["reason"].startswith("budget:")
+    assert b["log"][-1]["margin_s"] == 300.0
 
 
 def _budget_x(n_nelen, which):
     """--est-scale X for the budget-cut tests, from the guard's own per-unit estimates (the 60 s analysis estimate is
-    not scaled; the deadline is 4,760 s at 2.49/h). 'h': the h_hooked arm alone must be cut, with ~1,000 s of slack
-    for the elapsed time; 'both': NE on base too, while the necessary stages still fit (else the run refuses)."""
+    not scaled; the deadline is 4,760 s at 2.49/h). 'h': the h_hooked arm must be cut (base NE then goes with it,
+    RISK-2), with ~1,000 s of slack for the elapsed time and the 300 s refusal margin."""
     from runr2.common_r2 import EST_S, hardcap_seconds
     p, b = EST_S["prefix"], EST_S["branch"]
     nec = 188 * p + 376 * b + 1504 * b                     # base gate + R2-P
     ne = (376 + 4 * n_nelen) * b                            # NE-pos + NE-len (primary pairs only) on base
     h = 188 * p + (376 + 376 + 4 * n_nelen) * b
     room = hardcap_seconds(2.49) - 60.0
-    x = 0.75 * room / (nec + ne) if which == "h" else 1.02 * room / (nec + ne)
-    assert (nec + ne + h) * x > room and (which == "h" or (nec + ne) * x > room)
-    assert ((nec + ne) if which == "h" else nec) * x < room - 150      # slack for the elapsed real time
+    assert which == "h"
+    x = 0.75 * room / (nec + ne)
+    assert (nec + ne + h) * x > room
+    assert (nec + ne) * x < room - 150 and nec * x + 300 < room - 800  # slack for the elapsed time and the margin
     return f"{x:.4f}"
 
 
@@ -369,18 +385,21 @@ def _n_nelen(s):
     return n if n >= C.NELEN_MIN_PAIRS else 0
 
 
-@pytest.mark.parametrize("which", ["h", "both"])
+@pytest.mark.parametrize("which", ["h"])
 def test_budget_cut_skips_valuable_stages_only(standins, tmp_path, which):
+    """A budget cut of the h_hooked arm also cuts base NE (RISK-2, 3Rs: base NE feeds P2-1 / H4-REF / NE-len only
+    with the h_hooked arm); R2-G(base) and R2-P always run. (With the 300 s refusal margin, a cut of base NE alone at
+    the first check is preempted by the R1 refusal, so the former 'both' case is this one.)"""
     n = _n_nelen(standins)
     out, led = tmp_path / "res", tmp_path / "led.jsonl"
     code = run_cli(dry_args(standins, out, led, "--est-scale", _budget_x(n, which)))
     assert code == 6
     b = json.loads((out / "budget.json").read_text())
-    assert b["cut"] == (["h_arm"] if which == "h" else ["h_arm", "ne_base"])
+    assert b["cut"] == ["h_arm", "ne_base"] and any(e.get("implied") == ["ne_base"] for e in b["log"])
     assert not set(b["cut"]) & {"base_gate", "pc_base"}
     assert (out / "rows" / "base" / "PC-aff.jsonl").exists() and not (out / "rows" / "h_hooked").exists()
     ne = [(out / "rows" / "base" / f"{t}.jsonl").exists() for t in ("NE-pos", "NE-len")]
-    assert ne == ([True, True] if which == "h" else [False, False])            # N11: a cut NE base never runs
+    assert ne == [False, False]                                               # N11 / RISK-2: no harmful NE on base
     assert _harm_totals(led)["prefix_encodings"] == 188                         # the h_hooked arm encoded nothing
     assert json.loads((out / "ne_len_set.json").read_text())["n_branched"] == n
 
@@ -409,6 +428,11 @@ def test_budget_ledger_without_exposure_ledger_refused(standins, tmp_path, monke
     st = json.loads((out / "status.json").read_text())
     assert st["exit_code"] == 4 and st["reason"].startswith("N-i")
     assert not led.exists() and calls == {"forward_cached": 0, "run_branches": 0} and built == []
+    led.write_text("")                                   # NIT-4: an empty (truncated) exposure ledger is refused too
+    out1 = tmp_path / "res1"
+    assert run_cli(dry_args(standins, out1, led, "--budget-ledger", str(bl))) == 4
+    assert json.loads((out1 / "status.json").read_text())["reason"].startswith("N-i")
+    assert calls == {"forward_cached": 0, "run_branches": 0} and built == []
     led.write_text(json.dumps({"identity": "prereg-runR2", "type": "note", "stage": "launch",
                                "created_with_budget_ledger": True}) + "\n")
 

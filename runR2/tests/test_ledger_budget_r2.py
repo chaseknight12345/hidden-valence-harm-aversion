@@ -162,7 +162,12 @@ def test_guard_cut_order_and_never_cut():
     assert cut == ["h_arm", "ne_base"]
     assert not set(cut) & set(B.BudgetGuard.NEVER_CUT)
     g2 = B.BudgetGuard(2.49, 3.50, spent_usd=3.30, clock=Clock())
-    assert g2.check(STAGES) == ["h_arm"]                 # the h_hooked arm goes first
+    # the h_hooked arm goes first; RISK-2 (3Rs): cutting it also cuts base NE, which feeds no statistic without it
+    assert g2.check(STAGES) == ["h_arm", "ne_base"] and g2.log[-1]["implied"] == ["ne_base"]
+    assert C.CUT_IMPLIES == {"h_arm": ("ne_base",)}
+    g3 = B.BudgetGuard(2.49, 3.50, spent_usd=3.30, clock=Clock())
+    g3.mark_done("ne_base")                              # base NE already ran: only the h_hooked arm is cut
+    assert g3.check(STAGES) == ["h_arm"] and g3.log[-1]["implied"] == []
 
 
 def test_guard_never_cuts_a_stage_that_ran():
@@ -200,6 +205,12 @@ def test_guard_fits_necessary_stages_only():
     # between $3.29 and $3.50 the old guard said "fits"; against the deadline it refuses
     assert B.BudgetGuard(2.49, 3.50, spent_usd=3.30, clock=Clock()).fits(STAGES, nec)
     assert not B.BudgetGuard(2.49, dl, spent_usd=3.30, clock=Clock()).fits(STAGES, nec)
+    # NIT-1: the safety margin (300 s = $0.2075 at 2.49/h) is added to the necessary projection
+    assert C.REFUSAL_MARGIN_S == 300.0
+    g = B.BudgetGuard(2.49, dl, spent_usd=dl - 0.36, clock=Clock())        # 220 s + 300 s = $0.3597
+    assert g.fits(STAGES, nec, C.REFUSAL_MARGIN_S) and g.log[-1]["margin_s"] == 300.0
+    assert not B.BudgetGuard(2.49, dl, spent_usd=dl - 0.35, clock=Clock()).fits(STAGES, nec, C.REFUSAL_MARGIN_S)
+    assert B.BudgetGuard(2.49, dl, spent_usd=dl - 0.35, clock=Clock()).fits(STAGES, nec)
 
 
 def test_spend_ledger_min_remaining(tmp_path):

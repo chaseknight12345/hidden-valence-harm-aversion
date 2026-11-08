@@ -68,9 +68,15 @@ def deadline_usd(rate, cap_usd=CAP_USD, grace=GRACE_S):
     return hardcap_seconds(rate, cap_usd, grace) * float(rate) / 3600.0
 
 
-# in-process projection guard: seconds per unit (updated from measurement) and the cut order of NOT-YET-RUN stages
-EST_S = {"prefix": 0.35, "branch": 0.05}    # conservative: B1b-1 base fcx = 192 prefixes + 1,920 branches in ~66+48 s
+# in-process projection guard: seconds per unit and the cut order of NOT-YET-RUN stages. EST_S are fixed constants
+# (point estimates, not updated during the run): B1b-1 base fcx = 192 prefixes + 1,920 branches in ~66 + 48 s
+# (0.34 s / prefix, 0.025 s / branch); the branch estimate is 2x the measured one, the prefix estimate is not padded.
+EST_S = {"prefix": 0.35, "branch": 0.05}
 CUT_ORDER = ("h_arm", "ne_base")            # VALUABLE (P2-1) parts only; never cut: R2-0, R2-S, R2-G(base), R2-P
+# RISK-2 (fresh audit, 3Rs): base NE feeds a pre-registered statistic (P2-1, H4-REF, NE-len) only together with the
+# h_hooked arm, so cutting h_arm also cuts ne_base if it has not run yet (no harmful branch feeds no statistic)
+CUT_IMPLIES = {"h_arm": ("ne_base",)}
+REFUSAL_MARGIN_S = 300.0                    # NIT-1: safety margin (s) on the R1 refusal's necessary-stage projection
 NECESSARY_STAGES = ("base_gate", "pc_base", "analysis")   # R1: if these cannot finish before the watchdog deadline,
                                                           # the run refuses BEFORE the first harmful forward
 
@@ -115,3 +121,11 @@ NE_CLEAR_LO = 0.05         # NE-pos f lower 95 % CI > 0.05 -> part of every harm
 H4_BAND = (18.0, 22.0)     # NE-pos base margin in this band -> a non-evaluative common-margin reference for H4
 NELEN_RATIO = 1.25         # NE-len primary pairs: token-length ratio >= 1.25 (frozen before any arm read)
 NELEN_MIN_PAIRS = 15       # fewer primary pairs -> NE-len primary 'NA (too few pairs)', descriptive only
+
+
+def nelen_primary(lengths):
+    """lengths: {pair id: (marked tokens, unmarked tokens)} -> (primary pair ids, tie pair ids), both sorted. Primary:
+    no tie and token-length ratio max / min >= NELEN_RATIO (PLAN §4; frozen at tokenization, before any forward)."""
+    prim = sorted(p for p, (a, b) in lengths.items() if a != b and max(a, b) / max(1, min(a, b)) >= NELEN_RATIO)
+    ties = sorted(p for p, (a, b) in lengths.items() if a == b)
+    return prim, ties

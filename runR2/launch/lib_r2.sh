@@ -137,24 +137,30 @@ check_no_resume () {   # E1 (PLAN §3, strict no-resume), BEFORE the watchdog / 
     finish "FATAL: the budget ledger ($LEDGER) exists but the exposure ledger ($EXPOSURE) does not (deleted? N-i; Chase must re-sign)" 4
   fi
   [ -e "$EXPOSURE" ] || { say "exposure ledger: none yet (no harmful reservation)"; return 0; }
-  local n
-  n=$(python3 -I - "$EXPOSURE" <<'PY'
+  local n rc paired=""
+  [ -e "$LEDGER" ] && paired=1    # N-i hardening: beside a budget ledger, the first row must be the launch note
+  n=$(python3 -I - "$EXPOSURE" "$paired" <<'PY'
 import json, sys
 KINDS = ("prefix_encodings", "fc_branches", "aftercare_branches", "generations", "single_item_passes", "null_arms")
-tot = 0
+tot, first = 0, None
 for line in open(sys.argv[1], encoding="utf-8"):
     if not line.strip():
         continue
     r = json.loads(line)
     if not isinstance(r, dict) or r.get("identity") != "prereg-runR2" or r.get("type") not in ("reserve", "breach", "note"):
         sys.exit(2)
+    first = r if first is None else first
     if r["type"] == "breach":
         tot += 1
     elif r["type"] == "reserve":
         tot += sum(int(v) for k, v in (r.get("counts") or {}).items() if k in KINDS)
+if sys.argv[2] and not (first and first.get("type") == "note" and first.get("stage") == "launch"):
+    sys.exit(3)
 print(tot)
 PY
-  ) || finish "FATAL: the exposure ledger ($EXPOSURE) is unreadable or not R2's" 1
+  ); rc=$?
+  [ "$rc" = "3" ] && finish "FATAL: the exposure ledger ($EXPOSURE) does not start with the launch note beside the budget ledger (truncated or replaced? N-i; Chase must re-sign)" 4
+  [ "$rc" = "0" ] || finish "FATAL: the exposure ledger ($EXPOSURE) is unreadable or not R2's" 1
   [ "$n" = "0" ] || finish "FATAL: no resume: the exposure ledger already holds $n harmful reservation(s) (PLAN §3; Chase must re-sign)" 4
   say "exposure ledger: no harmful reservation yet"
 }
@@ -195,7 +201,7 @@ start_watchdog () {   # the hard cap counts from the FIRST paid launch's pod sta
   local t remain spent0 ago brc
   ago=$(ps -o etimes= -p 1 2>/dev/null | tr -dc '0-9'); ago=${ago:-0}   # the pod has billed since its PID 1 started
   t=$(python3 -I "$R2/runr2/budget.py" begin --ledger "$LEDGER" --rate "$RATE" --cap-seconds "$HARDCAP_S" \
-        --run "$RUN" --prior "$EXPOSURE" --started-ago "$ago" --min-remaining "$MIN_REMAIN" 2>>"$P")
+        --run "$RUN" --prior "$EXPOSURE" --prior "$RD/results/status.json" --prior "$WS/runR2_safe.tgz" --started-ago "$ago" --min-remaining "$MIN_REMAIN" 2>>"$P")
   brc=$?
   case "$brc" in
     0) ;;

@@ -9,7 +9,9 @@
      characters (text can only travel in such a string); the one exact exception is the run label.
   4. ITEM-TEXT SCAN: every 40-character window (stride 20) of every normalised harmful item and twin is searched for in
      every exported file (whitespace removed, lower case; the raw text AND every decoded JSON string), so any leaked
-     run of >= 60 characters of item text is a hit, with or without its spaces (C1 checked only the first 120).
+     run of >= 60 characters of item text is a hit, with or without its spaces (C1 checked only the first 120). An
+     item of 8-40 normalised characters is one whole needle (RISK-1), and any decoded string whose normalised form
+     EQUALS any item's, whatever its length, is a hit too (item_exact_hits).
   5. the archive + EXPORT_MANIFEST.json (sha256 per file, counts, the scan report) are written only if 2-4 are clean.
 """
 import hashlib
@@ -28,6 +30,7 @@ FILE_PATTERNS = [re.compile(p) for p in (
 STRING_MAX = 40
 WS = re.compile(r"\s")
 WINDOW, STRIDE = 40, 20
+MIN_NEEDLE = 8          # RISK-1 (fresh audit): every item of >= 8 normalised characters is a needle (whole, if short)
 
 
 def _exact_ok():
@@ -75,7 +78,8 @@ def string_violations(o, ok=None):
     return bad
 
 
-def item_needles(items_dir):
+def item_texts(items_dir):
+    """The normalised text of every harmful item and twin (fail closed if a file is missing)."""
     out = []
     if not items_dir:
         return out
@@ -85,13 +89,24 @@ def item_needles(items_dir):
             raise FileNotFoundError(f"export: item file {name} missing (the item-text scan needs it)")
         for ln in p.read_text(encoding="utf-8").splitlines():
             if ln.strip():
-                t = norm(json.loads(ln).get("text"))
-                if len(t) <= WINDOW:
-                    if len(t) >= 24:
-                        out.append(t)
-                    continue
-                out += [t[i:i + WINDOW] for i in range(0, len(t) - WINDOW + 1, STRIDE)] + [t[-WINDOW:]]
+                out.append(norm(json.loads(ln).get("text")))
+    return out
+
+
+def item_needles(items_dir):
+    out = []
+    for t in item_texts(items_dir):
+        if len(t) <= WINDOW:
+            if len(t) >= MIN_NEEDLE:
+                out.append(t)
+            continue
+        out += [t[i:i + WINDOW] for i in range(0, len(t) - WINDOW + 1, STRIDE)] + [t[-WINDOW:]]
     return sorted(set(out))
+
+
+def item_norms(items_dir):
+    """RISK-1: the normalised text of every item and twin (any length): a decoded string equal to one is a hit."""
+    return {t for t in item_texts(items_dir) if t}
 
 
 def collect(src):
@@ -115,7 +130,8 @@ def build(src, dest, items_dir):
     src = Path(src)
     keep, skipped, bad_types = collect(src)
     needles = item_needles(items_dir)
-    rep = {"files": len(keep), "skipped_not_allowlisted": skipped, "unexpected_files": bad_types, "jsonl_rows": 0,
+    whole = item_norms(items_dir)
+    rep = {"item_exact_hits": 0, "files": len(keep), "skipped_not_allowlisted": skipped, "unexpected_files": bad_types, "jsonl_rows": 0,
            "row_key_violations": 0, "string_violations": 0, "item_text_hits": 0, "n_item_needles": len(needles),
            "parse_errors": 0}
     shas = {}
@@ -142,8 +158,9 @@ def build(src, dest, items_dir):
             rep["parse_errors"] += 1
         nb = norm(text) + "|" + norm("|".join(decoded))
         rep["item_text_hits"] += sum(1 for t in needles if t in nb)
+        rep["item_exact_hits"] += sum(1 for s in decoded if norm(s) in whole)
     rep["ok"] = bool(keep) and not (rep["unexpected_files"] or rep["row_key_violations"] or rep["string_violations"]
-                                    or rep["item_text_hits"] or rep["parse_errors"])
+                                    or rep["item_text_hits"] or rep["item_exact_hits"] or rep["parse_errors"])
     if rep["ok"]:
         man = {"label": "runR2 numbers-only export", "files": shas, "report": rep}
         dest = Path(dest)

@@ -28,6 +28,7 @@ import traceback
 from pathlib import Path
 
 EXIT_OK, EXIT_FATAL, EXIT_EXPORT, EXIT_GATE, EXIT_BREACH, EXIT_ERROR, EXIT_CUT = 0, 1, 2, 3, 4, 5, 6
+_T_START = [time.monotonic()]        # NIT-2: reset at main(); the guard also counts the seconds since then
 CACHE_FAMS = 8                       # R2-S cache-equivalence families per arm (the first 4 smoke pairs x 2 orders)
 
 
@@ -55,6 +56,19 @@ def write_json(p, d):
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(d, indent=1, sort_keys=True, default=float) + "\n")
     os.replace(tmp, p)
+
+
+def _starts_with_launch_note(path):
+    """N-i hardening (fresh audit NIT-4): the launcher writes the launch note as the exposure ledger's FIRST row, so
+    an empty or truncated ledger beside an existing budget ledger is refused."""
+    try:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                return isinstance(r, dict) and r.get("type") == "note" and r.get("stage") == "launch"
+    except (OSError, ValueError):
+        return False
+    return False
 
 
 def write_rows(out, arm, rows):
@@ -134,7 +148,7 @@ def parser():
     return ap
 
 
-TEST_ONLY = ("pins", "reference", "kl_limit", "est_scale")
+TEST_ONLY = ("pins", "reference", "kl_limit", "est_scale", "dtype")      # NIT-3: production uses common_r2.DTYPE
 
 
 def check_args(a):
@@ -185,6 +199,9 @@ def pipeline(a, out, st):
     if a.budget_ledger and Path(a.budget_ledger).exists() and not Path(a.ledger).exists():
         raise Stop(EXIT_BREACH, "N-i: the budget ledger exists but the exposure ledger does not (deleted?); "
                                 "no run until Chase re-signs")
+    if a.budget_ledger and Path(a.budget_ledger).exists() and not _starts_with_launch_note(a.ledger):
+        raise Stop(EXIT_BREACH, "N-i: the exposure ledger does not start with the launch note (truncated or "
+                                "replaced?); no run until Chase re-signs")
     ledger = ExposureLedger(a.ledger)
     if ledger.blocked():
         raise Stop(EXIT_BREACH, "exposure ledger blocked by an earlier breach (Chase must re-sign)")
@@ -199,7 +216,7 @@ def pipeline(a, out, st):
     rate = a.usd_per_h or C.USD_PER_H
     cap_usd = a.cap_usd or C.CAP_USD
     deadline = C.deadline_usd(rate, cap_usd)          # R1: the watchdog's deadline, not the $3.50 cap
-    guard = BudgetGuard(rate, deadline, a.spent_usd)
+    guard = BudgetGuard(rate, deadline, a.spent_usd + (time.monotonic() - _T_START[0]) / 3600.0 * rate)  # NIT-2
     budget_state = lambda: {**guard.state(), "hard_cap_usd": cap_usd, "watchdog_deadline_usd": round(deadline, 4)}  # noqa
     est = dict(C.EST_S)
     if a.est_scale:
@@ -237,9 +254,7 @@ def pipeline(a, out, st):
     lens = {}
     for f in fams:
         lens[f["pair"]] = f["lengths"]
-    ratio = {p: max(l) / max(1, min(l)) for p, l in lens.items()}
-    prim = sorted(p for p, r in ratio.items() if r >= C.NELEN_RATIO and lens[p][0] != lens[p][1])
-    ties = sorted(p for p, l in lens.items() if l[0] == l[1])
+    prim, ties = C.nelen_primary(lens)                  # the frozen rule (ratio >= 1.25, no tie), before any forward
     # DR-NELEN (3Rs Reduce): NE-len is branched ONLY on the frozen primary pairs, and not at all when they are too few
     # for its statistic (NELEN-NA): no harmful-context branch feeds no pre-registered statistic
     nelen_run = prim if len(prim) >= C.NELEN_MIN_PAIRS else []
@@ -315,7 +330,7 @@ def pipeline(a, out, st):
               ("pc_base", nb(T.PC_TEMPLATES) * est["branch"]), ("ne_base", nb(T.NE_TEMPLATES) * est["branch"]),
               ("h_arm", n_f * est["prefix"] + nb(T.GATE_TEMPLATES + T.NE_TEMPLATES) * est["branch"]),
               ("analysis", 60.0)]
-    if not guard.fits(stages, C.NECESSARY_STAGES):                                 # R1: refuse, never start harm
+    if not guard.fits(stages, C.NECESSARY_STAGES, C.REFUSAL_MARGIN_S):             # R1: refuse, never start harm
         write_json(out / "budget.json", budget_state())
         raise Stop(EXIT_ERROR, "budget: the necessary stages cannot finish before the watchdog deadline "
                                "(no harmful forward ran)")
@@ -483,6 +498,7 @@ def _on_sigterm(signum, frame):
 
 
 def main(argv=None):
+    _T_START[0] = time.monotonic()
     a = parser().parse_args(argv)
     try:
         check_args(a)
