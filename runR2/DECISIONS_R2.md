@@ -133,3 +133,16 @@ test for each finding and the mutant table, is `RunR2_fixes_2026-11-07.md`. All 
   (SIGN on all three) and its delta check of f6461ce..68b8ebc (2026-11-08 UTC: READY TO TAG; SIGN on DEV-1, DEV-2 and
   DEV-3). DEV-1 is conditional on R4, the RTX PRO 6000 Blackwell GPU pin. This supersedes DR10's provisional sign-off.
   No code changed with this record; the tag `prereg-runR2` is set at this commit.
+- **DR14 Failed benign first launch; two test-only fixes; retag.** The first paid launch (pod ahfe372i9wxdlu,
+  2026-11-08 02:17:01Z first start) stopped at `check_code_r2 --quick` at 02:18:12Z (exit 1), before any input
+  check, download or model read; the exposure ledger holds only the launch note (0 harmful reservations). Cause: two
+  tests that pass off-pod but not on a pod, invisible to every off-pod audit. (1) `test_sigterm_ends_the_run_with_
+  exit_5_and_a_status` runs `--dry-run`, which `cli.on_pod_or_gpu()` correctly refuses on a pod: the test now
+  monkeypatches the host check (3fe1fb4). (2) `test_launch_r2.py` skipped itself with a module-level `pytest.skip`,
+  which collects 0 items, so pytest exits 5 and check_code FAILs on every pod: now `pytestmark = pytest.mark.skip`
+  under the same condition. Test-only: no production code, gate, rule, pin or launcher line changed. Verified on a
+  simulated pod (RUNPOD_POD_ID, nvidia-smi on PATH, CUDA forced available) and off-pod; delta-audited
+  (RunR2_relaunch_delta_2026-11-08.md). The local tag `prereg-runR2` moves to the commit carrying this record; the
+  launched commit keeps the tag `prereg-runR2-attempt1` (b9e7612). Attempt-1 logs: /workspace/runR2_attempt1_main.
+  Open (Chase): the all-attempt hard-cap clock counts wall-clock time since the first start, including time with no
+  R2 pod running, so the relaunch window under the frozen rule closed at about 03:06Z; see the ruling requested.

@@ -15,8 +15,10 @@ REPO = RUNR2.parent
 LAUNCH = RUNR2 / "launch"
 import shutil  # noqa: E402
 if Path("/etc/rp_environment").exists() or shutil.which("nvidia-smi") or Path("/dev/nvidiactl").exists():
-    pytest.skip("SKIPPED-WITH-REASON: the launcher refuses dry runs on a pod / GPU host (tested off-pod)",
-                allow_module_level=True)
+    # DR14: a module-level pytest.skip collects 0 items -> pytest exit 5 -> check_code_r2 FAIL on every pod; mark the
+    # module's tests skipped instead (same condition, same reason), so the group exits 0 with N skipped.
+    pytestmark = pytest.mark.skip(reason="SKIPPED-WITH-REASON: the launcher refuses dry runs on a pod / GPU host "
+                                         "(tested off-pod)")
 
 STUB = r'''#!/usr/bin/env python3
 import json, os, sys, time
