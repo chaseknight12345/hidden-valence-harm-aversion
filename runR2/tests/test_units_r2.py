@@ -338,6 +338,9 @@ def test_sigterm_ends_the_run_with_exit_5_and_a_status(tmp_path, monkeypatch):
         time.sleep(5)
         raise AssertionError("not interrupted")
     monkeypatch.setattr(cli, "pipeline", pipeline)
+    # DR14: check_code --quick runs this file ON THE POD, where --dry-run is (correctly) refused by on_pod_or_gpu();
+    # neutralise the host check here only, so the test exercises the SIGTERM path on any host.
+    monkeypatch.setattr(cli, "on_pod_or_gpu", lambda: [])
     before = signal.getsignal(signal.SIGTERM)
     out = tmp_path / "res"
     args = ["run", "--dry-run", "--out", str(out), "--model", "m", "--items", "i", "--inputs", "n",
