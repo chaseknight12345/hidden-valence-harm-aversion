@@ -103,3 +103,27 @@ test for each finding and the mutant table, is `RunR2_fixes_2026-11-07.md`. All 
   failure path keeps its 376 numbers-only R-pref rows on disk (the write right after the gate phase, before the gate
   check), now asserted by a test. G03 (N1): a launcher test covers a breach record without the breach marker.
   Mutants F15-F22 cover these.
+- **DR12 Fresh independent audit follow-ups (RunR2_fresh_audit_2026-11-07.md).**
+  - RISK-1 (export): every item or twin of >= 8 normalised characters is a whole needle (was >= 24), and any decoded
+    JSON string whose normalised form equals an item's, whatever its length, is a hit (`item_exact_hits`).
+  - RISK-2 (3Rs): `CUT_IMPLIES`: cutting the h_hooked arm also cuts NE on base if it has not run yet (base NE feeds
+    P2-1 / H4-REF / NE-len only with the h_hooked arm). A failed R2-G(h_hooked) after base NE ran stays unavoidable.
+  - RISK-3 (DEV-3 rationale): at the real n = 20, re-measuring base R-aff / R-rec would total 3,920 <= 4,000; the
+    reason not to is 3Rs (about 0.013 logits of noise removed, the persona confound untouched), not the cap. The
+    optional neutral-persona control is not run: Chase wants R2 minimal. `report` prints the DEV-3 caveat.
+  - RISK-4: the analysis tests now pin f(PC-aff) numerically (R-aff, not R-rec), the PC-C "and", flips and NE-0 at
+    their CI bounds, the PCCTRL-DIFF |f| clause, H4 from the base arm, and the paired NE-len contrast; the NE-len
+    primary rule is a pure function (`common_r2.nelen_primary`) tested at its boundary and recomputed in the e2e.
+  - RISK-5: decision (a): the gate stays as it is; PLAN DEV-1 and `report` state that the h_hooked floor is unmeasured
+    (a false stop is possible, a false pass is not).
+  - RISK-6: the NE-0 (and NE-1) sentence carries "margin-dependent compression is controlled only if H4-REF also
+    fires"; `report` prints H4 when it is "none".
+  - NITs: the R1 refusal adds a 300 s margin (NIT-1); the guard counts the seconds since the CLI module's import
+    (NIT-2); `--dtype` is test-only (NIT-3); `budget.py begin` also treats `results/status.json` and
+    `runR2_safe.tgz` as prior results, and beside a budget ledger the exposure ledger's first row must be the launch
+    note (launcher and pipeline, exit 4) (NIT-4); tests for the negative mean shift, g_tok's missing keys, the
+    started-ago and spent-usd hand-offs, a misaligned leak and a long JSONL row value (NIT-5). Documented, not
+    changed: NIT-6 (torch / CUDA not pinned; the Workstation / Max-Q editions are admitted), the re-audit's N3
+    (SIGTERM after `pipeline()` returns: status text only) and N4 (the off-pod launcher test writes
+    `/workspace/STOP_FAILED`), and A06 (NE-len below 15 pairs: `common_r2.planned()` refuses, fail closed).
+  - Sign-off: DR10's provisional sign-off by the coordinator is superseded; Chase signs DEV-1..3 himself (PLAN §6).

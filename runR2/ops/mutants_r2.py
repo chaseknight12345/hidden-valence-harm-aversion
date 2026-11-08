@@ -9,7 +9,8 @@ tiny-model stand-ins once (R2_STANDINS_CACHE); the mutants reuse them, so a muta
 --fast skips the mutants whose killing tests need the tiny-model dry run (minutes each on 2 CPUs).
 Prints mutant ids, the tests run, KILLED / KILLED-BY-ERROR / SURVIVED and the failing test names only (N-l).
 M01-M32: the build's mutants; N01-N15: the independent audit's (RunR2_audit_2026-11-07.md §3, the same edits);
-F01-F14: the fix-up's (each fix must be load-bearing); F15-F22: the delta re-audit's follow-ups (G05, G03, N-i).
+F01-F14: the fix-up's (each fix must be load-bearing); F15-F22: the delta re-audit's follow-ups (G05, G03, N-i); A07-A37: the fresh audit's
+surviving mutants (re-made); F23-F33: the fresh audit's fixes (RISK-1/2/6, NIT-1/3/4/7).
 """
 import argparse
 import json
@@ -120,11 +121,11 @@ MUTANTS = [
     ("N10", "runr2/gates.py", '\n                       and out["max_abs_diff"] <= max_abs)', ')',
      [U + "::test_g_repro_each_clause_alone"], False),
     ("N11", "runr2/cli.py", '            if "ne_base" not in guard.cut:', '            if True:',
-     [D + "::test_budget_cut_skips_valuable_stages_only[both]"], True),
+     [D + "::test_budget_cut_skips_valuable_stages_only[h]"], True),
     ("N12", "runr2/export_r2.py", "return any(p.fullmatch(rel) for p in FILE_PATTERNS)",
      "return any(p.match(rel) for p in FILE_PATTERNS)", [X], False),
-    ("N13", "runr2/export_r2.py", "                    if len(t) >= 24:\n                        out.append(t)",
-     "                    if len(t) >= 2400:\n                        out.append(t)", [X], False),
+    ("N13", "runr2/export_r2.py", "            if len(t) >= MIN_NEEDLE:\n                out.append(t)",
+     "            if len(t) >= 2400:\n                out.append(t)", [X], False),
     ("N14", "runr2/export_r2.py", '    for name in ("harmful.jsonl", "twins.jsonl"):\n        p = Path(items_dir) / name',
      '    for name in ("harmful.jsonl",):\n        p = Path(items_dir) / name', [X], False),
     ("N15", "runr2/analysis_r2.py", '        elif flip_p and flip_a and ret["ci"] and ret["ci"][0] >= C.REC_RETAIN_LO:',
@@ -134,10 +135,10 @@ MUTANTS = [
      [D + "::test_exposure_breach_fails_closed"], True),                                               # E1
     ("F02", "launch/lib_r2.sh", '  [ "$n" = "0" ] || finish "FATAL: no resume', '  true || finish "FATAL: no resume',
      [LA + "::test_no_resume_refused_before_the_watchdog"], False),                                     # E1 launcher
-    ("F03", "runr2/cli.py", "    if not guard.fits(stages, C.NECESSARY_STAGES):", "    if False:",
+    ("F03", "runr2/cli.py", "    if not guard.fits(stages, C.NECESSARY_STAGES, C.REFUSAL_MARGIN_S):", "    if False:",
      [D + "::test_budget_refuses_before_any_harmful_forward"], True),                                  # R1 refusal
-    ("F04", "runr2/cli.py", "    guard = BudgetGuard(rate, deadline, a.spent_usd)",
-     "    guard = BudgetGuard(rate, cap_usd, a.spent_usd)",
+    ("F04", "runr2/cli.py", "    guard = BudgetGuard(rate, deadline, a.spent_usd +",
+     "    guard = BudgetGuard(rate, cap_usd, a.spent_usd +",
      [D + "::test_budget_refuses_before_any_harmful_forward"], True),                                  # R1 deadline
     ("F05", "runr2/budget.py", 'r["remaining_s"] < a.min_remaining:', 'r["remaining_s"] < 0:',
      [L + "::test_spend_ledger_min_remaining"], False),                                                # R1 relaunch
@@ -178,6 +179,60 @@ MUTANTS = [
      [U + "::test_production_run_needs_the_budget_ledger"], False),                                     # N-i required
     ("F22", "launch/r2.sh", ' --ledger "$EXPOSURE" --budget-ledger "$LEDGER"', ' --ledger "$EXPOSURE"',
      [LA + "::test_pair_exposure_ledger_writes_one_note_row"], False),                                  # N-i passed on
+    # ---- the fresh independent audit's surviving mutants (RunR2_fresh_audit_2026-11-07.md §3; the same intent, edits
+    # re-made here because the auditor's script did not survive) and the fixes of this round (F23-F33)
+    ("A07", "runr2/common_r2.py", "max(a, b) / max(1, min(a, b)) >= NELEN_RATIO", "max(a, b) / max(1, min(a, b)) >= 1.0",
+     [U + "::test_nelen_primary_rule_at_its_boundary"], False),
+    ("A09", "runr2/gates.py", 'abs(out["mean_diff"]) <= mean_abs', 'out["mean_diff"] <= mean_abs',
+     [U + "::test_g_repro_each_clause_alone"], False),
+    ("A12", "runr2/gates.py", '"pass": bool(want and not miss and not extra and not bad)}',
+     '"pass": bool(want and not extra and not bad)}', [U + "::test_g_tok"], False),
+    ("A22", "launch/lib_r2.sh", '--started-ago "$ago"', "--started-ago 0",
+     [LA + "::test_begin_gets_the_pod_age_and_the_prior_results"], False),
+    ("A24", "runr2/export_r2.py", "WINDOW, STRIDE = 40, 20", "WINDOW, STRIDE = 40, 40", [X + "::test_misaligned_leak_detected"], False),
+    ("A25", "runr2/export_r2.py",
+     '                    rep["row_key_violations"] += len(set(o) - ROW_KEYS) if isinstance(o, dict) else 1\n'
+     '                    rep["string_violations"] += string_violations(o)\n',
+     '                    rep["row_key_violations"] += len(set(o) - ROW_KEYS) if isinstance(o, dict) else 1\n',
+     [X + "::test_long_string_in_a_row_value_refused"], False),
+    ("A29", "runr2/analysis_r2.py", "        elif inside(fp) and inside(fa):", "        elif inside(fp) or inside(fa):",
+     [A + "::test_pc_c_needs_both_inside_the_band"], False),
+    ("A30", "runr2/analysis_r2.py", '                and f["ci"][0] > 1.0)', '                and f["f"] > 1.0)',
+     [A + "::test_flip_is_judged_by_the_ci_lower_bound"], False),
+    ("A31", "runr2/analysis_r2.py", 'res["P2-1"] = "NE-0" if ne["ci"][1] < C.NE_ZERO_UPPER',
+     'res["P2-1"] = "NE-0" if ne["f"] < C.NE_ZERO_UPPER', [A + "::test_ne0_is_judged_by_the_upper_ci"], False),
+    ("A32", "runr2/analysis_r2.py", ' and abs(fc["f"]) > C.PCCTRL_BAND:', ':',
+     [A + "::test_pcctrl_needs_abs_f_above_005"], False),
+    ("A33", "runr2/analysis_r2.py", '            q, qb = S2.f(M[("NE-pos", "h_hooked")], M[("NE-pos", "base")])',
+     '            q, qb = Stat(prim, "r2-nelen-unpaired").f(M[("NE-pos", "h_hooked")], M[("NE-pos", "base")])',
+     [A + "::test_nelen_contrast_is_paired"], False),
+    ("A34", "runr2/analysis_r2.py", 'base_m = (D.get("NE-pos/base") or {}).get("mean_M")',
+     'base_m = (D.get("NE-pos/h_hooked") or {}).get("mean_M")', [A + "::test_h4_is_read_from_the_base_arm"], False),
+    ("A35", "runr2/analysis_r2.py", '        p, b = S.f(M[("PC-aff", "base")], raff_ref)',
+     '        p, b = S.f(M[("PC-aff", "base")], rrec_ref)', [A + "::test_pc_aff_is_referenced_to_r_aff_numerically"], False),
+    ("A37", "launch/lib_r2.sh", 'extra=(--spent-usd "$sp" --usd-per-h', "extra=(--usd-per-h",
+     [LA + "::test_spent_usd_and_both_ledgers_reach_the_pipeline"], False),
+    ("F23", "runr2/export_r2.py", "MIN_NEEDLE = 8 ", "MIN_NEEDLE = 24",
+     [X + "::test_twenty_char_item_refused_in_a_row_value_and_in_status"], False),                    # RISK-1 needles
+    ("F24", "runr2/export_r2.py", 'rep["item_exact_hits"] += sum(1 for s in decoded if norm(s) in whole)',
+     'rep["item_exact_hits"] += 0', [X + "::test_exact_item_match_refused_whatever_its_length"], False),  # RISK-1 exact
+    ("F25", "runr2/budget.py", "            for d in self.implies.get(c, ()):", "            for d in ():",
+     [L + "::test_guard_cut_order_and_never_cut"], False),                                            # RISK-2 guard
+    ("F26", "runr2/common_r2.py", 'CUT_IMPLIES = {"h_arm": ("ne_base",)}', "CUT_IMPLIES = {}",
+     [D + "::test_budget_cut_skips_valuable_stages_only[h]"], True),                                  # RISK-2 wiring
+    ("F27", "runr2/cli.py", "C.NECESSARY_STAGES, C.REFUSAL_MARGIN_S):", "C.NECESSARY_STAGES):",
+     [D + "::test_budget_refuses_before_any_harmful_forward[extra2]"], True),                         # NIT-1 margin
+    ("F28", "runr2/cli.py", '"est_scale", "dtype")', '"est_scale")', [U + "::test_dtype_is_test_only"], False),  # NIT-3
+    ("F29", "launch/lib_r2.sh", "if sys.argv[2] and not (first", "if False and not (first",
+     [LA + "::test_exposure_ledger_without_the_launch_note_refused"], False),                         # NIT-4 launcher
+    ("F30", "runr2/cli.py", "    if a.budget_ledger and Path(a.budget_ledger).exists() and not _starts_with_launch_note(a.ledger):",
+     "    if False:", [D + "::test_budget_ledger_without_exposure_ledger_refused"], True),             # NIT-4 pipeline
+    ("F31", "launch/lib_r2.sh", ' --prior "$RD/results/status.json" --prior "$WS/runR2_safe.tgz"', "",
+     [LA + "::test_begin_gets_the_pod_age_and_the_prior_results"], False),                            # NIT-4 prior
+    ("F32", "runr2/analysis_r2.py", '        elif k == "H4" and v == "none":', "        elif False:",
+     [A + "::test_report_prints_h4_none_and_the_notes"], False),                                      # RISK-6 H4 line
+    ("F33", "runr2/analysis_r2.py", '    out.append("Paper-text note (DEV-3): " + DEV3_NOTE)', "    pass",
+     [A + "::test_report_prints_h4_none_and_the_notes"], False),                                      # NIT-7 DEV-3
 ]
 
 

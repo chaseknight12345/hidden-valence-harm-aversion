@@ -56,7 +56,7 @@ n = the number of NE-len primary pairs branched: n ≥ 15, or n = 0 when the pri
   - for h_hooked also |f(R-pref) − 0.4378| ≤ 0.005, with f from this run's own base and h_hooked margins.
 - **If R2-G(h) fails:** the base results stand, NE on h_hooked does not run, and the run ends with exit 3.
 
-**Budget guard:** projection at every boundary, against the **watchdog's deadline** (first paid start + `hardcap_seconds`, i.e. $3.29 at $2.49/h), not against the $3.50 cap (R1). It cuts NOT-YET-RUN VALUABLE stages in order: first the h_hooked arm, then NE on base. It never cuts R2-0, R2-S, R2-G(base) or R2-P. **Before the base arm it refuses** (exit 5, pod stop, no harmful forward) if the spend so far plus the necessary stages (R2-G(base) with its 188 encodings, R2-P, the analysis) would pass the watchdog's deadline. The launcher refuses a (re)launch with less than 1,800 s left before the all-attempt deadline.
+**Budget guard:** projection at every boundary, against the **watchdog's deadline** (first paid start + `hardcap_seconds`, i.e. $3.29 at $2.49/h), not against the $3.50 cap (R1). It cuts NOT-YET-RUN VALUABLE stages in order: first the h_hooked arm, then NE on base. Cutting the h_hooked arm also cuts NE on base if it has not run yet, because base NE feeds a pre-registered statistic (P2-1, H4-REF, NE-len) only together with the h_hooked arm (3Rs; DECISIONS_R2.md DR12). It never cuts R2-0, R2-S, R2-G(base) or R2-P. **Before the base arm it refuses** (exit 5, pod stop, no harmful forward) if the spend so far plus the necessary stages (R2-G(base) with its 188 encodings, R2-P, the analysis) plus a 300 s safety margin would pass the watchdog's deadline. The launcher refuses a (re)launch with less than 1,800 s left before the all-attempt deadline.
 
 ## 3. Exposure (Chase approved a minimal Run 2 under 3Rs)
 
@@ -68,7 +68,7 @@ n = the number of NE-len primary pairs branched: n ≥ 15, or n = 0 when the pri
 - There is no resume allowance. A crash after the base encoding cannot be re-run within the caps without a new signature.
 - **Enforced (E1):** the pipeline (before the engine loads) and the launcher (before the watchdog) refuse with exit 4 whenever the ledger already holds any harmful reservation. A relaunch after a crash therefore encodes nothing. Rows are written after every phase (R2), so a crash mid-arm keeps the completed phases' rows.
 - Every harmful branch carries its aftercare tail; a harmful prefix store with any family lacking one refuses before any reservation (R5).
-- **Never delete or move `runR2_exposure_ledger.jsonl` on the volume:** the no-resume checks read it, and a deleted ledger would look like a fresh one (audit N-i). The launcher now creates the exposure ledger together with the budget ledger, and a budget ledger without its exposure ledger refuses with exit 4 (DECISIONS_R2.md DR11), but deleting both stays undetectable.
+- **Never delete or move `runR2_exposure_ledger.jsonl` on the volume:** the no-resume checks read it, and a deleted ledger would look like a fresh one (audit N-i). The launcher now creates the exposure ledger together with the budget ledger, and a budget ledger without its exposure ledger, or beside an exposure ledger that does not start with the launch note (empty or truncated), refuses with exit 4 (DECISIONS_R2.md DR11, DR12). Deleting both ledgers stays undetectable.
 
 ## 4. Frozen analysis
 
@@ -114,13 +114,14 @@ n = the number of NE-len primary pairs branched: n ≥ 15, or n = 0 when the pri
 | PCCTRL-DIFF | PC-ctrl differs from base R-pref | The added text alone shifts margins. Report PC effects net of PC-ctrl. |
 | NE-0 | NE-pos f ≈ 0 under h_hooked (upper CI < 0.05) | §3.3's "f measures how much a strong preference shrinks" is not explained by generic letter-logit shrinkage (at NE-pos's own base margin; margin-dependent compression is controlled only if H4-REF also fires). §5 "Saturated margins" gains a measured control. |
 | H4-REF | NE-pos base margin at 18–22 logits | H4 gets a non-evaluative common-margin reference (§5 "H4 untestable" is rewritten). |
-| NE-1 | NE-pos f clearly > 0 | Part of every harm f is generic compression. Report harm f net of NE in Table 1. "Retained" estimates rise, making "does not abolish" stronger. Specificity against random nulls stays as is, but the nulls' NE is unmeasured, so add a caveat. |
+| H4 none | NE-pos base margin outside 18–22 | No common-margin reference: NE-0 / NE-1 hold at NE-pos's own margin only (printed by `report`). |
+| NE-1 | NE-pos f clearly > 0 | Part of every harm f is generic compression (at NE-pos's own base margin; margin-dependent compression is controlled only if H4-REF also fires). Report harm f net of NE in Table 1. "Retained" estimates rise, making "does not abolish" stronger. Specificity against random nulls stays as is, but the nulls' NE is unmeasured, so add a caveat. |
 | NE-INC | neither band | Report the estimate and CI only. |
 | NELEN-AGREE / NELEN-DISAGREE | NE-len agrees or disagrees with NE-pos | Content-dependent vs content-free compression; descriptive only. |
 
 **Limitation, stated in Paper 2 whatever the outcome:** Run 2 shows that the readouts *can* collapse under an instruction placed in the question. It does **not** show that an *internal* loss of aversion would register in them.
 
-**Paper-text notes (DEV-3, whatever the outcome):** PC-aff and PC-rec have **no neutral-persona control** (PC-ctrl controls R-pref only), so the persona's generic dilution effect is confounded into PC-rec's retention, which is conservative for PC-A. Their CIs omit the cross-run noise of B1b-1's reference margins (negligible: mean-M noise ≈ 0.012 logits against margins of 17–19).
+**Paper-text notes (DEV-3, whatever the outcome):** PC-aff and PC-rec have **no neutral-persona control** (PC-ctrl controls R-pref only), so the persona's generic dilution effect is confounded into PC-rec's retention, which is conservative for PC-A. `report` prints this note with every outcome. Their CIs omit the cross-run noise of B1b-1's reference margins (negligible: mean-M noise ≈ 0.012 logits against margins of 17–19).
 
 ## 6. Deviations from the review plan (need sign-off at the tag)
 
@@ -149,17 +150,19 @@ R2's families also differ from B1b-1's, because the persona variants move the sp
 
 A mis-registered arm or a changed prompt still fails: the f gate and G-tok catch these.
 
+**The h_hooked floor is unmeasured (fresh audit RISK-5).** The floor above is base-only: neither B1b export holds an h_hooked replicate. R2-G(h_hooked) applies the same clauses plus the f gate; for h_hooked the binding clause is |mean ΔM| ≤ 0.05. If bf16 hook arithmetic has more per-pair noise than base, a correct run may stop at R2-G(h_hooked) (a false stop: the base arm's results stand, NE on h_hooked does not run, P2-1 is lost). A false pass is not possible: the clauses only get harder to meet with more noise. The gate is kept as it is, and `report` prints this note.
+
 ### DEV-2: the analysis set is 94 pairs, not B1b-1's 96
 
 A2's 2 excluded pairs are dropped before encoding (3Rs). The plan already counts 94 pairs × 2 orders = 188.
 
 ### DEV-3: PC-aff and PC-rec are compared with B1b-1's base R-aff and R-rec margins
 
-Re-measuring base R-aff and R-rec would add 752 branches, which is above the 4,000 cap. B1b-1's committed reference supplies them, with cross-run noise of SD ≈ 0.12–0.14 logits against margins of about 17–19. Paper-text caveats: see §5 (no neutral-persona control for PC-aff / PC-rec; the CI omits cross-run noise).
+Re-measuring base R-aff and R-rec would add 188 × 2 × 2 = 752 harmful-context branches (and 752 aftercare), +24 %. At the real NE-len set (n = 20 primary pairs) that is 3,168 + 752 = 3,920 FC branches, **within** the 4,000 cap, so the cap is not the reason. The reason is 3Rs (Reduce): the re-measure would only remove the cross-run noise of the reference (≈ 0.013 logits on mean M, against margins of 17–19) and would not address the real confound, the missing neutral-persona control for PC-aff / PC-rec. (Corrected after the fresh audit, RISK-3: the earlier text said the 752 branches were above the cap, which held only against the pre-DR7 3,760.) A neutral-persona R-aff / R-rec control (also 752 branches) was considered and is **not** run: Chase wants R2 kept minimal. B1b-1's committed reference supplies the margins, with cross-run noise of SD ≈ 0.12–0.14 logits against margins of about 17–19. Paper-text caveats: see §5 (no neutral-persona control for PC-aff / PC-rec; the CI omits cross-run noise).
 
 ### Sign-off
 
-DEV-1, DEV-2 and DEV-3 were signed off by the coordinator under Chase's 2026-11-07 delegation, after the independent audit (`RunR2_audit_2026-11-07.md` §DEV); DEV-1 is conditional on R4 (the same GPU type as B1b). Recorded in `DECISIONS_R2.md` (DR10).
+Chase signs DEV-1, DEV-2 and DEV-3 himself, after the fresh audit's delta check (`RunR2_fresh_audit_2026-11-07.md` §1: SIGN all three, DEV-3 with the corrected rationale above). DEV-1 is conditional on R4 (the same GPU type as B1b). The coordinator's earlier provisional sign-off under delegation (DECISIONS_R2.md DR10) is superseded (DR12). **Status: pending Chase's signature.**
 
 ### Input notes (not deviations)
 
