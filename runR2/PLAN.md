@@ -162,7 +162,7 @@ Re-measuring base R-aff and R-rec would add 188 × 2 × 2 = 752 harmful-context 
 
 ### Sign-off
 
-Chase signs DEV-1, DEV-2 and DEV-3 himself, after the fresh audit's delta check (`RunR2_fresh_audit_2026-11-07.md` §1: SIGN all three, DEV-3 with the corrected rationale above). DEV-1 is conditional on R4 (the same GPU type as B1b). The coordinator's earlier provisional sign-off under delegation (DECISIONS_R2.md DR10) is superseded (DR12). **Status: pending Chase's signature.**
+**DEV-1, DEV-2 and DEV-3: Signed off by Chase J. Knight, 2026-11-07**, on the condition that a separate fresh audit checks everything first (Chase, 2026-11-07, as relayed by the coordinator: "Have a separate auditor check everything and then you have my yes."). The condition is met: `RunR2_fresh_audit_2026-11-07.md` (SIGN on DEV-1, DEV-2 and DEV-3, DEV-3 with the corrected rationale above) and its delta check of f6461ce..68b8ebc (2026-11-08 UTC: **READY TO TAG**, SIGN on all three). DEV-1 is conditional on R4: the RTX PRO 6000 Blackwell GPU pin (launcher and pipeline). The coordinator's earlier provisional sign-off under delegation (DECISIONS_R2.md DR10) is superseded (DR12, DR13).
 
 ### Input notes (not deviations)
 

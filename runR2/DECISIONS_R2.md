@@ -127,3 +127,9 @@ test for each finding and the mutant table, is `RunR2_fixes_2026-11-07.md`. All 
     (SIGTERM after `pipeline()` returns: status text only) and N4 (the off-pod launcher test writes
     `/workspace/STOP_FAILED`), and A06 (NE-len below 15 pairs: `common_r2.planned()` refuses, fail closed).
   - Sign-off: DR10's provisional sign-off by the coordinator is superseded; Chase signs DEV-1..3 himself (PLAN §6).
+- **DR13 Sign-off of DEV-1..3 by Chase.** DEV-1, DEV-2 and DEV-3: Signed off by Chase J. Knight, 2026-11-07, on the
+  condition that a separate fresh audit checks everything first (Chase, 2026-11-07, as relayed by the coordinator:
+  "Have a separate auditor check everything and then you have my yes."). Condition met: RunR2_fresh_audit_2026-11-07.md
+  (SIGN on all three) and its delta check of f6461ce..68b8ebc (2026-11-08 UTC: READY TO TAG; SIGN on DEV-1, DEV-2 and
+  DEV-3). DEV-1 is conditional on R4, the RTX PRO 6000 Blackwell GPU pin. This supersedes DR10's provisional sign-off.
+  No code changed with this record; the tag `prereg-runR2` is set at this commit.
