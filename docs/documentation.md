@@ -179,9 +179,9 @@ The cloud container **cannot** reach runpod.io, huggingface.co or github.com (pr
 
 | name | id | address | storage | role |
 |---|---|---|---|---|
-| valence-olmo (v1) | 7bbc7u0au1t19b | 185.216.23.33:12425 | network volume | first attempt; host lost its GPU; abandoned |
-| valence-v2 | l9f56qx0v69rja | 154.54.102.53:11718 | 114 GB network volume `/workspace` (HF cache `/workspace/hf`) | Instruct Panel D, phase 1; ladder aborted on quota |
-| valence-v3 | g09rxuljt7w3mx | 185.216.23.194:48721 | small volume + **160 GB local container disk** (HF cache `/root/hf`) | phase 3, OLMo 3.1, ladder, fp32 re-runs |
+| valence-olmo (v1) | <redacted-id> | <redacted-ip> | network volume | first attempt; host lost its GPU; abandoned |
+| valence-v2 | <redacted-id> | <redacted-ip> | 114 GB network volume `/workspace` (HF cache `/workspace/hf`) | Instruct Panel D, phase 1; ladder aborted on quota |
+| valence-v3 | <redacted-id> | <redacted-ip> | small volume + **160 GB local container disk** (HF cache `/root/hf`) | phase 3, OLMo 3.1, ladder, fp32 re-runs |
 
 GPU: A100-SXM4-80GB on all. Image: Runpod PyTorch; `pip install --break-system-packages -U "transformers>=4.57" accelerate hf_transfer "huggingface_hub>=0.34" numpy datasets scikit-learn` (transformers 5.20.1 in practice). Runpod API key lives in `C:\Users\chase\.runpod\config.toml` (`apikey = …`) and in the pods' `/etc/rp_environment` — **rotate it** (§11A).
 

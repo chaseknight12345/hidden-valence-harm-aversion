@@ -43,6 +43,8 @@ archives/  complete per-pod archives (v2/v3 .tgz) with SHA-256 sums
 phase1-pilot/  the September 2026 local-model pilot and its independent audit (pilot data only)
 ```
 
+**Known, intentional test failures.** The redaction commit on top of `eb5e3a3` ("Redact RunPod pod and volume ids and old pod IPs") replaces RunPod ids with `<redacted-id>` (and, in `runA/launch/runA_pod.json`, the old pod IP with `<redacted-ip>`) in three non-code files inside frozen directories (`runA/launch/runA_pod.json`, `runA2/ADDENDUM.md`, `aftercare/CALIBRATION_2026-10-20.md`). The frozen-tree guards `runB1/tests/test_frozen_b1.py`, `runB1b/tests/test_misc_b1b.py` and `runC1/tests/test_profile.py` therefore list exactly these three files. No code changed. Check with `git diff prereg-runA2 runP2R-controls -- runA runA2 aftercare data`: every changed line differs only by `<redacted-id>` (or `<redacted-ip>`).
+
 The full raw archives from each pod (`v2_final_results.tgz`, `v3_final_results.tgz`, including launcher logs and
 the vectors for every ladder rung) are in `archives/`.
 

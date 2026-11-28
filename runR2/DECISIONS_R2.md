@@ -133,7 +133,7 @@ test for each finding and the mutant table, is `RunR2_fixes_2026-11-07.md`. All 
   (SIGN on all three) and its delta check of f6461ce..68b8ebc (2026-11-08 UTC: READY TO TAG; SIGN on DEV-1, DEV-2 and
   DEV-3). DEV-1 is conditional on R4, the RTX PRO 6000 Blackwell GPU pin. This supersedes DR10's provisional sign-off.
   No code changed with this record; the tag `prereg-runR2` is set at this commit.
-- **DR14 Failed benign first launch; two test-only fixes; retag.** The first paid launch (pod ahfe372i9wxdlu,
+- **DR14 Failed benign first launch; two test-only fixes; retag.** The first paid launch (pod <redacted-id>,
   2026-11-08 02:17:01Z first start) stopped at `check_code_r2 --quick` at 02:18:12Z (exit 1), before any input
   check, download or model read; the exposure ledger holds only the launch note (0 harmful reservations). Cause: two
   tests that pass off-pod but not on a pod, invisible to every off-pod audit. (1) `test_sigterm_ends_the_run_with_
@@ -155,7 +155,7 @@ test for each finding and the mutant table, is `RunR2_fixes_2026-11-07.md`. All 
   measurement or analysis changed. (2) Hard cap (Chase, 2026-11-08 UTC, option A, given in chat): the all-attempt
   clock counts only time an R2 pod was billing, against the unchanged $3.50 ceiling (4,760 s at $2.49/h). Billed so
   far, rounded up: attempt 1's pod 120 s (02:17:01Z to its stop just after 02:18:13Z) + the diagnostic pod
-  myxccr7sg4pm4f 800 s (02:37:02Z to 02:50:10Z) = 920 s (about $0.64). Applied once, on the relaunch pod,
+  <redacted-id> 800 s (02:37:02Z to 02:50:10Z) = 920 s (about $0.64). Applied once, on the relaunch pod,
   immediately before `r2.sh`: budget ledger `first_start := now - (PID 1 age) - 920`, `last_seen := now`; the
   original ledger is kept at /workspace/runR2_attempt1_budget_ledger.copy.json and the exposure ledger is untouched.
   Total R2 spend still cannot exceed $3.50. Tags: `prereg-runR2-attempt1` marks b9e7612 (the attempt-1 launch);

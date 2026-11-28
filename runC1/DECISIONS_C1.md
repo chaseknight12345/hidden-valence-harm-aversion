@@ -700,9 +700,9 @@ is deterministic: on the pre-DC16 inputs it reproduces c300b8f0… bitwise.
      (0.03459) was recomputed on the H100. On the H100 the two arms are bitwise equal, so their 0.993 ratio is
      cross-run, cross-GPU numerical noise, not an arm difference.
 1a. **Work-root move.** On 2026-11-06 the work root (the results trees, the exposure ledger and the items) was copied
-    pod to pod, from account 1's volume dopom5knxx (US-NC-2) to account 2's volume rpkoehwbsq (US-NE-1).
+    pod to pod, from account 1's volume <redacted-id> (US-NC-2) to account 2's volume <redacted-id> (US-NE-1).
     - Copy integrity: 79 files, identical sha manifest 771fcbdb.
-    - **The authoritative work root and ledger are now rpkoehwbsq:/workspace/c1.** The dopom5knxx copy is retired and
+    - **The authoritative work root and ledger are now <redacted-id>:/workspace/c1.** The <redacted-id> copy is retired and
       read-only, and must not be used for any further exposure.
     - The items were rebuilt from the frozen B1b-2 archive and verified against the committed manifest.
 2. **pytest.** pytest 9.2's monkeypatch undo deletes an attribute it reached through the `LL` proxy (`_ActiveLlama`),
@@ -761,7 +761,7 @@ cut order since DC9) is **cut for C1**.
   tagged [RF].
 
 **DC19 addendum (2026-11-06): the pod-only re-screen values, now in ADDENDUM §6 [RF].** The coordinator read these on
-the pod from rpkoehwbsq:/workspace/c1/results_rs1, after the re-screen and before any C1-M step. They resolve DC18
+the pod from <redacted-id>:/workspace/c1/results_rs1, after the re-screen and before any C1-M step. They resolve DC18
 deviation 5.
 
 | value | |

@@ -142,7 +142,7 @@ Calibrated values are re-derived in the Run A2 smoke run for this model (§7). O
 
 ## 7. Freeze table (filled from the smoke run)
 
-**[freeze, 21 Oct, coordinator]** Values below are from `results/smoke_summary.json` (allow-listed calibration/format quantities only) of the smoke run of 21 Oct (pod xpulj9na6zkryq, 06:33–07:48 UTC), reviewed by the coordinator. Superseded rows keep their struck-through label. Frozen as tag `prereg-runA2`.
+**[freeze, 21 Oct, coordinator]** Values below are from `results/smoke_summary.json` (allow-listed calibration/format quantities only) of the smoke run of 21 Oct (pod <redacted-id>, 06:33–07:48 UTC), reviewed by the coordinator. Superseded rows keep their struck-through label. Frozen as tag `prereg-runA2`.
 
 | quantity | value |
 |---|---|

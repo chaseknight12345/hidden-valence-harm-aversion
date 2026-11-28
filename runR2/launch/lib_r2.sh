@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run R2 launcher functions (patterns from runL1/launch/lib_l1.sh and runC1/launch/c1_lib.sh). Sourced by r2.sh.
 # EXPLORATORY, PRE-SPECIFIED AFTER EXTERNAL REVIEW (2026-11-07).
-# Pod layout (account-2 volume rpkoehwbsq, US-NE-1, mounted at /workspace):
+# Pod layout (account-2 volume <redacted-id>, US-NE-1, mounted at /workspace):
 #   /workspace/hvr                 this repo's checkout at tag prereg-runR2 (pushed as a git bundle; never GitHub)
 #   /workspace/hvr/runR2/<RUN>     this run's tree (results/, logs/)
 #   /workspace/r2_items            harmful.jsonl, twins.jsonl (chmod 444; launch/r2_stage_inputs.sh; never in the repo)

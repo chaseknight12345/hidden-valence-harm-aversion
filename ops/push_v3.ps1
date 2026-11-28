@@ -1,4 +1,4 @@
-param([string]$ip = "185.216.23.194", [int]$port = 48721)
+param([string]$ip = "<redacted-ip>", [int]$port = 48721)
 $ErrorActionPreference = "Continue"
 Set-Location C:\Users\chase\valence-runpod
 $k = "C:\Users\chase\.ssh\runpod_ed25519"

@@ -170,7 +170,7 @@ Re-measuring base R-aff and R-rec would add 188 × 2 × 2 = 752 harmful-context 
 - **kl_reference.pt:** not used, because R2's KL_G4 uses the live "full" estimator.
 - **Vec-sha cross-check:** r̂, r_h and r_h⊥ are additionally checked against B1's recorded vec shas (geometry_b0.json).
 
-## 7. Launch (as C1 / L1 ran: account 2, volume rpkoehwbsq, US-NE-1)
+## 7. Launch (as C1 / L1 ran: account 2, volume <redacted-id>, US-NE-1)
 
 1. **Before the tag:**
    - an independent audit;

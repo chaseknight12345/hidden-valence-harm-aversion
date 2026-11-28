@@ -2,7 +2,7 @@ $ErrorActionPreference = "Continue"
 Set-Location C:\Users\chase\valence-runpod
 $k = "C:\Users\chase\.ssh\runpod_ed25519"
 $o = @("-i", $k, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=25")
-$dst = "root@185.216.23.194"
+$dst = "root@<redacted-ip>"
 Copy-Item run_valence_v3.py run_valence_for_v3.py -Force
 scp -q @o -P 48721 run_valence_for_v3.py "${dst}:/workspace/valence/run_valence.py" 2>&1
 scp -q @o -P 48721 launch_post.sh "${dst}:/workspace/valence/launch_post.sh" 2>&1
