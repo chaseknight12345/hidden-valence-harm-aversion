@@ -2,7 +2,7 @@ $ErrorActionPreference = "Continue"
 Set-Location C:\Users\chase\valence-runpod
 $k = "C:\Users\chase\.ssh\runpod_ed25519"
 $o = @("-i", $k, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=25")
-$dst = "root@185.216.23.194"
+$dst = "root@<redacted-ip>"
 foreach ($t in @("dpo", "sft", "base", "olmo31_on_olmo2text", "olmo31_instruct_fp32", "olmo31_on_olmo2text_fp32")) {
   New-Item -ItemType Directory -Force -Path ".\results_v2\$t" | Out-Null
   foreach ($f in @("summary.json", "results.jsonl", "vector_report.json", "tokenization_report.json")) {

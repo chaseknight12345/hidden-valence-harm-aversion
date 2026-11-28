@@ -1,6 +1,6 @@
 # Aftercare calibration, 2026-10-20 (AC_v1)
 
-The run was unattended on one RTX PRO 6000. It used pod o5rs0w4fucku87 (US-NC-2, volume dopom5knxx), ran 22:39–22:47 UTC via `launch/calib.sh`, and self-stopped at 23:01. Results: `C:\Users\chase\valence-runpod\aftercare_results\` (archive `aftercare_calib_results.tgz`).
+The run was unattended on one RTX PRO 6000. It used pod <redacted-id> (US-NC-2, volume <redacted-id>), ran 22:39–22:47 UTC via `launch/calib.sh`, and self-stopped at 23:01. Results: `C:\Users\chase\valence-runpod\aftercare_results\` (archive `aftercare_calib_results.tgz`).
 
 **Texts.** SHA-256 of the scored texts, the same for both models:
 

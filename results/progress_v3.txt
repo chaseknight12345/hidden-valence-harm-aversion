@@ -1,4 +1,4 @@
-2026-10-17T07:04:12Z START v3 pod=g09rxuljt7w3mx
+2026-10-17T07:04:12Z START v3 pod=<redacted-id>
 2026-10-17T07:04:12Z control-plane check: HTTP 200
 GPU 0: NVIDIA A100-SXM4-80GB (UUID: GPU-e2a80ab9-2f82-0095-d9ff-77cdb93550c4)
 overlay         160G   16M  160G   1% /
@@ -13,7 +13,7 @@ deps ok 5.20.1
 2026-10-17T08:17:27Z olmo31_instruct: 80 sessions generated
 2026-10-17T08:27:01Z olmo31_instruct: n=80 slope=0.164 rand_max=0.080 | dm(-1)=-0.163 t=-9.0 | dm(+1)=0.155 t=14.1
 2026-10-17T08:27:01Z FINISH v3: V3 QUEUE DONE
-2026-10-17T08:44:23Z START ladder pod=g09rxuljt7w3mx
+2026-10-17T08:44:23Z START ladder pod=<redacted-id>
 2026-10-17T08:44:23Z control-plane check: HTTP 200
 GPU 0: NVIDIA A100-SXM4-80GB (UUID: GPU-e2a80ab9-2f82-0095-d9ff-77cdb93550c4)
 2026-10-17T08:44:24Z hf cache wiped; 160G free

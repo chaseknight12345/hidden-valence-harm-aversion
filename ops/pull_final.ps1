@@ -2,7 +2,7 @@ $ErrorActionPreference = "Continue"
 Set-Location C:\Users\chase\valence-runpod
 $k = "C:\Users\chase\.ssh\runpod_ed25519"
 $o = @("-i", $k, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=25")
-$dst = "root@185.216.23.194"
+$dst = "root@<redacted-ip>"
 $chk = 'cd /workspace/valence; grep -c POST.DONE logs/progress.txt; tail -2 logs/progress.txt | cut -c1-220; ls -la /workspace/valence_results.tgz 2>&1 | cut -c1-100'
 Write-Host "===== check ====="
 ssh @o -p 48721 $dst $chk 2>&1

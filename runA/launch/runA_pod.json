@@ -1,9 +1,9 @@
 {
-    "id":  "y1hzdyaoweh1q4",
+    "id":  "<redacted-id>",
     "name":  "runA-main",
     "dc":  "US-NC-2",
-    "volumeId":  "dopom5knxx",
-    "ip":  "198.13.252.111",
+    "volumeId":  "<redacted-id>",
+    "ip":  "<redacted-ip>",
     "port":  23352,
     "costPerHr":  2.49,
     "created":  "2026-10-20T17:27:00"

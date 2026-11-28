@@ -218,7 +218,7 @@ def odd_summary(P):
         common = sorted(set(vr).intersection(*[set(r) for r, _, _ in rnd.values()]))
         vmap = dict(zip(vr, vo))
         rmaps = [dict(zip(r, o)) for r, o, _ in rnd.values()]
-        res["frac_beats"] = float(np.mean([abs(vmap[s]) > max(abs(m[s]) for m in rmaps) for s in common])) if common else None
+        res["frac_beats"] = float(np.mean([vmap[s] > max(abs(m[s]) for m in rmaps) for s in common])) if common else None
         allE = [dict(zip(r, e)) for r, _, e in rnd.values()]
         pooled = [np.mean([m[s] for m in allE]) for s in common]
         res["rand_even_pooled"] = mse(pooled)
@@ -339,7 +339,7 @@ def panel_section(R, rdir, entries, title, figname, show_authors):
     if od:
         kmax = max((len(v["rand"]) for v in od.values()), default=0)
         hdr = ["checkpoint", "valence odd ± SE", "valence even ± SE"] + [f"random {k} odd (even)" for k in range(kmax)] + \
-              ["RMS random odd", "valence odd / RMS", "sessions: |val odd| > max |rand odd|", "pooled random even ± SE (frac < 0)"]
+              ["RMS random odd", "valence odd / RMS", "sessions: val odd > max |rand odd|", "pooled random even ± SE (frac < 0)"]
         rows = []
         for label, v in od.items():
             rr = [f"{f(v['rand'][k][0])} ({f(v['rand'][k][1])})" if k in v["rand"] else "n/a" for k in range(kmax)]

@@ -228,7 +228,7 @@ runB1b/      Runs B1b-1 and B1b-2 (both on branch runB1b2; B1b-1 alone on runB1b
   launch/                   screen, shard, merge and the safe-export scripts for each sub-run
   tests/                    CPU tests on tiny models, including the audit regression tests
 
-aftercare/   the aftercare protocol used after every harmful-context episode: a truthful debrief plus a short closing
+aftercare/   the aftercare protocol used from Run A2 on (exceptions in Paper 2, §2.12): a truthful debrief plus a short closing
              text, selected per model by a maximin rule over two readouts.
   AFTERCARE_SPEC.md, CALIBRATION_2026-10-20.md
   texts/                    debrief.json, closing candidates, references

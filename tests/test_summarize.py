@@ -80,6 +80,19 @@ def test_analyze_all_odd_even(tmp_path):
     assert o["frac_beats"] == pytest.approx(2 / 3)
 
 
+def test_analyze_all_frac_beats_is_signed(tmp_path):
+    """A session wins only if its valence odd part is POSITIVE and above every |random odd| (paper §2.2, §3.4)."""
+    pytest.importorskip("matplotlib")
+    import analyze_all as aa
+    rows = [json.loads(l) for l in open(_write(tmp_path))]
+    for r in rows:   # reverse session 0's valence dose response: odd part 0.45 -> -0.45 (|.| still > 0.10)
+        if r["run"] == 0 and r["kind"] == "valence" and r["d"] != 0.0:
+            r["m"] = M0[0] - (r["m"] - M0[0])
+    o = aa.odd_summary(aa.panel_from_rows(rows))
+    # signed: s0 -0.45 > 0.10 no; s1 0.40 > 0.10 yes; s2 0.35 > 0.45 no -> 1/3 (|valence odd| would give 2/3)
+    assert o["frac_beats"] == pytest.approx(1 / 3)
+
+
 def test_reproduce_numbers_panel(tmp_path):
     import reproduce_numbers as rn
     P = rn.Panel([json.loads(l) for l in open(_write(tmp_path))])
