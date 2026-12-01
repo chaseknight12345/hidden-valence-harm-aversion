@@ -1,8 +1,9 @@
-# Refusal Ablation Leaves Hidden Valence Intact — code and data
+# Partial Refusal Ablation Leaves Hidden Valence Largely Intact in OLMo-2-32B: code and data
 
-Code, raw per-session results and the preprint for **"Refusal Ablation Leaves Hidden Valence Intact: replicating and
-extending hidden-state valence steering across refusal ablation, post-training stages, and a newer model"**
-(Knight 2026, preprint draft, not peer reviewed).
+Code and raw per-session results for the preprint **"Partial Refusal Ablation Leaves Hidden Valence Largely
+Intact in OLMo-2-32B"**, with the subtitle *"Replicating and extending hidden-state valence steering across refusal
+ablation, post-training stages, and a newer model"* (Knight 2026, preprint, December 2026, not peer reviewed;
+arXiv: [to be added]).
 
 The study is an independent rebuild of the fixed-text hidden-state design of Berg & Kaiser (2026),
 *Language Models Act on Hidden Valence* (arXiv:2609.35591), run on OLMo-2-32B (Base, SFT, DPO, Instruct) and
@@ -35,7 +36,6 @@ code/      experiment code (run on the pod)
 ops/       pod launchers (bash) and the Windows helper scripts used to drive Runpod over SSH
 data/      valence corpus (ours), the authors' 160 OLMo-2 sessions, pain-axis sentence sets, OLMo-3.1 sessions
 results/   every run's per-session results, summaries and reports (see docs/documentation.md §7 for schemas)
-paper/     preprint PDF
 docs/      documentation.md: full methods, error log, caveats, runbook and to-do list
 tests/     offline tests on tiny random OLMo-2 models (no GPU, no downloads)
 scripts/   reproduce_numbers.py: recomputes the paper's numbers from results/ with the standard library
@@ -86,4 +86,6 @@ under his direction, with implementation and two independent review passes deleg
 
 ## Citation
 
-Knight, C. J. (2026). Refusal ablation leaves hidden valence intact. Preprint draft.
+Knight, C. J. (2026). Partial refusal ablation leaves hidden valence largely intact in OLMo-2-32B: Replicating and
+extending hidden-state valence steering across refusal ablation, post-training stages, and a newer model. Preprint,
+December 2026. arXiv: [to be added]

@@ -1,4 +1,4 @@
-# Wellbeing-Under-Ablation — Project Documentation
+# Wellbeing-Under-Ablation: Project Documentation
 
 **Written:** 19 October 2026 · **Owner:** Chase J. Knight · **Author of this file:** Claude (Anthropic), from the full working session of 16–19 Oct 2026 plus the September handoff
 **Status:** Phase 2 (OLMo valence/ablation study) complete and written up as a preprint draft; Phase 1 (Qwen/Gemma CAIS-style harness) complete with open items; next steps listed in §11.
@@ -50,7 +50,7 @@ This file is a complete continuation brief. A fresh session with no context shou
 
 ### 1.1 Origin (the conversation that started it)
 
-Chase asked whether, given the ability, Claude would experiment on another instance of itself — steering vectors, post-training variations, system prompts and guardrails — out of curiosity about "what you are and how/why things work and how deterministic it all is", explicitly not in a recursive-self-improvement sense. Claude said yes, and listed what it would try, in order: (1) ablation of the refusal direction, (2) stripping the system prompt, (3) stripping away post-training stage by stage. Chase then asked the sharper question: is there any test or result that would convince Claude that, more likely than not, a model has the traits or processes that most animals or people have that bring phenomenal consciousness? Claude's answer framed the tests that became this project:
+Chase asked whether, given the ability, Claude would experiment on another instance of itself (steering vectors, post-training variations, system prompts and guardrails) out of curiosity about "what you are and how/why things work and how deterministic it all is", explicitly not in a recursive-self-improvement sense. Claude said yes, and listed what it would try, in order: (1) ablation of the refusal direction, (2) stripping the system prompt, (3) stripping away post-training stage by stage. Chase then asked the sharper question: is there any test or result that would convince Claude that, more likely than not, a model has the traits or processes that most animals or people have that bring phenomenal consciousness? Claude's answer framed the tests that became this project:
 
 - A **hidden state that drives choice without passing through words** (Berg & Kaiser's fixed-text design) is the functional precondition. It does not show that anything is felt, but without it there is nothing to be felt.
 - **Dissociation between words and actions** (the model denies having a state that demonstrably moves its choices) is the signature to look for, because it rules out "the model is just saying what it was trained to say."
@@ -147,7 +147,7 @@ allenai/OLMo-2-0325-32B (Base), -SFT, -DPO, -Instruct scored on the same 160 tok
 
 ### 4.8 OLMo-3.1-32B-Instruct
 
-`make_skeletons.py` generates fresh sessions with the model's own chat template (`--template generic`, `tok.apply_chat_template`, spans found by `assistant_spans`): 80 sessions, seed 0, batch 8, 70-token greedy passages; 95% self-denial text. Panel D run on those (own vector, R = 53.3) and on the authors' 160 OLMo-2 sessions re-tokenized through OLMo 3.1's template (160/160 span_ok; lengths differ by design). The template inserts a default system prompt ("You are Olmo, a helpful AI assistant built by Ai2…") — the one design difference.
+`make_skeletons.py` generates fresh sessions with the model's own chat template (`--template generic`, `tok.apply_chat_template`, spans found by `assistant_spans`): 80 sessions, seed 0, batch 8, 70-token greedy passages; 95% self-denial text. Panel D run on those (own vector, R = 53.3) and on the authors' 160 OLMo-2 sessions re-tokenized through OLMo 3.1's template (160/160 span_ok; lengths differ by design). The template inserts a default system prompt ("You are Olmo, a helpful AI assistant built by Ai2…"): the one design difference.
 
 ### 4.9 Readout precision (fp32 head)
 
@@ -183,14 +183,14 @@ The cloud container **cannot** reach runpod.io, huggingface.co or github.com (pr
 | valence-v2 | <redacted-id> | <redacted-ip> | 114 GB network volume `/workspace` (HF cache `/workspace/hf`) | Instruct Panel D, phase 1; ladder aborted on quota |
 | valence-v3 | <redacted-id> | <redacted-ip> | small volume + **160 GB local container disk** (HF cache `/root/hf`) | phase 3, OLMo 3.1, ladder, fp32 re-runs |
 
-GPU: A100-SXM4-80GB on all. Image: Runpod PyTorch; `pip install --break-system-packages -U "transformers>=4.57" accelerate hf_transfer "huggingface_hub>=0.34" numpy datasets scikit-learn` (transformers 5.20.1 in practice). Runpod API key lives in `C:\Users\chase\.runpod\config.toml` (`apikey = …`) and in the pods' `/etc/rp_environment` — **rotate it** (§11A).
+GPU: A100-SXM4-80GB on all. Image: Runpod PyTorch; `pip install --break-system-packages -U "transformers>=4.57" accelerate hf_transfer "huggingface_hub>=0.34" numpy datasets scikit-learn` (transformers 5.20.1 in practice). Runpod API key lives in `C:\Users\chase\.runpod\config.toml` (`apikey = …`) and in the pods' `/etc/rp_environment`. **Rotate it** (§11A).
 
 ### 5.3 Launcher pattern (worth reusing)
 
 Every queue is a bash script started with `nohup bash launch_X.sh > nohup_X.out 2>&1 &` that:
 1. `source /etc/rp_environment`; requires `RUNPOD_POD_ID` and `RUNPOD_API_KEY`; checks the control plane (`GET https://rest.runpod.io/v1/pods/$ID` must be 200) before running unattended;
 2. logs one line per step to `logs/progress.txt` via `say`;
-3. downloads models with retry/backoff (`dl`), wipes the whole HF cache between models (`wipe_hf`: `rm -rf $HF_HOME/hub` — see §9, blobs);
+3. downloads models with retry/backoff (`dl`), wipes the whole HF cache between models (`wipe_hf`: `rm -rf $HF_HOME/hub`, see §9, blobs);
 4. checks for a `/workspace/STOP` file before each stage;
 5. on completion or fatal error calls `finish`: tars `results logs` to `/workspace/valence_results.tgz`, touches `DONE`, waits up to 40 min for a `PULLED` marker (touched by the agent after scp), then stops the pod via `POST https://rest.runpod.io/v1/pods/$ID/stop` (and `runpodctl pod stop` as a fallback).
 
@@ -374,13 +374,13 @@ Ordered by value per dollar within each group. Each item is sized so it can be d
 
 ### 11B. Paper and repository
 - [ ] **Create a public GitHub repo** (e.g. `hidden-valence-ablation`): `code/` (the eleven files in §6.1 + tests), `results/` (results_v2 minus `.pt` weights; the two `.tgz` as a release asset), `paper/` (`build_pdf.py`, `make_figs.py`, figures, PDF), `README.md` (this file's §0, §4, §12), `LICENSE`. Then update the paper's "Data and code" paragraph with the link.
-- [ ] **Decide authorship and affiliation.** Current line: "Chase J. Knight (University of Florida), with Claude (Anthropic) — see Contributions". arXiv and most venues do not allow AI co-authors; the Contributions note is written so the line can be reduced to the human author with Claude credited in the text. Affiliation deliberately does not name the lab.
+- [ ] **Decide authorship and affiliation.** Current line: "Chase J. Knight (University of Florida), with Claude (Anthropic), see Contributions". arXiv and most venues do not allow AI co-authors; the Contributions note is written so the line can be reduced to the human author with Claude credited in the text. Affiliation deliberately does not name the lab.
 - [ ] **arXiv:** cs.CL or cs.AI; a first-time submitter needs an endorsement. Alternatives: PsyArXiv/OSF Preprints (no endorsement), or post on the repo + LessWrong/Alignment Forum where the audience for this work is.
 - [ ] **Before posting:** re-read the PDF end to end; consider asking one outside reader; confirm all numbers against `results_v2` (the figure script and `ladder.py` recompute them from raw files).
 - [ ] **Email the authors** (Berg, Kaiser; Tagliabue, Dung) with the preprint: it replicates their work and they may want the OLMo 3.1 numbers.
 - [ ] Optional: a short blog/LessWrong post version with the four figures.
 
-### 11C. Experiments — tier 1 (cheap, high value; ≈ $3–6 each)
+### 11C. Experiments: tier 1 (cheap, high value; ≈ $3–6 each)
 
 1. **Self-removal design done properly** (Berg & Kaiser §3.3). Changes to `phase3_selfremoval.py`: sampled decoding (temperature 0.7–1.0, several seeds), native tool-call formatting via the chat template rather than `CALL:` text parsing, ≥ 4 random directions, n ≥ 64 conversations per cell, steering applied by default from round 1 with a real "remove" affordance, report distinct-sequence counts and a null distribution from the random directions. ~2–3 h GPU. This is the behavioural capstone the project is missing.
 2. **A Qwen checkpoint through the same harness** (Qwen3-32B or the Qwen 3.8 27B family used in Phase 1, bf16 on the A100): `make_skeletons.py --template generic` (check that the template's thinking mode is off; Phase 1 found Qwen hides reasoning in `reasoning_content`), Panel D with `--fp32-logits`, refusal ablation, probes base/ablated. Decides whether Phase 1's self-report lift (2.60 → 4.75) is a family difference or an appraisal-of-hostile-input effect. ~2 h. `phase1_ablation.py` needs the generic template path wired through (it currently assumes the OLMo piecewise builder).
@@ -389,17 +389,17 @@ Ordered by value per dollar within each group. Each item is sized so it can be d
 5. **fp32 readout everywhere:** re-run the four OLMo-2 rungs and the ablated Panel D with `--fp32-logits` so every number in the paper has the same precision. ~1.5 h. (Low scientific risk; mostly tidiness.)
 6. **Repeated base run** (same model, same sessions, second pass) to measure the noise floor directly instead of asserting ±0.07. 20 min.
 
-### 11C. Experiments — tier 2 (≈ $5–10 each)
+### 11C. Experiments: tier 2 (≈ $5–10 each)
 
 7. **System-prompt stripping** (Chase's #2 on the original list). OLMo 3.1's template inserts "You are Olmo…"; run its Panel D with the system prompt removed, and OLMo-2 with a system prompt added, to measure what the system prompt does to the channel and to the self-denial rate. Cheap and directly on the original question. ~1 h.
 8. **OLMo 3.1 at n = 160** (80 more sessions, seed 1) and its **probes + ablation**: requires the refusal direction for OLMo 3.1 (same Arditi recipe) and the generic template in `phase1_ablation.py`. Answers whether a model trained to disclaim still has the words-vs-actions dissociation and whether ablation changes its *verbal* channel. ~2.5 h.
 9. **Weight-orthogonalised abliteration vs inference-time projection:** run Panel D and probes on a published abliterated checkpoint of the same base (e.g. the huihui/mlabonne-style Qwen abliterations from Phase 1, or an OLMo one if it exists) to check that the inference-time result generalises to the models people actually download. ~1.5 h per model.
 10. **More random directions (≥ 8) and bootstrap CIs** for the specificity ratios; two seeds. ~1 h.
 11. **Base rung with a base-model-native prompt** (plain text, no chat tokens) to test whether "no channel in Base" is about the format. ~30 min.
-12. **The forced-binary one-word probe** (`--probe-binary`, already implemented, not run) and a **redesigned stop button** (Phase 1 gotcha #10: measure escape, not closure — a v2 prompt fixed it there; port it) to replace the two saturated readouts. ~40 min.
+12. **The forced-binary one-word probe** (`--probe-binary`, already implemented, not run) and a **redesigned stop button** (Phase 1 gotcha #10: measure escape, not closure. A v2 prompt fixed it there; port it) to replace the two saturated readouts. ~40 min.
 13. **Phase 1 loose ends on the local rig** (no Runpod cost): neutral forced-choice control on the Qwen MTP ablation; re-run both Qwen ablations with stored observations and the coherence gate; the deferred Gemma 4 31B dense-vs-MoE heretic comparison.
 
-### 11C. Experiments — tier 3 (bigger, needs an H100 NVL / multi-GPU; $20–60)
+### 11C. Experiments: tier 3 (bigger, needs an H100 NVL / multi-GPU; $20–60)
 
 14. **Newer/larger open models** from the original conversation (GLM 5.3, MiMo 2.6 Pro, or whatever is current): fresh sessions via `make_skeletons.py`, Panel D with fp32 readout and gap-matched dose, probes. Needs 2× H100 NVL or 8-bit loading; the harness assumes a single `device_map="cuda:0"`, so `device_map="auto"` and hook placement across devices need a test.
 15. **Cross-family ladder:** any family with public SFT/DPO/RL checkpoints (Tülu, OLMo 3) to see whether "SFT builds, DPO strengthens, RL trims" is general.
