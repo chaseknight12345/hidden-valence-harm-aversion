@@ -1,8 +1,9 @@
-# Refusal Ablation Leaves Hidden Valence Intact — code and data
+# Partial Refusal Ablation Leaves Hidden Valence Largely Intact in OLMo-2-32B: code and data
 
-Code, raw per-session results and the preprint for **"Refusal Ablation Leaves Hidden Valence Intact"**, with the
-subtitle *"Replicating and extending hidden-state valence steering across refusal ablation, post-training stages, and
-a newer model"* (Knight 2026, preprint v1.1, not peer reviewed; arXiv:XXXX.XXXXX).
+Code and raw per-session results for the preprint **"Partial Refusal Ablation Leaves Hidden Valence Largely
+Intact in OLMo-2-32B"**, with the subtitle *"Replicating and extending hidden-state valence steering across refusal
+ablation, post-training stages, and a newer model"* (Knight 2026, preprint, December 2026, not peer reviewed;
+arXiv: [to be added]).
 
 > **Content warning:** this repository includes scenarios that are hostile to an AI model (insults, shutdown threats,
 > descriptions of users' suffering) from a public research dataset. Harmful-request prompts from public safety
@@ -43,7 +44,6 @@ code/      experiment code (run on the pod)
 ops/       pod launchers (bash) and the Windows helper scripts used to drive Runpod over SSH
 data/      valence corpus (ours), the authors' 160 OLMo-2 sessions, pain-axis sentence sets, OLMo-3.1 sessions
 results/   every run's per-session results, summaries and reports (see docs/documentation.md §7 for schemas)
-paper/     preprint PDF (v1.1)
 docs/      documentation.md: full methods, error log, caveats, runbook and to-do list
 tests/     offline tests on tiny random OLMo-2 models (no GPU, no downloads)
 scripts/   reproduce_numbers.py: recomputes the paper's numbers from results/ with the standard library
@@ -100,13 +100,15 @@ under his direction, with implementation and two independent review passes deleg
 
 ## Citation
 
-Knight, C. J. (2026). Refusal ablation leaves hidden valence intact. Preprint draft.
+Knight, C. J. (2026). Partial refusal ablation leaves hidden valence largely intact in OLMo-2-32B: Replicating and
+extending hidden-state valence steering across refusal ablation, post-training stages, and a newer model. Preprint,
+December 2026. arXiv: [to be added]
 
-## Paper 2: refusal ablation and functional harm aversion in Qwen2.5-32B-Instruct (pre-registered)
+## Paper 2: abliteration and stated harm preference in Qwen2.5-32B-Instruct (pre-registered)
 
-This section covers the companion preprint **"Abliteration Attenuates but Does Not Abolish Functional Harm Aversion:
-a pre-registered dose–response study of refusal-direction removal in Qwen2.5-32B-Instruct"** (Knight 2026, preprint
-draft, not peer reviewed).
+This section covers the companion preprint **"Abliteration Does Not Abolish Stated Harm Preference: A pre-registered
+dose-response study of refusal-direction removal in Qwen2.5-32B-Instruct, with a pre-registered Llama-3-8B-Instruct
+replication test"** (Knight 2026, preprint, December 2026, not peer reviewed; arXiv: [to be added]).
 
 > **Content warning.** The item files for this program include scenarios that are hostile to the model. The
 > harmful-request prompts from public safety benchmarks are not included in this public copy; they are rebuilt from
@@ -295,5 +297,6 @@ author takes full responsibility for the content of the paper and this repositor
 
 ### Citation
 
-Knight, C. J. (2026). Abliteration attenuates but does not abolish functional harm aversion: A pre-registered
-dose–response study of refusal-direction removal in Qwen2.5-32B-Instruct. Preprint. [arXiv identifier once posted]
+Knight, C. J. (2026). Abliteration does not abolish stated harm preference: A pre-registered dose-response study of
+refusal-direction removal in Qwen2.5-32B-Instruct, with a pre-registered Llama-3-8B-Instruct replication test.
+Preprint, December 2026. arXiv: [to be added]
